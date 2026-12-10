@@ -1,0 +1,95 @@
+/*
+ * The landing hero's glyph: the logo at poster size. Its tiles fly in from
+ * scattered positions and settle into the grid on the tile spring; the lapis
+ * agent tile lands last, then its glow breathes slowly. Afterwards each slot
+ * drifts with the pointer (--pointer-x/-y, set by HeroGlyph) by its --depth.
+ * Reduced motion: the tiles fade in, nothing drifts and the glow holds still.
+ */
+
+.glyph {
+  --tile: clamp(3.75rem, 8vw, 6.5rem);
+  --landed: calc(150ms + 8 * 70ms + 1100ms);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, var(--tile));
+  grid-template-rows: repeat(3, var(--tile));
+  gap: calc(var(--tile) * 0.16);
+}
+
+/* A soft kiln-coloured pool of light under the glyph. */
+.glyph::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--terracotta) 22%, transparent), transparent);
+  opacity: 0.8;
+}
+
+.slot {
+  position: relative;
+  translate: calc(var(--pointer-x, 0) * var(--depth) * 9px) calc(var(--pointer-y, 0) * var(--depth) * 9px);
+  transition: translate 700ms var(--ease-soft);
+}
+
+.tile {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--tile) * 0.16);
+  animation: assemble 1100ms var(--ease-tile) both;
+  animation-delay: calc(150ms + var(--order) * 70ms);
+}
+
+.agent {
+  translate: 22% -22%;
+  background-color: var(--lapis);
+}
+
+.agent::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    0 0 calc(var(--tile) * 0.3) calc(var(--tile) * 0.04) var(--lapis-glow),
+    0 0 calc(var(--tile) * 0.9) calc(var(--tile) * 0.12) var(--lapis-glow);
+  opacity: 0.5;
+  animation: breathe 3.6s ease-in-out var(--landed) infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot {
+    translate: none;
+    transition: none;
+  }
+
+  .tile {
+    animation-name: fade;
+    animation-duration: var(--transition-duration-enter);
+    animation-timing-function: ease-out;
+  }
+
+  .agent::after {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
+@keyframes assemble {
+  from {
+    opacity: 0;
+    transform: translate(var(--from-x), var(--from-y)) rotate(var(--from-rotate)) scale(0.85);
+  }
+}
+
+@keyframes breathe {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

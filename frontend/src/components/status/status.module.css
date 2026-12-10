@@ -1,0 +1,35 @@
+/* The thin bar under the status banner fills up until the next poll. */
+.pollProgress {
+  transform-origin: left center;
+  animation: poll var(--poll-interval) linear both;
+}
+
+/* A jade ring flashes once when a check locks into place. */
+.lockFlash {
+  animation: flash 900ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pollProgress,
+  .lockFlash {
+    display: none;
+  }
+}
+
+@keyframes poll {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

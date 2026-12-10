@@ -1,0 +1,26 @@
+/*
+ * The "Approved" stamp presses onto the decision card as it scrolls into
+ * view, driven by the scroll position. Without scroll-driven animations, or
+ * with reduced motion, it is simply there.
+ */
+.stamp {
+  rotate: -9deg;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .stamp {
+      animation: press linear both;
+      animation-timing-function: var(--ease-snappy);
+      animation-timeline: view();
+      animation-range: entry 60% cover 50%;
+    }
+  }
+}
+
+@keyframes press {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
