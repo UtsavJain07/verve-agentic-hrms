@@ -1,8 +1,8 @@
-"""Optional Redis: a connector with a health ping, and fixed-window counters for rate limits.
+"""Optional Redis: a connector with a health ping, fixed-window counters and expiring values.
 
-Redis only speeds things up and shares counters between processes. When it is not configured or
-not reachable, counters fall back to process memory and readiness reports the API as degraded,
-not down.
+Redis only speeds things up and shares state between processes. When it is not configured or not
+reachable, counters and values fall back to process memory and readiness reports the API as
+degraded, not down. Rate limits built on them are then per process.
 """
 
 import asyncio
@@ -25,8 +25,11 @@ from verve.core.clock import Clock, unix_ms
 
 TIMEOUT_SECONDS: Final = 1.0
 KEY_PREFIX: Final = "verve:window"
+VALUE_KEY_PREFIX: Final = "verve:value"
 # Above this many tracked windows the memory counter drops the ones that have ended.
 MEMORY_WINDOWS_SOFT_LIMIT: Final = 10_000
+# Above this many stored values the memory store drops the expired ones.
+MEMORY_VALUES_SOFT_LIMIT: Final = 10_000
 
 log = structlog.get_logger(__name__)
 
@@ -107,6 +110,9 @@ class WindowCounter(Protocol):
     async def hit(self, key: str, window: timedelta) -> int:
         """Count one hit for `key` and return the hits so far in the current window."""
 
+    async def reset(self, key: str, window: timedelta) -> None:
+        """Forget the hits for `key` in the current window."""
+
 
 class MemoryWindowCounter:
     """A window counter in process memory: exact for one process, not shared between processes.
@@ -132,6 +138,10 @@ class MemoryWindowCounter:
         if len(self._windows) > MEMORY_WINDOWS_SOFT_LIMIT:
             self._forget_ended_windows(now_ms)
         return hits
+
+    async def reset(self, key: str, window: timedelta) -> None:
+        """Forget the hits for `key` in the current window."""
+        self._windows.pop((key, _window_ms(window)), None)
 
     def _forget_ended_windows(self, now_ms: int) -> None:
         self._windows = {
@@ -160,8 +170,7 @@ class RedisWindowCounter:
     async def hit(self, key: str, window: timedelta) -> int:
         """Count one hit for `key` and return the hits so far in the current window."""
         window_ms = _window_ms(window)
-        index = unix_ms(self._clock.now()) // window_ms
-        redis_key = f"{KEY_PREFIX}:{window_ms}:{index}:{key}"
+        redis_key = self._redis_key(key, window_ms)
         try:
             async with asyncio.timeout(self._timeout), self._client.pipeline() as pipeline:
                 pipeline.incr(redis_key)
@@ -169,14 +178,132 @@ class RedisWindowCounter:
                 pipeline.expire(redis_key, math.ceil(window_ms / 1000), nx=True)
                 hits, _ = await pipeline.execute()
         except (TimeoutError, RedisError, OSError):
-            if not self._falling_back:
-                self._falling_back = True
-                log.warning("redis_counter_fallback", reason="redis unavailable")
+            self._fell_back()
             return await self._fallback.hit(key, window)
+        self._recovered()
+        return int(hits)
+
+    async def reset(self, key: str, window: timedelta) -> None:
+        """Forget the hits for `key` in the current window."""
+        await self._fallback.reset(key, window)
+        try:
+            async with asyncio.timeout(self._timeout):
+                await self._client.delete(self._redis_key(key, _window_ms(window)))
+        except (TimeoutError, RedisError, OSError):
+            self._fell_back()
+            return
+        self._recovered()
+
+    def _redis_key(self, key: str, window_ms: int) -> str:
+        index = unix_ms(self._clock.now()) // window_ms
+        return f"{KEY_PREFIX}:{window_ms}:{index}:{key}"
+
+    def _fell_back(self) -> None:
+        if not self._falling_back:
+            self._falling_back = True
+            log.warning("redis_counter_fallback", reason="redis unavailable")
+
+    def _recovered(self) -> None:
         if self._falling_back:
             self._falling_back = False
             log.info("redis_counter_recovered")
-        return int(hits)
+
+
+class ExpiringStore(Protocol):
+    """Short-lived string values, such as "this account is locked until".
+
+    `get` returns `None` once a value's time to live has passed.
+    """
+
+    async def get(self, key: str) -> str | None:
+        """Return the value stored under `key`, or `None`."""
+
+    async def put(self, key: str, value: str, ttl: timedelta) -> None:
+        """Store `value` under `key` for `ttl`."""
+
+    async def delete(self, key: str) -> None:
+        """Remove the value stored under `key`, if any."""
+
+
+class MemoryExpiringStore:
+    """Expiring values in process memory, timed by the application clock.
+
+    Args:
+        clock: The clock that decides when values expire.
+    """
+
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        # key -> (value, expiry in Unix ms)
+        self._values: dict[str, tuple[str, int]] = {}
+
+    async def get(self, key: str) -> str | None:
+        """Return the value stored under `key`, or `None` once it expired."""
+        stored = self._values.get(key)
+        if stored is None:
+            return None
+        value, expires_ms = stored
+        if expires_ms <= unix_ms(self._clock.now()):
+            del self._values[key]
+            return None
+        return value
+
+    async def put(self, key: str, value: str, ttl: timedelta) -> None:
+        """Store `value` under `key` for `ttl`."""
+        now_ms = unix_ms(self._clock.now())
+        self._values[key] = (value, now_ms + _window_ms(ttl))
+        if len(self._values) > MEMORY_VALUES_SOFT_LIMIT:
+            self._values = {k: v for k, v in self._values.items() if v[1] > now_ms}
+
+    async def delete(self, key: str) -> None:
+        """Remove the value stored under `key`, if any."""
+        self._values.pop(key, None)
+
+
+class RedisExpiringStore:
+    """Expiring values in Redis, shared by every process, that fall back to memory on errors.
+
+    Args:
+        client: The Redis client.
+        clock: The clock of the memory fallback.
+        timeout: Seconds to wait for Redis before falling back.
+    """
+
+    def __init__(self, client: Redis, clock: Clock, *, timeout: float = TIMEOUT_SECONDS) -> None:
+        self._client = client
+        self._timeout = timeout
+        self._fallback = MemoryExpiringStore(clock)
+
+    async def get(self, key: str) -> str | None:
+        """Return the value stored under `key`, or `None`."""
+        try:
+            async with asyncio.timeout(self._timeout):
+                value = await self._client.get(f"{VALUE_KEY_PREFIX}:{key}")
+        except (TimeoutError, RedisError, OSError):
+            # Redis is authoritative; the memory copy only answers while it is unreachable.
+            return await self._fallback.get(key)
+        if value is None:
+            return None
+        return value.decode() if isinstance(value, bytes) else str(value)
+
+    async def put(self, key: str, value: str, ttl: timedelta) -> None:
+        """Store `value` under `key` for `ttl`."""
+        # The memory copy keeps the value if Redis goes away before it expires.
+        await self._fallback.put(key, value, ttl)
+        try:
+            async with asyncio.timeout(self._timeout):
+                await self._client.set(f"{VALUE_KEY_PREFIX}:{key}", value, px=_window_ms(ttl))
+        except (TimeoutError, RedisError, OSError):
+            log.warning("redis_store_fallback", reason="redis unavailable")
+
+    async def delete(self, key: str) -> None:
+        """Remove the value stored under `key`, if any."""
+        await self._fallback.delete(key)
+        try:
+            async with asyncio.timeout(self._timeout):
+                await self._client.delete(f"{VALUE_KEY_PREFIX}:{key}")
+        except (TimeoutError, RedisError, OSError):
+            log.warning("redis_store_fallback", reason="redis unavailable")
 
 
 def get_redis(request: Request) -> RedisConnector:

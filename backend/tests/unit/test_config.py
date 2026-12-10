@@ -11,13 +11,21 @@ from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 
 from verve.core.config import (
+    ACCESS_TOKEN_TTL,
     ANCHOR_REQUIRED_MESSAGE,
     DATABASE_REQUIRED_MESSAGE,
     ENV_SETTINGS,
+    JWT_KEY_REQUIRED_MESSAGE,
+    MIN_SECRET_LENGTH,
+    REFRESH_GRACE,
+    REFRESH_TOKEN_TTL,
+    STATEMENT_TIMEOUT_MS,
     AdminSettings,
     AppProfile,
+    ClockSettings,
     CommonSettings,
     LlmMode,
+    MaintenanceSettings,
     OwnerSettings,
     Settings,
     read_secret,
@@ -26,18 +34,37 @@ from verve.core.config import (
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ANCHOR = date(2026, 10, 26)
-SETTINGS_CLASSES = (CommonSettings, Settings, OwnerSettings, AdminSettings)
+SETTINGS_CLASSES = (
+    CommonSettings,
+    ClockSettings,
+    Settings,
+    OwnerSettings,
+    MaintenanceSettings,
+    AdminSettings,
+)
 
 
 def postgres_url(scheme: str = "postgresql") -> str:
     return f"{scheme}://verve_app:{secrets.token_hex(8)}@db.example.com:5432/verve"
 
 
+def long_secret() -> str:
+    return secrets.token_urlsafe(48)
+
+
 def test_test_runs_never_see_a_local_env_file() -> None:
     assert all(cls.model_config.get("env_file") is None for cls in SETTINGS_CLASSES)
     assert Path.cwd() != REPO_ROOT
     assert not Path(".env").exists()
-    assert not {"APP_PROFILE", "DATABASE_URL", "NEON_PREFLIGHT_URL"} & set(os.environ)
+    assert not {
+        "APP_PROFILE",
+        "DATABASE_URL",
+        "DATABASE_URL_DIRECT",
+        "JWT_SECRET",
+        "BFF_SHARED_SECRET",
+        "VERVE_SEED_ANCHOR_DATE",
+        "NEON_PREFLIGHT_URL",
+    } & set(os.environ)
 
 
 def test_processes_read_the_shared_env_file_and_tolerate_its_other_keys() -> None:
@@ -60,6 +87,13 @@ def test_defaults() -> None:
     assert settings.frozen_clock_anchor is None
     assert settings.docs_enabled
     assert not settings.hsts_enabled
+    assert settings.jwt_secret is None
+    assert settings.bff_shared_secret is None
+    assert settings.persona_login_enabled
+    assert settings.access_token_ttl == ACCESS_TOKEN_TTL
+    assert settings.refresh_token_ttl == REFRESH_TOKEN_TTL
+    assert settings.refresh_grace == REFRESH_GRACE
+    assert settings.statement_timeout_ms == STATEMENT_TIMEOUT_MS
 
 
 @pytest.mark.parametrize("settings_class", SETTINGS_CLASSES)
@@ -137,10 +171,12 @@ def test_empty_environment_variables_fall_back_to_defaults(
 
 
 def test_environment_variables_are_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    url = postgres_url()
+    url, jwt_secret, bff_secret = postgres_url(), long_secret(), long_secret()
     monkeypatch.setenv("APP_PROFILE", "demo")
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("web_concurrency", "4")
+    monkeypatch.setenv("JWT_SECRET", jwt_secret)
+    monkeypatch.setenv("BFF_SHARED_SECRET", bff_secret)
 
     settings = Settings(_env_file=None)
 
@@ -148,6 +184,10 @@ def test_environment_variables_are_read(monkeypatch: pytest.MonkeyPatch) -> None
     assert settings.database_url is not None
     assert settings.database_url.get_secret_value() == url
     assert settings.web_concurrency == 4
+    assert settings.jwt_secret is not None
+    assert settings.jwt_secret.get_secret_value() == jwt_secret
+    assert settings.bff_shared_secret is not None
+    assert settings.bff_shared_secret.get_secret_value() == bff_secret
 
 
 def test_test_profile_needs_an_anchor_date() -> None:
@@ -185,16 +225,59 @@ def test_live_and_fake_modes_use_real_time(mode: LlmMode) -> None:
 @pytest.mark.parametrize("profile", [AppProfile.DEMO, AppProfile.PROD])
 def test_demo_and_prod_need_a_database_url(profile: AppProfile) -> None:
     with pytest.raises(ValidationError, match=re.escape(DATABASE_REQUIRED_MESSAGE)):
-        Settings(_env_file=None, app_profile=profile)
+        Settings(_env_file=None, app_profile=profile, jwt_secret=long_secret())
+
+
+@pytest.mark.parametrize("profile", [AppProfile.DEMO, AppProfile.PROD])
+def test_demo_and_prod_need_a_signing_key(profile: AppProfile) -> None:
+    with pytest.raises(ValidationError, match=re.escape(JWT_KEY_REQUIRED_MESSAGE)):
+        Settings(_env_file=None, app_profile=profile, database_url=postgres_url())
+
+
+def test_every_missing_deployment_setting_is_named_at_once() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(_env_file=None, app_profile=AppProfile.PROD)
+
+    assert DATABASE_REQUIRED_MESSAGE in str(excinfo.value)
+    assert JWT_KEY_REQUIRED_MESSAGE in str(excinfo.value)
 
 
 @pytest.mark.parametrize("profile", [AppProfile.DEMO, AppProfile.PROD])
 def test_demo_and_prod_serve_https_without_docs(profile: AppProfile) -> None:
-    settings = Settings(_env_file=None, app_profile=profile, database_url=postgres_url())
+    settings = Settings(
+        _env_file=None, app_profile=profile, database_url=postgres_url(), jwt_secret=long_secret()
+    )
 
     assert settings.hsts_enabled
     assert not settings.docs_enabled
     assert not settings.clock_frozen
+
+
+@pytest.mark.parametrize(
+    ("profile", "enabled"),
+    [
+        (AppProfile.DEV, True),
+        (AppProfile.TEST, True),
+        (AppProfile.DEMO, True),
+        (AppProfile.PROD, False),
+    ],
+)
+def test_persona_sign_in_is_off_in_prod(profile: AppProfile, enabled: bool) -> None:
+    settings = Settings.model_construct(app_profile=profile)
+
+    assert settings.persona_login_enabled is enabled
+
+
+@pytest.mark.parametrize("field", ["jwt_secret", "bff_shared_secret"])
+def test_signing_keys_must_be_long(field: str) -> None:
+    short = "k" * (MIN_SECRET_LENGTH - 1)
+
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(_env_file=None, **{field: short})
+
+    assert f"must be at least {MIN_SECRET_LENGTH} characters long" in str(excinfo.value)
+    assert short not in str(excinfo.value)
+    assert Settings(_env_file=None, **{field: "k" * MIN_SECRET_LENGTH}) is not None
 
 
 @pytest.mark.parametrize("scheme", ["postgresql", "postgres", "postgresql+psycopg", "POSTGRESQL"])
@@ -236,8 +319,23 @@ def test_web_concurrency_must_be_positive() -> None:
 def test_owner_and_admin_settings_require_their_urls() -> None:
     with pytest.raises(ValidationError, match="database_url_direct"):
         OwnerSettings(_env_file=None)
+    with pytest.raises(ValidationError, match="database_url_direct"):
+        MaintenanceSettings(_env_file=None)
     with pytest.raises(ValidationError, match="database_admin_url"):
         AdminSettings(_env_file=None)
+
+
+def test_maintenance_settings_read_the_seed_anchor_and_the_clock() -> None:
+    settings = MaintenanceSettings(
+        _env_file=None,
+        database_url_direct=postgres_url(),
+        verve_seed_anchor_date=ANCHOR,
+        app_profile=AppProfile.TEST,
+        app_anchor_date=date(2026, 1, 2),
+    )
+
+    assert settings.verve_seed_anchor_date == ANCHOR
+    assert settings.frozen_clock_anchor == date(2026, 1, 2)
 
 
 @pytest.mark.parametrize(

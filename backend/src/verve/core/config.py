@@ -4,6 +4,7 @@ Each process reads only what it needs:
 
 - `Settings` for the API,
 - `OwnerSettings` for `verve migrate`, which runs as the schema owner,
+- `MaintenanceSettings` for `verve seed` and `verve users`, which also need the clock settings,
 - `AdminSettings` for `verve db bootstrap`, which creates the database roles.
 
 The same `.env` also feeds docker compose and Make, so unknown keys are ignored, and empty values
@@ -12,6 +13,7 @@ count as unset so that a copy of `.env.example` falls back to the defaults.
 
 import datetime as dt
 import os
+from datetime import timedelta
 from enum import StrEnum
 from typing import Annotated, Final, Self, cast
 
@@ -43,9 +45,13 @@ class LlmMode(StrEnum):
 FROZEN_CLOCK_LLM_MODES: Final = frozenset(
     {LlmMode.RECORD, LlmMode.REPLAY, LlmMode.REPLAY_OR_RECORD}
 )
-DATABASE_REQUIRED_PROFILES: Final = frozenset({AppProfile.DEMO, AppProfile.PROD})
+# Deployed profiles need a database and a fixed JWT secret (a random one would end every session
+# on restart and differ between worker processes).
+DEPLOYED_PROFILES: Final = frozenset({AppProfile.DEMO, AppProfile.PROD})
 DOCS_PROFILES: Final = frozenset({AppProfile.DEV, AppProfile.TEST})
 HTTPS_PROFILES: Final = frozenset({AppProfile.DEMO, AppProfile.PROD})
+# The role picker signs people in as a demo persona without a password, so it never runs in prod.
+PERSONA_LOGIN_PROFILES: Final = frozenset({AppProfile.DEV, AppProfile.TEST, AppProfile.DEMO})
 POSTGRES_URL_SCHEMES: Final = frozenset({"postgresql", "postgres", "postgresql+psycopg"})
 REDIS_URL_SCHEMES: Final = frozenset({"redis", "rediss", "unix"})
 
@@ -54,6 +60,15 @@ ANCHOR_REQUIRED_MESSAGE: Final = (
     "record, replay or replay_or_record). Set it to the anchor_date in evals/anchor.yaml."
 )
 DATABASE_REQUIRED_MESSAGE: Final = "DATABASE_URL is required when APP_PROFILE is demo or prod."
+JWT_KEY_REQUIRED_MESSAGE: Final = "JWT_SECRET is required when APP_PROFILE is demo or prod."
+
+# HMAC keys shorter than the SHA-256 output weaken the signature they protect.
+MIN_SECRET_LENGTH: Final = 32
+ACCESS_TOKEN_TTL: Final = timedelta(minutes=15)
+REFRESH_TOKEN_TTL: Final = timedelta(days=7)
+# Parallel refreshes from several tabs or BFF instances present the same token within seconds.
+REFRESH_GRACE: Final = timedelta(seconds=30)
+STATEMENT_TIMEOUT_MS: Final = 5000
 
 
 def url_scheme(url: str) -> str | None:
@@ -74,8 +89,15 @@ def _require_redis_url(value: SecretStr) -> SecretStr:
     return value
 
 
+def _require_long_secret(value: SecretStr) -> SecretStr:
+    if len(value.get_secret_value()) < MIN_SECRET_LENGTH:
+        raise ValueError(f"must be at least {MIN_SECRET_LENGTH} characters long")
+    return value
+
+
 PostgresUrl = Annotated[SecretStr, AfterValidator(_require_postgres_url)]
 RedisUrl = Annotated[SecretStr, AfterValidator(_require_redis_url)]
+LongSecret = Annotated[SecretStr, AfterValidator(_require_long_secret)]
 
 ENV_FILE: Final = ".env"
 ENV_SETTINGS: Final = SettingsConfigDict(
@@ -100,25 +122,16 @@ class CommonSettings(BaseSettings):
     app_profile: AppProfile = AppProfile.DEV
 
 
-class Settings(CommonSettings):
-    """Settings of the API process.
+class ClockSettings(CommonSettings):
+    """Settings that decide how a process tells time.
 
     Attributes:
         llm_mode: How the LLM gateway reaches models; record and replay modes freeze the clock.
         app_anchor_date: Start date of the frozen clock (from `evals/anchor.yaml`).
-        app_commit: Short git commit of the build, shown by `/api/v1/meta`.
-        database_url: The app role's database URL. Required in `demo` and `prod`; without it the
-            API still starts and readiness reports the database as not configured.
-        redis_url: Optional Redis URL; unset means Redis is disabled.
-        web_concurrency: Number of uvicorn worker processes.
     """
 
     llm_mode: LlmMode = LlmMode.LIVE
     app_anchor_date: dt.date | None = None
-    app_commit: str = "unknown"
-    database_url: PostgresUrl | None = None
-    redis_url: RedisUrl | None = None
-    web_concurrency: int = Field(default=1, ge=1)
 
     @property
     def clock_frozen(self) -> bool:
@@ -130,6 +143,35 @@ class Settings(CommonSettings):
         """The anchor date when the clock is frozen, else `None` (real time is used)."""
         return self.app_anchor_date if self.clock_frozen else None
 
+    @model_validator(mode="after")
+    def _check_anchor(self) -> Self:
+        if self.clock_frozen and self.app_anchor_date is None:
+            raise ValueError(ANCHOR_REQUIRED_MESSAGE)
+        return self
+
+
+class Settings(ClockSettings):
+    """Settings of the API process.
+
+    Attributes:
+        app_commit: Short git commit of the build, shown by `/api/v1/meta`.
+        database_url: The app role's database URL. Required in `demo` and `prod`; without it the
+            API still starts and readiness reports the database as not configured.
+        redis_url: Optional Redis URL; unset means Redis is disabled.
+        web_concurrency: Number of uvicorn worker processes.
+        jwt_secret: Key that signs access tokens and derives refresh-token successors. Required
+            in `demo` and `prod`; elsewhere the API makes a random one at startup.
+        bff_shared_secret: Key the web app's server signs `X-Verve-Client-IP` with. Unset means
+            the header is ignored and the peer address is used.
+    """
+
+    app_commit: str = "unknown"
+    database_url: PostgresUrl | None = None
+    redis_url: RedisUrl | None = None
+    web_concurrency: int = Field(default=1, ge=1)
+    jwt_secret: LongSecret | None = None
+    bff_shared_secret: LongSecret | None = None
+
     @property
     def docs_enabled(self) -> bool:
         """Whether `/docs` and `/openapi.json` are served (dev and test only)."""
@@ -140,12 +182,42 @@ class Settings(CommonSettings):
         """Whether responses carry `Strict-Transport-Security` (demo and prod serve HTTPS)."""
         return self.app_profile in HTTPS_PROFILES
 
+    @property
+    def persona_login_enabled(self) -> bool:
+        """Whether the demo personas may sign in without a password (dev, test and demo)."""
+        return self.app_profile in PERSONA_LOGIN_PROFILES
+
+    @property
+    def access_token_ttl(self) -> timedelta:
+        """How long an access token is valid."""
+        return ACCESS_TOKEN_TTL
+
+    @property
+    def refresh_token_ttl(self) -> timedelta:
+        """How long a refresh token is valid."""
+        return REFRESH_TOKEN_TTL
+
+    @property
+    def refresh_grace(self) -> timedelta:
+        """How long a just-rotated refresh token still returns the same successor."""
+        return REFRESH_GRACE
+
+    @property
+    def statement_timeout_ms(self) -> int:
+        """The longest a single SQL statement of a request may run, in milliseconds."""
+        return STATEMENT_TIMEOUT_MS
+
     @model_validator(mode="after")
     def _check_profile_rules(self) -> Self:
-        if self.clock_frozen and self.app_anchor_date is None:
-            raise ValueError(ANCHOR_REQUIRED_MESSAGE)
-        if self.app_profile in DATABASE_REQUIRED_PROFILES and self.database_url is None:
-            raise ValueError(DATABASE_REQUIRED_MESSAGE)
+        if self.app_profile not in DEPLOYED_PROFILES:
+            return self
+        missing = []
+        if self.database_url is None:
+            missing.append(DATABASE_REQUIRED_MESSAGE)
+        if self.jwt_secret is None:
+            missing.append(JWT_KEY_REQUIRED_MESSAGE)
+        if missing:
+            raise ValueError(" ".join(missing))
         return self
 
 
@@ -157,6 +229,19 @@ class OwnerSettings(CommonSettings):
     """
 
     database_url_direct: PostgresUrl
+
+
+class MaintenanceSettings(ClockSettings):
+    """Settings of `verve seed` and `verve users`, which work on the database directly.
+
+    Attributes:
+        database_url_direct: Direct (not pooled) database URL; the seed needs the schema owner.
+        verve_seed_anchor_date: Anchor date of the seeded history; defaults to `APP_ANCHOR_DATE`
+            when the clock is frozen, else today in the company time zone.
+    """
+
+    database_url_direct: PostgresUrl
+    verve_seed_anchor_date: dt.date | None = None
 
 
 class AdminSettings(CommonSettings):
