@@ -1,0 +1,142 @@
+"""The API application factory.
+
+`create_app()` wires settings, logging, the clock, ids, middleware, error handlers and routes.
+The lifespan creates the database engine and the Redis connector; both connect lazily, so the
+API starts, and reports itself not ready, while the database is down.
+"""
+
+import copy
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any, Final
+
+import structlog
+from fastapi import FastAPI
+from fastapi.routing import APIRoute
+
+from verve import __version__
+from verve.core.clock import Clock, clock_from_settings
+from verve.core.config import Settings
+from verve.core.db import make_engine, make_session_factory
+from verve.core.errors import document_problem_responses, register_error_handlers
+from verve.core.ids import IdFactory, ids_from_settings
+from verve.core.logging import configure_logging
+from verve.core.middleware import RequestContextMiddleware, SecurityHeadersMiddleware
+from verve.core.redis import RedisConnector
+from verve.modules.system.router import health_router
+from verve.modules.system.router import router as system_router
+from verve.ops.migrations import head_revision
+
+API_PREFIX: Final = "/api/v1"
+HEALTH_PREFIX: Final = "/health"
+# The web app reaches the API through its own proxy route, so the client calls relative paths.
+CLIENT_SERVER_URL: Final = "/api/proxy"
+
+log = structlog.get_logger(__name__)
+
+
+class VerveAPI(FastAPI):
+    """FastAPI whose OpenAPI schema documents the problem details every error uses."""
+
+    def openapi(self) -> dict[str, Any]:
+        """Return the OpenAPI schema, with problem details described."""
+        schema = super().openapi()
+        document_problem_responses(schema)
+        return schema
+
+
+def create_app(
+    settings: Settings | None = None, *, clock: Clock | None = None, ids: IdFactory | None = None
+) -> FastAPI:
+    """Create the API.
+
+    Args:
+        settings: The settings; read from the environment when omitted.
+        clock: The clock; derived from the settings when omitted.
+        ids: The id factory; derived from the settings and the clock when omitted.
+
+    Returns:
+        The application, ready for uvicorn or a test client.
+    """
+    settings = settings if settings is not None else Settings()
+    configure_logging(settings.app_profile)
+    clock = clock if clock is not None else clock_from_settings(settings)
+    app = VerveAPI(
+        title="Verve API",
+        version=__version__,
+        lifespan=_lifespan,
+        docs_url="/docs" if settings.docs_enabled else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if settings.docs_enabled else None,
+        generate_unique_id_function=_operation_id,
+    )
+    app.state.settings = settings
+    app.state.clock = clock
+    app.state.ids = ids if ids is not None else ids_from_settings(settings, clock, "api")
+    register_error_handlers(app)
+    # Starlette runs the last-added middleware first: security headers wrap everything,
+    # including the 500 response the request context middleware may send.
+    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hsts_enabled)
+    app.include_router(health_router)
+    app.include_router(system_router, prefix=API_PREFIX)
+    return app
+
+
+def client_openapi(app: FastAPI) -> dict[str, Any]:
+    """Return the OpenAPI schema the web client is generated from.
+
+    The web app calls the API through its proxy at `/api/proxy`, so `/api/v1/*` paths lose their
+    prefix, `/health/*` paths stay as they are, and nothing else is kept.
+
+    Args:
+        app: The API.
+
+    Returns:
+        A new schema; the app's own schema is left unchanged.
+    """
+    schema = copy.deepcopy(app.openapi())
+    paths: dict[str, Any] = {}
+    for path, item in schema["paths"].items():
+        if path.startswith(f"{API_PREFIX}/"):
+            paths[path.removeprefix(API_PREFIX)] = item
+        elif path.startswith(f"{HEALTH_PREFIX}/"):
+            paths[path] = item
+    schema["paths"] = paths
+    schema["servers"] = [{"url": CLIENT_SERVER_URL}]
+    return schema
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings: Settings = app.state.settings
+    # Fail at startup, not at the first probe, if the image lacks the migration files.
+    head = head_revision()
+    engine = (
+        make_engine(settings.database_url.get_secret_value()) if settings.database_url else None
+    )
+    app.state.engine = engine
+    app.state.sessions = (
+        make_session_factory(engine, clock=app.state.clock, ids=app.state.ids) if engine else None
+    )
+    redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
+    app.state.redis = RedisConnector(redis_url)
+    log.info(
+        "api_started",
+        profile=settings.app_profile,
+        clock_frozen=settings.clock_frozen,
+        database_configured=engine is not None,
+        redis_configured=redis_url is not None,
+        migrations_head=head,
+    )
+    try:
+        yield
+    finally:
+        await app.state.redis.aclose()
+        if engine is not None:
+            await engine.dispose()
+
+
+def _operation_id(route: APIRoute) -> str:
+    # Route names are unique and read well in the generated client.
+    return route.name
