@@ -9,9 +9,10 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 [![ci](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-E07A5F.svg)](LICENSE)
 
-> **Status: v0.1.0, Foundations.** Verve is built in the open, one tested version at a time.
-> This release is the platform skeleton: the API, the database and its roles, the design system,
-> the local stack and CI. The HR modules and the AI layer arrive in the versions listed under
+> **Status: v0.2.0, Identity and Org.** Verve is built in the open, one tested version at a time.
+> This release adds sign-in, roles, row-level security and the organisation: a fictional company
+> of 150 people that you can explore as five different people, from an employee to an admin. Time
+> and leave, payroll, recruiting and the AI layer arrive in the versions listed under
 > [Roadmap](#roadmap). All people and companies in Verve are fictional.
 
 ## What Verve is designed to show
@@ -28,13 +29,15 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
   locking and durable runs, plus clear degraded modes when a dependency is down.
 - **$0 to run.** Open-source components and free tiers only.
 
-## What works today (v0.1.0)
+## What works today (v0.2.0)
 | Area | Included |
 |---|---|
-| API | FastAPI app factory, typed settings profiles, JSON logs with request ids and redaction, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` errors, security headers, `/health/live`, `/health/ready` and `/api/v1/meta` |
-| Database | PostgreSQL 18 with pgvector; least-privilege roles (a migration owner, a runtime role without `BYPASSRLS`, analytics roles); async SQLAlchemy and Alembic; UUIDv7 keys; a frozen clock and seeded ids that make tests reproducible |
-| Web | Next.js 16 with the Verve design system (dark "mosaic" theme and a light "porcelain" theme), an animated landing page, the app shell and a live system status page served through a backend-for-frontend proxy |
-| Tooling | Docker images, a Docker Compose stack, a Makefile, pre-commit hooks with secret scanning, and GitHub Actions CI that also checks the typed API client is up to date |
+| Sign-in | a role picker with five demo people (in development and demo setups) and an email and password form; Argon2id passwords; 15-minute access tokens and rotating refresh tokens with reuse detection, kept in an encrypted httpOnly cookie by the web server; sign-in rate limits and account lockout |
+| Access | four roles (employee, manager, HR, admin) with a tested permission matrix, and PostgreSQL row-level security on every table, so the database itself refuses rows a user may not see; pay is visible only to the person and HR, or to an admin through an audited break-glass read |
+| Organisation | a people directory with search and filters, a mosaic of everyone, profiles (overview, job and pay, private details, timeline), hiring, transfers and exits with effective-dated history, departments and an org chart of the whole company |
+| Audit | every change recorded in a SHA-256 hash-chained audit log, an audit viewer that verifies the chain, and per-person timelines |
+| App | the Command Center home page, a ⌘K command palette, navigation that follows your role, and an admin page for users and roles |
+| Platform | FastAPI with [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses, `Idempotency-Key` and `If-Match` on writes, PostgreSQL 18 with pgvector and least-privilege roles, optional Redis, Next.js 16 with the Verve design system, a deterministic seeded company, Docker Compose, and CI that includes browser tests with accessibility checks |
 
 ## Architecture
 ```mermaid
@@ -44,9 +47,10 @@ flowchart LR
   A --> P[("PostgreSQL 18 + pgvector")]
   A -.->|optional| R[("Redis 8")]
 ```
-The browser only ever talks to the web app. Its route handlers call the API on the server side,
-so later versions can keep session tokens in httpOnly cookies, out of reach of page scripts. The
-API is a modular monolith: one deployable with strict module boundaries. Read
+The browser only ever talks to the web app. Its route handlers call the API on the server side
+and keep the session's tokens in an encrypted httpOnly cookie, out of reach of page scripts. The
+API is a modular monolith: one deployable with strict module boundaries, and PostgreSQL
+row-level security checks every query again beneath the code. Read
 [docs/architecture.md](docs/architecture.md) and the [architecture decision records](docs/adr/).
 
 ## Quick start
@@ -57,15 +61,26 @@ cd verve-agentic-hrms
 make up
 ```
 `make up` creates a local `.env` with freshly generated secrets, builds the images, starts
-Postgres, Redis, the API and the web app, applies the migrations and waits until everything is
-healthy. Then open:
+Postgres, Redis, the API and the web app, applies the migrations, seeds the demo company and waits
+until everything is healthy. Then open http://localhost:3000/login and pick a person:
+
+| Person | Role | Sees |
+|---|---|---|
+| Priya Nair | employee | the directory, plus their own private details, job history and pay |
+| Arjun Mehta | manager | also the private details and job history of everyone below them (never their pay) |
+| Meera Iyer, Rohan Kulkarni | HR | everyone's records and pay and the audit log; can hire, transfer and record exits |
+| Kabir Shah | admin | what HR sees except pay, plus users and roles; pay only through an audited break-glass read |
 
 | URL | What |
 |---|---|
 | http://localhost:3000 | landing page |
+| http://localhost:3000/app | the Command Center (after signing in) |
+| http://localhost:3000/app/people | the directory; also `/app/people/mosaic`, `/app/org` and `/app/departments` |
 | http://localhost:3000/status | live system status (web, API, database, migrations, Redis) |
-| http://localhost:3000/app | the app shell |
 | http://localhost:8000/health/ready | the API's readiness report |
+
+The seeded people have no passwords. To try the email and password form, give one a password
+with `make set-password EMAIL=priya.nair@example.com` (it asks for one, 15 characters or more).
 
 `make down` stops the stack and keeps its data; `make destroy` also deletes the database volume.
 Ports and the compose project name can be changed in `.env` (see [.env.example](.env.example)).
@@ -81,6 +96,8 @@ For work outside containers you also need [uv](https://docs.astral.sh/uv/), Node
 | `make types` | mypy (strict) and TypeScript |
 | `make test` | fast tests: backend unit and property tests, frontend unit tests |
 | `make test-int` | backend integration tests against real Postgres and Redis containers |
+| `make seed` | replace the local demo company with a freshly seeded one |
+| `make set-password EMAIL=...` | set a user's password for the email and password form |
 | `make gen-api` | regenerate the typed frontend client from the API's OpenAPI schema |
 | `make e2e` / `make lighthouse` | browser smoke tests and a Lighthouse audit against a running stack |
 | `make help` | every command |
@@ -97,8 +114,8 @@ docs/        architecture overview and decision records
 ## Roadmap
 | Version | Theme |
 |---|---|
-| **v0.1.0** | **Foundations** (this release) |
-| v0.2.0 | Identity, role-based access, row-level security and the organisation |
+| v0.1.0 | Foundations |
+| **v0.2.0** | **Identity, role-based access, row-level security and the organisation** (this release) |
 | v0.3.0 | Time, leave and approvals |
 | v0.4.0 | Payroll, performance and announcements |
 | v0.5.0 | Recruiting, careers page and onboarding |

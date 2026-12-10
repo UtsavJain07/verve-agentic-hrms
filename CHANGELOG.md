@@ -4,6 +4,45 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-10
+Identity and Org: sign-in, roles, row-level security, the organisation and a tamper-evident audit
+log, explored through a seeded company of 150 fictional people.
+
+### Added
+- Sign-in with email and password (Argon2id, 15 to 128 characters) and, in the `dev`, `test` and
+  `demo` profiles, a role picker with five demo people. Access tokens last 15 minutes; refresh
+  tokens rotate on every use, and reuse after a 30-second grace period ends the session.
+- Sign-in limits: 5 attempts a minute per client IP and an account lockout after 10 failures in
+  an hour, with Redis counters that fall back to memory. The web server signs the client IP it
+  forwards to the API.
+- Four roles with a permission matrix, and PostgreSQL row-level security on every table, driven
+  by a per-transaction context. The API refuses to start as a role that could bypass it.
+- People, departments, offices, private records, pay history and job history; hiring, transfers
+  and exits with effective dates; directory search (trigram and full text) with cursor
+  pagination; an org tree kept in a closure table; `Idempotency-Key` on creates and `If-Match`
+  on updates.
+- A SHA-256 hash-chained audit log written in the same transaction as each change, with
+  `/audit/verify`, an audit viewer and per-person timelines. Admins read pay only through a
+  break-glass request that states a reason and is audited.
+- User administration: roles, deactivation and ending sessions, with the last active admin
+  protected.
+- `verve seed`, a deterministic demo company (the same seed and anchor date give identical rows),
+  run by the stack on an empty database; `make seed` rebuilds it and
+  `make set-password EMAIL=...` sets a password from the command line.
+- Web app: sign-in page, the Command Center, the people directory and mosaic, profiles, add and
+  edit forms, the org chart, departments, the audit log viewer, users and roles, and a ⌘K
+  command palette. Session tokens live in an encrypted httpOnly cookie, and writes need a CSRF
+  header and a same-origin `Origin`.
+- An `e2e` workflow that runs the browser journeys (sign-in, adding an employee) with
+  accessibility checks against the full stack.
+- Decision records 003 (row-level security), 008 (BFF session cookies) and 015 (one company per
+  deployment).
+
+### Changed
+- `make up` and `make migrate` add any secret a newer version needs to an existing `.env`
+  (`JWT_SECRET`, `BFF_SHARED_SECRET`, `SESSION_SECRET`) without changing existing values.
+- `make dev` passes the web server its session settings.
+
 ## [0.1.0] - 2026-12-10
 Foundations: the platform skeleton that every later release builds on.
 
@@ -28,4 +67,5 @@ Foundations: the platform skeleton that every later release builds on.
   published to GitHub Container Registry from `main`.
 - README, architecture overview, decision records 001, 002, 010 and 013, and a security policy.
 
+[0.2.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/UtsavJain07/verve-agentic-hrms/releases/tag/v0.1.0

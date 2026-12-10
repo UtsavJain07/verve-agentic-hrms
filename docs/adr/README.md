@@ -8,7 +8,10 @@ and a later decision supersedes a record rather than rewriting it.
 |---|---|---|
 | [001](001-modular-monolith.md) | A modular monolith | accepted |
 | [002](002-postgres-for-everything.md) | PostgreSQL for data, vectors, search, jobs, checkpoints and audit | accepted |
+| [003](003-row-level-security.md) | Row-level security as defence in depth | accepted |
+| [008](008-bff-session-cookies.md) | A backend-for-frontend with httpOnly session cookies | accepted |
 | [010](010-nextjs-and-typescript.md) | Next.js with TypeScript, with a backend-for-frontend | accepted |
 | [013](013-uuidv7-keys.md) | UUIDv7 primary keys, assigned by the application | accepted |
+| [015](015-single-tenant.md) | One company per deployment | accepted |
 
 Numbers are reserved for decisions recorded in later releases, so the gaps are intentional.
