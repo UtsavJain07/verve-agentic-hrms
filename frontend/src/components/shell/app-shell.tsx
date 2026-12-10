@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+import { ToasterHost } from "@/components/feedback/toaster-host";
+import { RELEASE_NAME } from "@/lib/app-version";
+
 import { BottomNav } from "./bottom-nav";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -12,7 +15,7 @@ export function AppShell({ version, children }: { version: string; children: Rea
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[16.5rem_minmax(0,1fr)]">
       <aside className="hidden md:block">
-        <Sidebar version={version} />
+        <Sidebar version={version} release={RELEASE_NAME} />
       </aside>
       <div className="flex min-w-0 flex-col">
         <Topbar />
@@ -22,6 +25,7 @@ export function AppShell({ version, children }: { version: string; children: Rea
         </main>
       </div>
       <BottomNav />
+      <ToasterHost />
     </div>
   );
 }

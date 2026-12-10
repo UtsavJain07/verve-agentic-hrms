@@ -11,6 +11,7 @@ import {
   Layers,
   Palette,
   Plug,
+  ScrollText,
   ShieldCheck,
   Users,
   type LucideIcon,
@@ -47,9 +48,30 @@ interface ComingItem {
 
 const LIVE: readonly LiveItem[] = [
   {
+    title: "People and org",
+    description:
+      "A searchable directory, the whole company as a mosaic, profiles that keep pay private, and an org chart you can fly through.",
+    icon: Users,
+    accent: "terracotta",
+    span: "sm:col-span-2",
+    link: { href: "/app/people", label: "Meet the people" },
+  },
+  {
+    title: "Sign-in and roles",
+    description: "Demo roles or a password. Each role sees only what it may, and the database itself enforces it, row by row.",
+    icon: ShieldCheck,
+    accent: "jade",
+  },
+  {
+    title: "Tamper-evident audit",
+    description: "Every change is written to a hash-chained log that can be verified link by link.",
+    icon: ScrollText,
+    accent: "marigold",
+  },
+  {
     title: "Foundations",
     description:
-      "The workspace shell, a typed API behind this app's own proxy, readable errors with a reference to quote, and a database the API reaches only through a restricted role.",
+      "The workspace shell, a typed API behind this app's own proxy, and readable errors with a reference to quote.",
     icon: Layers,
     accent: "terracotta",
     span: "sm:col-span-2",
@@ -70,11 +92,9 @@ const LIVE: readonly LiveItem[] = [
 ];
 
 const COMING: readonly ComingItem[] = [
-  { title: "People and org", description: "Profiles, teams and reporting lines, with an audit trail.", icon: Users },
   { title: "Time and leave", description: "Attendance, leave balances and an approvals inbox.", icon: CalendarDays },
   { title: "Payroll", description: "Rule-driven pay runs that a second person signs off.", icon: Banknote },
   { title: "Recruiting", description: "Openings, a hiring pipeline, interviews and offers.", icon: Briefcase },
-  { title: "Row-level security", description: "The database itself decides which rows each person may see.", icon: ShieldCheck },
   { title: "MCP server", description: "Verve's tools for other AI clients, behind personal access tokens.", icon: Plug },
   {
     title: "VerveBench evaluations",

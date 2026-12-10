@@ -5,3 +5,6 @@ import packageJson from "../../package.json";
  * Server Components only: a Client Component would ship the whole file.
  */
 export const APP_VERSION: string = packageJson.version;
+
+/** The name of the current release, shown next to its version. */
+export const RELEASE_NAME = "Identity and Org";

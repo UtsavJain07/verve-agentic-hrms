@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AgentMark } from "@/components/verve/agent-mark";
 import { HeroGlyph } from "@/components/verve/hero-glyph";
 import { MosaicBackground } from "@/components/verve/mosaic-background";
+import { RELEASE_NAME } from "@/lib/app-version";
 
 /**
  * The landing hero: the drifting mosaic behind, the glyph assembling itself on
@@ -19,7 +20,7 @@ export function Hero() {
       <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pt-14 pb-24 sm:px-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] md:pt-20 md:pb-32">
         <div className="flex flex-col items-start gap-6">
           <Badge tone="brand" className="enter-rise" style={{ "--stagger": 0 }}>
-            Foundations release
+            {RELEASE_NAME} release
           </Badge>
           <h1 id="hero-heading" className="text-3xl text-fg sm:text-4xl">
             Every person, <span className="text-kiln">one piece of the whole.</span>

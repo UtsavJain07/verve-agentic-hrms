@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { BrandLink } from "@/components/verve/brand-link";
+import { RELEASE_NAME } from "@/lib/app-version";
 
 const FOOTER_LINKS = [
   { href: "/app", label: "Open the app" },
@@ -28,7 +29,7 @@ export function SiteFooter({ version }: { version: string }) {
           </ul>
         </nav>
         <p className="text-sm text-fg-muted">
-          Foundations release <span className="font-mono text-fg">v{version}</span>
+          {RELEASE_NAME} release <span className="font-mono text-fg">v{version}</span>
         </p>
       </div>
     </footer>

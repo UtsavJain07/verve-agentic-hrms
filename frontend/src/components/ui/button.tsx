@@ -1,6 +1,5 @@
-import type { ComponentProps } from "react";
+import { cloneElement, isValidElement, type ComponentProps } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Slot } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 
@@ -46,8 +45,21 @@ type ButtonProps = ComponentProps<"button"> &
     asChild?: boolean;
   };
 
+/**
+ * The `asChild` pattern in a few lines: the one child element (such as a
+ * Next.js Link) is rendered with the button's classes and data attributes
+ * merged into its own props. Every page's first load includes the button, so
+ * this stays small instead of pulling in a library for it.
+ */
+function Slot({ children, className, ...props }: ComponentProps<"button">) {
+  if (!isValidElement<{ className?: string }>(children)) {
+    return null;
+  }
+  return cloneElement(children, { ...props, className: cn(className, children.props.className) });
+}
+
 function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
-  const Component = asChild ? Slot.Root : "button";
+  const Component = asChild ? Slot : "button";
   return (
     <Component
       data-slot="button"
