@@ -1,0 +1,14 @@
+# Architecture decision records
+
+Each record explains one decision: the context, what was decided, its consequences and the
+alternatives considered. A record is added in the release where its decision first becomes code,
+and a later decision supersedes a record rather than rewriting it.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [001](001-modular-monolith.md) | A modular monolith | accepted |
+| [002](002-postgres-for-everything.md) | PostgreSQL for data, vectors, search, jobs, checkpoints and audit | accepted |
+| [010](010-nextjs-and-typescript.md) | Next.js with TypeScript, with a backend-for-frontend | accepted |
+| [013](013-uuidv7-keys.md) | UUIDv7 primary keys, assigned by the application | accepted |
+
+Numbers are reserved for decisions recorded in later releases, so the gaps are intentional.
