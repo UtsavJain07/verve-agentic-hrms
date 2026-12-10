@@ -1,0 +1,4 @@
+# Start date of the frozen clock in tests, recordings, replays and eval runs (APP_ANCHOR_DATE).
+# A Monday late in the month: "this month's payroll" is realistic, and "next week" is a full
+# working week.
+anchor_date: 2026-10-26
