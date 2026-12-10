@@ -3,21 +3,48 @@
 #
 # Usage: infra/scripts/init-env.sh [target-file]      (default: .env)
 #
-# An existing file is never overwritten. Ports and the compose project name can be
-# chosen through the environment, for example:
+# An existing file is never overwritten: values already in it are kept, and only the keys a newer
+# version needs are appended (so a .env from an earlier release keeps working). Ports and the
+# compose project name can be chosen through the environment, for example:
 #   COMPOSE_PROJECT_NAME=verve-2 VERVE_WEB_PORT=3100 infra/scripts/init-env.sh
 set -eu
 
 target="${1:-.env}"
-if [ -e "$target" ]; then
-  echo "$target already exists, leaving it unchanged."
-  exit 0
-fi
 
 # Hex secrets are safe inside URLs, Makefiles and compose interpolation.
 new_secret() {
   openssl rand -hex 24
 }
+
+# Signing and encryption keys: 32 random bytes.
+new_key() {
+  openssl rand -hex 32
+}
+
+# Appends NAME=VALUE to an existing file that has no NAME yet.
+added=""
+add_missing() {
+  if ! grep -q "^$1=" "$target"; then
+    printf '%s=%s\n' "$1" "$2" >> "$target"
+    added="$added $1"
+  fi
+}
+
+if [ -e "$target" ]; then
+  # Start appended keys on a new line even if the file doesn't end with one.
+  if [ -s "$target" ] && [ -n "$(tail -c 1 "$target")" ]; then
+    printf '\n' >> "$target"
+  fi
+  add_missing JWT_SECRET "$(new_key)"
+  add_missing BFF_SHARED_SECRET "$(new_key)"
+  add_missing SESSION_SECRET "$(new_key)"
+  if [ -n "$added" ]; then
+    echo "Added to $target:$added (existing values unchanged)."
+  else
+    echo "$target already has every setting, leaving it unchanged."
+  fi
+  exit 0
+fi
 
 project="${COMPOSE_PROJECT_NAME:-verve}"
 db_port="${VERVE_DB_PORT:-5432}"
@@ -45,5 +72,8 @@ APP_PROFILE=dev
 DATABASE_URL=postgresql://verve_app:$app_password@localhost:$db_port/verve
 REDIS_URL=redis://localhost:$redis_port/0
 API_BASE_URL=http://localhost:$api_port
+JWT_SECRET=$(new_key)
+BFF_SHARED_SECRET=$(new_key)
+SESSION_SECRET=$(new_key)
 EOF
 echo "Created $target with new local secrets (compose project: $project)."

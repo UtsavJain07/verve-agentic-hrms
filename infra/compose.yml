@@ -45,12 +45,14 @@ services:
     build: *api-build
     image: ${COMPOSE_PROJECT_NAME:-verve}-api:local
     entrypoint: ["sh", "-c"]
-    command: ["verve db bootstrap && verve migrate"]
+    # Roles, then migrations, then the demo company if the database has no people yet.
+    command: ["verve db bootstrap && verve migrate && verve seed --if-empty"]
     environment:
       DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/verve
       VERVE_OWNER_PASSWORD: ${VERVE_OWNER_PASSWORD:?run make env to create .env}
       VERVE_APP_PASSWORD: ${VERVE_APP_PASSWORD:?run make env to create .env}
       DATABASE_URL_DIRECT: postgresql://verve_owner:${VERVE_OWNER_PASSWORD}@db:5432/verve
+      VERVE_SEED_ANCHOR_DATE: ${VERVE_SEED_ANCHOR_DATE:-}
     depends_on:
       db:
         condition: service_healthy
@@ -65,6 +67,8 @@ services:
       DATABASE_URL: postgresql://verve_app:${VERVE_APP_PASSWORD}@db:5432/verve
       REDIS_URL: redis://redis:6379/0
       WEB_CONCURRENCY: "1"
+      JWT_SECRET: ${JWT_SECRET:?run make env to add it to .env}
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?run make env to add it to .env}
     ports:
       - "127.0.0.1:${VERVE_API_PORT:-8000}:8000"
     depends_on:
@@ -90,6 +94,8 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-verve}-web:local
     environment:
       API_BASE_URL: http://api:8000
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?run make env to add it to .env}
+      SESSION_SECRET: ${SESSION_SECRET:?run make env to add it to .env}
     ports:
       - "127.0.0.1:${VERVE_WEB_PORT:-3000}:3000"
     depends_on:

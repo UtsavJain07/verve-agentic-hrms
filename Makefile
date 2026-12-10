@@ -10,6 +10,8 @@ WEB := pnpm --dir frontend
 
 # Reads one value from .env without exporting the file's secrets to every command.
 env_value = $(shell sed -n 's/^$(1)=//p' $(ENV_FILE) 2>/dev/null | tail -n 1)
+# The same, but read by the recipe's shell when it runs, so make never prints a secret's value.
+env_secret = $$(sed -n 's/^$(1)=//p' $(ENV_FILE) | tail -n 1)
 # Host ports: the shell's value, then .env's, then the default, the order docker compose uses.
 # Read on use (=, not :=), so a .env that `make up` has just created already counts.
 API_PORT = $(or $(VERVE_API_PORT),$(call env_value,VERVE_API_PORT),8000)
@@ -24,21 +26,19 @@ ifeq ($(origin DOCKER_HOST),undefined)
   endif
 endif
 
-.PHONY: help env install up down destroy logs ps migrate dev lint fmt types test test-int gen-api e2e lighthouse clean
+.PHONY: help env install up down destroy logs ps migrate seed set-password dev lint fmt types test test-int gen-api e2e lighthouse clean
 
 help: ## List the available commands
-	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
 
-$(ENV_FILE):
+env: ## Create .env with fresh local secrets, or add any a newer version needs (keeps values)
 	@sh infra/scripts/init-env.sh $(ENV_FILE)
-
-env: $(ENV_FILE) ## Create .env with fresh local secrets (never overwrites)
 
 install: ## Install backend and frontend dependencies
 	uv sync --all-packages --locked
 	$(WEB) install --frozen-lockfile
 
-up: $(ENV_FILE) ## Build and start the whole stack, then wait until it is healthy
+up: env ## Build and start the whole stack, then wait until it is healthy
 	$(COMPOSE) up --detach --build --wait
 	@echo "Verve is up: web http://localhost:$(WEB_PORT)  status http://localhost:$(WEB_PORT)/status  api http://localhost:$(API_PORT)/health/ready"
 
@@ -54,15 +54,27 @@ logs: ## Follow the stack's logs
 ps: ## Show the stack's services and their health
 	$(COMPOSE) ps
 
-migrate: $(ENV_FILE) ## Create database roles and apply migrations
+migrate: env ## Create database roles, apply migrations and seed an empty database
 	$(COMPOSE) up --detach --wait db
 	$(COMPOSE) run --rm --build migrate
+
+seed: env ## Delete the demo company in the local database and seed it again
+	$(COMPOSE) up --detach --wait db
+	$(COMPOSE) run --rm --build migrate "verve seed --reset"
+
+set-password: env ## Set a user's sign-in password (asks for it): make set-password EMAIL=...
+	@test -n "$(EMAIL)" || { echo "Usage: make set-password EMAIL=priya.nair@example.com" >&2; exit 1; }
+	$(COMPOSE) up --detach --wait db
+	$(COMPOSE) run --rm --build migrate "verve users set-password '$(EMAIL)'"
 
 dev: migrate ## Run the API and web app on the host with live reload (database and Redis in Docker)
 	$(COMPOSE) up --detach --wait redis
 	trap 'kill 0' EXIT; \
 	uv run verve serve --reload --port $(API_PORT) & \
-	API_BASE_URL=http://localhost:$(API_PORT) $(WEB) dev --port $(WEB_PORT) & \
+	API_BASE_URL=http://localhost:$(API_PORT) \
+	  SESSION_SECRET="$(call env_secret,SESSION_SECRET)" \
+	  BFF_SHARED_SECRET="$(call env_secret,BFF_SHARED_SECRET)" \
+	  $(WEB) dev --port $(WEB_PORT) & \
 	wait
 
 lint: ## Lint the backend (ruff) and the frontend (eslint)
