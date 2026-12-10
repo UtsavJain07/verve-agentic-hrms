@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import click
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -508,7 +509,7 @@ def test_seed_refuses_invalid_options(
     result = runner.invoke(cli.app, ["seed", *args], env={"DATABASE_URL_DIRECT": postgres_url()})
 
     assert result.exit_code == 2
-    assert message in result.stderr
+    assert message in click.unstyle(result.stderr)
     assert not seed_database.calls
 
 
