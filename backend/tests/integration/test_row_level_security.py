@@ -1,0 +1,602 @@
+"""Row-level security as the app role sees it, with the context set the way every request sets it.
+
+The seeded company is copied once for this module; every statement runs in a transaction that is
+rolled back, so the tests share the copy without changing it.
+"""
+
+import re
+import uuid
+from collections.abc import Iterator
+from datetime import date
+from typing import Any, Final
+
+import psycopg
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from psycopg.errors import CheckViolation
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from testkit.databases import Database, Roles, copy_database, drop_database, fetch_all
+from testkit.rls import (
+    CHANGED,
+    REFUSED,
+    UNCHANGED,
+    attempt,
+    persona_principals,
+    sessions_on,
+    user_context,
+    visible_rows,
+)
+from verve.core.clock import FrozenClock
+from verve.core.context import RequestContext, system_context
+from verve.core.db import libpq_url, make_session_factory, sqlalchemy_url, transaction
+from verve.core.ids import IdFactory
+from verve.core.rls import enable_break_glass, system_role
+from verve.core.security import Principal
+from verve.modules.identity.schemas import Persona
+
+# Who acts, in the order of the outcome strings below.
+WHO: Final = ("nobody", "priya", "arjun", "meera", "kabir", "system")
+PERSONAS: Final = {
+    "priya": Persona.PRIYA,  # employee, reports to Arjun
+    "arjun": Persona.ARJUN,  # manager
+    "meera": Persona.MEERA,  # hr
+    "kabir": Persona.KABIR,  # admin
+}
+PROBE_EMPLOYEE: Final = uuid.UUID("01900000-0000-7000-8000-000000000001")
+
+# (statement, outcome for each of WHO): R = it changed a row, N = row-level security hid every
+# row it matched, D = it was refused.
+WRITES: Final = {
+    "users: hire a user": (
+        "INSERT INTO app.users (email, role, is_active, created_at, updated_at, version) "
+        "VALUES ('probe.user@example.com', 'employee', true, now(), now(), 1)",
+        "DDDRRR",
+    ),
+    # Not even Priya herself: her row holds her role.
+    "users: change Priya's user": (
+        "UPDATE app.users SET role = role WHERE id = :priya_user",
+        "NNNNRR",
+    ),
+    "users: change Kabir's user": (
+        "UPDATE app.users SET version = version WHERE id = :kabir_user",
+        "NNNNRR",
+    ),
+    "users: delete a user": ("DELETE FROM app.users WHERE id = :priya_user", "NNNNNN"),
+    "refresh tokens: issue one": (
+        "INSERT INTO app.refresh_tokens (user_id, family_id, token_hash, issued_at, expires_at) "
+        "VALUES (:priya_user, uuidv7(), sha256('probe'::bytea), now(), now() + interval '1 day')",
+        "DDDDDR",
+    ),
+    "refresh tokens: revoke Priya's": (
+        "UPDATE app.refresh_tokens SET revoked_at = now(), revoked_reason = 'admin' "
+        "WHERE user_id = :priya_user",
+        "NNNNNR",
+    ),
+    "refresh tokens: delete Priya's": (
+        "DELETE FROM app.refresh_tokens WHERE user_id = :priya_user",
+        "NNNNNR",
+    ),
+    "idempotency keys: claim one for Priya": (
+        "INSERT INTO app.idempotency_keys (user_id, key, method, path, request_hash, created_at) "
+        "VALUES (:priya_user, 'second', 'POST', '/people', sha256('probe'::bytea), now())",
+        "DRDDDD",
+    ),
+    "idempotency keys: store Priya's response": (
+        "UPDATE app.idempotency_keys SET response_status = 201 WHERE user_id = :priya_user",
+        "NRNNNN",
+    ),
+    "idempotency keys: delete Priya's": (
+        "DELETE FROM app.idempotency_keys WHERE user_id = :priya_user",
+        "NRNNNN",
+    ),
+    "departments: create one": (
+        "INSERT INTO app.departments (name, code, hue, created_at, updated_at, version) "
+        "VALUES ('Probe', 'PRB', 0, now(), now(), 1)",
+        "DDDRRR",
+    ),
+    "departments: rename one": (
+        "UPDATE app.departments SET version = version WHERE id = :department",
+        "NNNRRR",
+    ),
+    "departments: delete one": ("DELETE FROM app.departments WHERE id = :department", "NNNNNN"),
+    "locations: open one": (
+        "INSERT INTO app.locations (name, city, state_code, timezone, created_at, updated_at, "
+        "version) VALUES ('Probe Office', 'Kochi', 'KL', 'Asia/Kolkata', now(), now(), 1)",
+        "DDDRRR",
+    ),
+    "locations: rename one": (
+        "UPDATE app.locations SET version = version WHERE id = :location",
+        "NNNRRR",
+    ),
+    "locations: close one": ("DELETE FROM app.locations WHERE id = :location", "NNNNNN"),
+    "employees: hire someone": (
+        "INSERT INTO app.employees (code, first_name, last_name, work_email, title, grade, "
+        "department_id, location_id, employment_type, status, join_date, tile_color, "
+        "created_at, updated_at, version) VALUES ('EMP-9998', 'Second', 'Probe', "
+        "'second.probe@example.com', 'Analyst', 'L2', :department, :location, 'full_time', "
+        "'active', '2026-10-26', '#000000', now(), now(), 1)",
+        "DDDRRR",
+    ),
+    "employees: change Priya's record": (
+        "UPDATE app.employees SET title = title WHERE id = :priya_employee",
+        "NNNRRR",
+    ),
+    "employees: delete someone": (
+        "DELETE FROM app.employees WHERE id = :probe_employee",
+        "NNNNNN",
+    ),
+    "private records: create one": (
+        "INSERT INTO app.employee_private (employee_id, created_at, updated_at, version) "
+        "VALUES (:probe_employee, now(), now(), 1)",
+        "DDDRRR",
+    ),
+    "private records: change Priya's": (
+        "UPDATE app.employee_private SET version = version WHERE employee_id = :priya_employee",
+        "NRNRRR",
+    ),
+    "private records: delete Priya's": (
+        "DELETE FROM app.employee_private WHERE employee_id = :priya_employee",
+        "NNNNNN",
+    ),
+    "pay: add a revision for Priya": (
+        "INSERT INTO app.compensations (employee_id, effective_from, annual_ctc, currency, "
+        "reason, created_at, updated_at, version) VALUES (:priya_employee, '2030-01-01', "
+        "100000, 'INR', 'Probe', now(), now(), 1)",
+        "DDDRDR",
+    ),
+    "pay: change Priya's": (
+        "UPDATE app.compensations SET reason = reason WHERE employee_id = :priya_employee",
+        "DDDDDD",
+    ),
+    "pay: delete Priya's": (
+        "DELETE FROM app.compensations WHERE employee_id = :priya_employee",
+        "DDDDDD",
+    ),
+    "job history: add a change for Priya": (
+        "INSERT INTO app.job_history (employee_id, effective_from, department_id, title, grade, "
+        "location_id, reason, created_at, updated_at, version) VALUES (:priya_employee, "
+        "'2030-01-01', :department, 'Probe', 'L3', :location, 'transfer', now(), now(), 1)",
+        "DDDRRR",
+    ),
+    "job history: change Priya's": (
+        "UPDATE app.job_history SET title = title WHERE employee_id = :priya_employee",
+        "NNNNNN",
+    ),
+    "job history: delete Priya's": (
+        "DELETE FROM app.job_history WHERE employee_id = :priya_employee",
+        "NNNNNN",
+    ),
+    "hierarchy: add a link": (
+        "INSERT INTO app.reporting_closure (ancestor_id, descendant_id, depth) "
+        "VALUES (:kabir_employee, :priya_employee, 9)",
+        "DDDRRR",
+    ),
+    "hierarchy: change a link": (
+        "UPDATE app.reporting_closure SET depth = depth WHERE descendant_id = :priya_employee",
+        "NNNNNN",
+    ),
+    "hierarchy: remove a link": (
+        "DELETE FROM app.reporting_closure "
+        "WHERE ancestor_id = :priya_employee AND descendant_id = :priya_employee",
+        "NNNRRR",
+    ),
+    "audit: record an event in one's own name": (
+        "INSERT INTO audit.audit_log (at, actor_user_id, channel, action, entity_type) "
+        "VALUES (now(), app.current_user_id(), 'ui', 'probe.checked', 'probe')",
+        "DRRRRR",
+    ),
+    "audit: record an event in Kabir's name": (
+        "INSERT INTO audit.audit_log (at, actor_user_id, channel, action, entity_type) "
+        "VALUES (now(), :kabir_user, 'ui', 'probe.checked', 'probe')",
+        "DDDDRR",
+    ),
+    "audit: write a chain column": (
+        "INSERT INTO audit.audit_log (at, channel, action, entity_type, prev_hash) "
+        "VALUES (now(), 'system', 'probe.checked', 'probe', sha256('probe'::bytea))",
+        "DDDDDD",
+    ),
+    "audit: change an event": ("UPDATE audit.audit_log SET action = action", "DDDDDD"),
+    "audit: delete an event": ("DELETE FROM audit.audit_log", "DDDDDD"),
+}
+
+ALL: Final = "true"
+NONE: Final = "false"
+THEIR_USER: Final = "id = %(user)s"
+THEIR_ROWS: Final = "user_id = %(user)s"
+THEIR_RECORD: Final = "employee_id = %(employee)s"
+THEIR_SUBTREE: Final = (
+    "employee_id IN (SELECT descendant_id FROM app.reporting_closure WHERE ancestor_id = "
+    "%(employee)s)"
+)
+SIGNED_IN_SEE_ALL: Final = {"nobody": NONE} | dict.fromkeys(WHO[1:], ALL)
+PEOPLE_ADMINS_SEE_ALL: Final = {"meera": ALL, "kabir": ALL, "system": ALL}
+# Which rows each of WHO sees, as a condition the owner (who bypasses the policies) can count.
+READS: Final = {
+    "app.users": {"nobody": NONE, "priya": THEIR_USER, "arjun": THEIR_USER} | PEOPLE_ADMINS_SEE_ALL,
+    "app.refresh_tokens": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "app.idempotency_keys": {"nobody": NONE, "system": NONE} | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "app.departments": SIGNED_IN_SEE_ALL,
+    "app.locations": SIGNED_IN_SEE_ALL,
+    "app.employees": SIGNED_IN_SEE_ALL,
+    "app.reporting_closure": SIGNED_IN_SEE_ALL,
+    "app.employee_private": {"nobody": NONE, "priya": THEIR_SUBTREE, "arjun": THEIR_SUBTREE}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.job_history": {"nobody": NONE, "priya": THEIR_SUBTREE, "arjun": THEIR_SUBTREE}
+    | PEOPLE_ADMINS_SEE_ALL,
+    # Pay: yourself or HR; managers never, admins only in a break-glass read.
+    "app.compensations": {
+        "nobody": NONE,
+        "priya": THEIR_RECORD,
+        "arjun": THEIR_RECORD,
+        "meera": ALL,
+        "kabir": THEIR_RECORD,
+        "system": ALL,
+    },
+    "audit.audit_log": {"nobody": NONE, "priya": NONE, "arjun": NONE} | PEOPLE_ADMINS_SEE_ALL,
+}
+
+
+@pytest.fixture(scope="module")
+def secured(admin_url: str, roles: Roles, company_template: Database) -> Iterator[Database]:
+    """A copy of the seeded company with a session and an idempotency key for each persona."""
+    copy = copy_database(admin_url, roles, company_template.name)
+    for principal in persona_principals(copy.owner_url).values():
+        _add_session_and_key(copy.owner_url, principal)
+    _hire_probe_employee(copy.owner_url)
+    yield copy
+    drop_database(admin_url, copy.name)
+
+
+@pytest.fixture(scope="module")
+def principals(secured: Database) -> dict[Persona, Principal]:
+    return persona_principals(secured.owner_url)
+
+
+@pytest.fixture(scope="module")
+def contexts(principals: dict[Persona, Principal]) -> dict[str, RequestContext | None]:
+    personas = {who: user_context(principals[persona]) for who, persona in PERSONAS.items()}
+    return {"nobody": None, "system": system_context("test")} | personas
+
+
+@pytest.fixture(scope="module")
+def ids(secured: Database, principals: dict[Persona, Principal]) -> dict[str, Any]:
+    ((department, location),) = fetch_all(
+        secured.owner_url,
+        "SELECT department_id, location_id FROM app.employees WHERE id = %s",
+        (principals[Persona.PRIYA].employee_id,),
+    )
+    return {
+        "priya_user": principals[Persona.PRIYA].user_id,
+        "priya_employee": principals[Persona.PRIYA].employee_id,
+        "kabir_user": principals[Persona.KABIR].user_id,
+        "kabir_employee": principals[Persona.KABIR].employee_id,
+        "probe_employee": PROBE_EMPLOYEE,
+        "department": department,
+        "location": location,
+    }
+
+
+def _add_session_and_key(owner_url: str, principal: Principal) -> None:
+    with psycopg.connect(libpq_url(owner_url)) as conn:
+        conn.execute(
+            "INSERT INTO app.refresh_tokens (user_id, family_id, token_hash, issued_at, "
+            "expires_at) VALUES (%s, uuidv7(), sha256(%s::text::bytea), now(), "
+            "now() + interval '1 day')",
+            (principal.user_id, str(principal.user_id)),
+        )
+        conn.execute(
+            "INSERT INTO app.idempotency_keys (user_id, key, method, path, request_hash, "
+            "created_at) VALUES (%s, 'first', 'POST', '/people', sha256('probe'::bytea), now())",
+            (principal.user_id,),
+        )
+
+
+def _hire_probe_employee(owner_url: str) -> None:
+    # Someone without a private record yet, so creating one is not a duplicate.
+    with psycopg.connect(libpq_url(owner_url)) as conn:
+        conn.execute(
+            "INSERT INTO app.employees (id, code, first_name, last_name, work_email, title, "
+            "grade, department_id, location_id, employment_type, status, join_date, tile_color, "
+            "created_at, updated_at, version) SELECT %s, 'EMP-9999', 'First', 'Probe', "
+            "'first.probe@example.com', 'Analyst', 'L2', department_id, location_id, "
+            "'full_time', 'active', '2026-10-26', '#000000', now(), now(), 1 "
+            "FROM app.employees LIMIT 1",
+            (PROBE_EMPLOYEE,),
+        )
+
+
+def expected_rows(owner_url: str, table: str, condition: str, principal: Principal | None) -> int:
+    params = {
+        "user": None if principal is None else principal.user_id,
+        "employee": None if principal is None else principal.employee_id,
+    }
+    # The table and the condition are this module's constants.
+    query = f"SELECT count(*) FROM {table} WHERE {condition}"  # noqa: S608
+    with psycopg.connect(libpq_url(owner_url)) as conn:
+        row = conn.execute(query, params).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def principal_of(context: RequestContext | None) -> Principal | None:
+    return None if context is None else context.principal
+
+
+@pytest.mark.parametrize("table", list(READS))
+async def test_each_role_reads_exactly_the_rows_its_policy_allows(
+    secured: Database, contexts: dict[str, RequestContext | None], table: str
+) -> None:
+    async with sessions_on(secured.app_url) as sessions:
+        seen = {who: await visible_rows(sessions, contexts[who], table) for who in WHO}
+
+    expected = {
+        who: expected_rows(secured.owner_url, table, READS[table][who], principal_of(contexts[who]))
+        for who in WHO
+    }
+    assert seen == expected
+
+
+async def test_a_manager_reads_their_reports_private_records_but_never_their_pay(
+    secured: Database,
+    contexts: dict[str, RequestContext | None],
+    principals: dict[Persona, Principal],
+) -> None:
+    priya = {"priya": principals[Persona.PRIYA].employee_id}
+    async with (
+        sessions_on(secured.app_url) as sessions,
+        transaction(sessions, contexts["arjun"]) as session,
+    ):
+        private = await session.scalar(
+            text("SELECT count(*) FROM app.employee_private WHERE employee_id = :priya"), priya
+        )
+        pay = await session.scalar(
+            text("SELECT count(*) FROM app.compensations WHERE employee_id = :priya"), priya
+        )
+
+    assert (private, pay) == (1, 0)
+
+
+@pytest.mark.parametrize("change", list(WRITES))
+async def test_each_role_changes_exactly_the_rows_its_policy_allows(
+    secured: Database,
+    contexts: dict[str, RequestContext | None],
+    ids: dict[str, Any],
+    change: str,
+) -> None:
+    statement, expected = WRITES[change]
+    async with sessions_on(secured.app_url) as sessions:
+        outcomes = [await attempt(sessions, contexts[who], statement, ids) for who in WHO]
+
+    assert dict(zip(WHO, outcomes, strict=True)) == dict(zip(WHO, expected, strict=True))
+    assert set(expected) <= {CHANGED, UNCHANGED, REFUSED}
+
+
+async def test_without_a_context_no_protected_row_is_visible(secured: Database) -> None:
+    tables = [
+        name
+        for (name,) in fetch_all(
+            secured.owner_url,
+            "SELECT schemaname || '.' || tablename FROM pg_tables "
+            "WHERE schemaname IN ('app', 'audit') ORDER BY 1",
+        )
+    ]
+    async with sessions_on(secured.app_url) as sessions:
+        seen = {table: await visible_rows(sessions, None, table) for table in tables}
+
+    assert len(tables) == len(READS)
+    assert seen == dict.fromkeys(tables, 0)
+
+
+async def test_a_context_never_outlives_its_transaction_on_a_pooled_connection(
+    secured: Database, contexts: dict[str, RequestContext | None]
+) -> None:
+    clock = FrozenClock(date(2026, 10, 26))
+    engine = create_async_engine(sqlalchemy_url(secured.app_url), pool_size=1, max_overflow=0)
+    sessions = make_session_factory(engine, clock=clock, ids=IdFactory(clock, None, "test"))
+    probe = text(
+        "SELECT pg_backend_pid(), current_setting('app.role', true), "
+        "(SELECT count(*) FROM app.users)"
+    )
+    try:
+        async with transaction(sessions, contexts["kabir"]) as session:
+            as_admin = (await session.execute(probe)).one()
+        async with transaction(sessions, None) as session:
+            as_nobody = (await session.execute(probe)).one()
+        # A connection used without the application's session sets no context at all.
+        async with engine.connect() as conn:
+            raw = (await conn.execute(probe)).one()
+    finally:
+        await engine.dispose()
+
+    users = expected_rows(secured.owner_url, "app.users", ALL, None)
+    assert as_admin[0] == as_nobody[0] == raw[0]
+    assert as_admin[1:] == ("admin", users)
+    assert as_nobody[1:] == ("", 0)
+    assert raw[1] in {"", None}
+    assert raw[2] == 0
+
+
+async def test_the_system_role_lasts_only_for_its_block(
+    secured: Database, contexts: dict[str, RequestContext | None]
+) -> None:
+    probe = text(
+        "SELECT current_setting('app.role'), current_setting('app.user_id'), "
+        "(SELECT count(*) FROM app.users)"
+    )
+    async with (
+        sessions_on(secured.app_url) as sessions,
+        transaction(sessions, contexts["priya"]) as session,
+    ):
+        before = (await session.execute(probe)).one()
+        async with system_role(session):
+            during = (await session.execute(probe)).one()
+        after = (await session.execute(probe)).one()
+
+    assert before[:2] == after[:2] == ("employee", before[1])
+    assert during[0] == "system"
+    # The user's id stays, so the audit log still names them.
+    assert during[1] == before[1]
+    assert (before[2], after[2]) == (1, 1)
+    assert during[2] > 1
+
+
+async def test_the_system_role_ends_even_when_its_block_raises(
+    secured: Database, contexts: dict[str, RequestContext | None]
+) -> None:
+    async with (
+        sessions_on(secured.app_url) as sessions,
+        transaction(sessions, contexts["priya"]) as session,
+    ):
+        with pytest.raises(LookupError):
+            async with system_role(session):
+                raise LookupError("handled by the caller")
+        role = await session.scalar(text("SELECT current_setting('app.role')"))
+
+    assert role == "employee"
+
+
+async def test_break_glass_shows_an_admin_everyones_pay_until_the_transaction_ends(
+    secured: Database, contexts: dict[str, RequestContext | None]
+) -> None:
+    pay = text("SELECT count(*) FROM app.compensations")
+    total = expected_rows(secured.owner_url, "app.compensations", ALL, None)
+    async with sessions_on(secured.app_url) as sessions:
+        async with transaction(sessions, contexts["kabir"]) as session:
+            own = await session.scalar(pay)
+            await enable_break_glass(session)
+            during = await session.scalar(pay)
+        async with transaction(sessions, contexts["kabir"]) as session:
+            next_transaction = await session.scalar(pay)
+        async with transaction(sessions, contexts["priya"]) as session:
+            await enable_break_glass(session)
+            employee = await session.scalar(pay)
+
+    assert own == next_transaction
+    assert 0 < own < total
+    assert during == total
+    # Break-glass is for admins only.
+    assert employee == expected_rows(
+        secured.owner_url, "app.compensations", THEIR_RECORD, principal_of(contexts["priya"])
+    )
+
+
+async def test_the_subtree_check_is_an_index_lookup(
+    secured: Database, contexts: dict[str, RequestContext | None]
+) -> None:
+    async with (
+        sessions_on(secured.app_url) as sessions,
+        transaction(sessions, contexts["arjun"]) as session,
+    ):
+        await session.execute(text("SET LOCAL enable_seqscan = off"))
+        rows = await session.execute(text("EXPLAIN SELECT * FROM app.employee_private"))
+        plan = "\n".join(line for (line,) in rows)
+
+    # One lookup of the manager's subtree by ancestor, through an index of the closure table.
+    assert "Seq Scan on reporting_closure" not in plan
+    assert re.search(r"Index \w* ?Scan (using|on) (pk|ix)_reporting_closure", plan), plan
+    assert re.search(r"Index Cond: \(+ancestor_id = ", plan), plan
+
+
+# The reporting hierarchy: random moves keep the closure table exact and refuse every cycle.
+
+PEOPLE: Final = 8
+moves = st.lists(
+    st.tuples(st.integers(0, PEOPLE - 1), st.none() | st.integers(0, PEOPLE - 1)),
+    min_size=1,
+    max_size=12,
+)
+first_managers = st.lists(st.none() | st.integers(0, PEOPLE - 1), min_size=PEOPLE, max_size=PEOPLE)
+
+
+@pytest.fixture(scope="module")
+def hierarchy_url(admin_url: str, roles: Roles, company_template: Database) -> Iterator[str]:
+    copy = copy_database(admin_url, roles, company_template.name)
+    yield copy.app_url
+    drop_database(admin_url, copy.name)
+
+
+def closure_of(managers: dict[int, int | None]) -> set[tuple[int, int, int]]:
+    """Every (ancestor, descendant, depth) of a forest given as person -> manager."""
+    links = set()
+    for person in managers:
+        depth, above = 0, person
+        while above is not None:
+            links.add((above, person, depth))
+            depth, above = depth + 1, managers[above]
+    return links
+
+
+def creates_cycle(managers: dict[int, int | None], person: int, manager: int | None) -> bool:
+    above = manager
+    while above is not None:
+        if above == person:
+            return True
+        above = managers[above]
+    return False
+
+
+@settings(
+    max_examples=25,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+@given(first=first_managers, changes=moves)
+def test_manager_changes_keep_the_closure_exact_and_refuse_cycles(
+    hierarchy_url: str, first: list[int | None], changes: list[tuple[int, int | None]]
+) -> None:
+    with psycopg.connect(libpq_url(hierarchy_url)) as conn:
+        # The app role in a system context, so the trigger runs under the policies; the whole
+        # example is rolled back.
+        conn.execute("SELECT set_config('app.role', 'system', true)")
+        department, location = conn.execute(
+            "SELECT department_id, location_id FROM app.employees LIMIT 1"
+        ).fetchone()
+        people = [uuid.uuid4() for _ in range(PEOPLE)]
+        index = {person: number for number, person in enumerate(people)}
+        managers: dict[int, int | None] = {}
+        for number, person in enumerate(people):
+            # Only earlier people can be managers at first, so the start is a forest.
+            manager = (
+                first[number] if first[number] is not None and first[number] < number else None
+            )
+            managers[number] = manager
+            conn.execute(
+                "INSERT INTO app.employees (id, code, first_name, last_name, work_email, title, "
+                "grade, department_id, location_id, manager_id, employment_type, status, "
+                "join_date, tile_color, created_at, updated_at, version) VALUES (%s, %s, 'Probe', "
+                "%s, %s, 'Analyst', 'L2', %s, %s, %s, 'full_time', 'active', '2026-10-26', "
+                "'#000000', now(), now(), 1)",
+                (
+                    person,
+                    f"EMP-{8000 + number}",
+                    f"Number{number}",
+                    f"probe.{number}@example.com",
+                    department,
+                    location,
+                    None if manager is None else people[manager],
+                ),
+            )
+        for person, manager in changes:
+            cycle = person == manager or creates_cycle(managers, person, manager)
+            try:
+                with conn.transaction():
+                    conn.execute(
+                        "UPDATE app.employees SET manager_id = %s WHERE id = %s",
+                        (None if manager is None else people[manager], people[person]),
+                    )
+            except CheckViolation:
+                assert cycle
+            else:
+                assert not cycle
+                managers[person] = manager
+        rows = conn.execute(
+            "SELECT ancestor_id, descendant_id, depth FROM app.reporting_closure "
+            "WHERE descendant_id = ANY(%s)",
+            (people,),
+        ).fetchall()
+        conn.rollback()
+
+    assert {(index[up], index[down], depth) for up, down, depth in rows} == closure_of(managers)
