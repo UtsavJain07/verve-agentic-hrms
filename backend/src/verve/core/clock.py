@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import yaml
 from fastapi import Depends, Request
 
-from verve.core.config import Settings
+from verve.core.config import ClockSettings
 
 COMPANY_TZ: Final = ZoneInfo("Asia/Kolkata")
 UNIX_EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
@@ -88,7 +88,7 @@ def unix_ms(instant: datetime) -> int:
     return (instant - UNIX_EPOCH) // timedelta(milliseconds=1)
 
 
-def clock_from_settings(settings: Settings) -> Clock:
+def clock_from_settings(settings: ClockSettings) -> Clock:
     """Return a frozen clock when the settings freeze time, else the system clock."""
     anchor = settings.frozen_clock_anchor
     return SystemClock() if anchor is None else FrozenClock(anchor)

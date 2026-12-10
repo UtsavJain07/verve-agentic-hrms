@@ -25,7 +25,7 @@ GENERATED_ID = re.compile(r"[0-9a-f]{32}")
 
 
 def demo_database_url() -> str:
-    # Nothing listens on port 1; these tests never open a connection.
+    # Nothing listens on port 1: the startup role check gives up at once.
     return f"postgresql://verve_app:{secrets.token_hex(8)}@127.0.0.1:1/verve"
 
 
@@ -119,7 +119,10 @@ async def test_headers_a_route_sets_are_kept(app: FastAPI, run_app: AppRunner) -
 async def test_demo_and_prod_send_hsts_and_hide_the_docs(
     make_settings: SettingsMaker, run_app: AppRunner, profile: AppProfile
 ) -> None:
-    app = create_app(make_settings(app_profile=profile, database_url=demo_database_url()))
+    settings = make_settings(
+        app_profile=profile, database_url=demo_database_url(), jwt_secret=secrets.token_urlsafe(48)
+    )
+    app = create_app(settings)
 
     async with run_app(app) as client:
         live = await client.get("/health/live")

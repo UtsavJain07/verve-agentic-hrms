@@ -12,13 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped
 from sqlalchemy.orm.exc import StaleDataError
 
-from testkit import AppRunner, SettingsMaker
+from testkit import AppRunner, SettingsMaker, bearer
 from testkit.databases import Database
 from verve.core.clock import FrozenClock, unix_ms
 from verve.core.db import SessionDep, make_engine, make_session_factory
 from verve.core.errors import Conflict
 from verve.core.ids import IdFactory
 from verve.core.models import NAMING_CONVENTION, Entity
+from verve.core.security import Principal, Role
 from verve.main import create_app
 
 START = datetime(2026, 10, 26, 4, 30, tzinfo=UTC)
@@ -164,9 +165,10 @@ async def test_route_sessions_commit_on_success_and_roll_back_on_errors(
         await session.flush()
         raise Conflict("Something changed meanwhile.")
 
+    headers = bearer(app, Principal(user_id=uuid.uuid4(), employee_id=None, role=Role.EMPLOYEE))
     async with run_app(app) as client:
-        created = await client.post("/gadgets")
-        failed = await client.post("/gadgets/conflict")
+        created = await client.post("/gadgets", headers=headers)
+        failed = await client.post("/gadgets/conflict", headers=headers)
 
     async with app_engine.connect() as conn:
         names = (await conn.scalars(select(Gadget.name).order_by(func.lower(Gadget.name)))).all()

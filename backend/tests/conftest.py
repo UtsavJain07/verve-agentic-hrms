@@ -21,12 +21,27 @@ from fastapi import FastAPI
 from testkit import AppRunner, LogCapture, SettingsMaker
 from verve.cli import DEFAULT_PREFLIGHT_URL_ENV
 from verve.core.clock import load_anchor_date
-from verve.core.config import AdminSettings, AppProfile, CommonSettings, OwnerSettings, Settings
+from verve.core.config import (
+    AdminSettings,
+    AppProfile,
+    ClockSettings,
+    CommonSettings,
+    MaintenanceSettings,
+    OwnerSettings,
+    Settings,
+)
 from verve.core.logging import configure_logging
 from verve.main import create_app
 
 ANCHOR_FILE: Final = Path(__file__).resolve().parents[2] / "evals" / "anchor.yaml"
-SETTINGS_CLASSES: Final = (CommonSettings, Settings, OwnerSettings, AdminSettings)
+SETTINGS_CLASSES: Final = (
+    CommonSettings,
+    ClockSettings,
+    Settings,
+    OwnerSettings,
+    MaintenanceSettings,
+    AdminSettings,
+)
 CONFIGURATION_VARIABLES: Final = frozenset(
     {field.upper() for settings_class in SETTINGS_CLASSES for field in settings_class.model_fields}
     | {DEFAULT_PREFLIGHT_URL_ENV}

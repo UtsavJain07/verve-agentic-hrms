@@ -4,17 +4,24 @@ Services raise `DomainError` subclasses (`NotFound`, `Conflict`, ...). One handl
 request validation errors, routing errors and unexpected exceptions into a `Problem` body with
 the request id, so clients get the same error shape everywhere. Unexpected exceptions become a
 plain 500: the details go to the log, never to the client.
+
+A few database errors are not bugs and get their own status: a concurrent edit of the same row
+(412), a duplicate or a reference to a missing row (409), and an unreachable, overloaded or slow
+database (503).
 """
 
 from collections.abc import Mapping, Sequence
 from http import HTTPStatus
-from typing import Any, ClassVar, Final
+from typing import Any, ClassVar, Final, Self
 
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from sqlalchemy.orm.exc import StaleDataError
 from starlette.exceptions import HTTPException
 
 PROBLEM_MEDIA_TYPE: Final = "application/problem+json"
@@ -22,6 +29,19 @@ PROBLEM_TYPE_PREFIX: Final = "urn:verve:problem:"
 INTERNAL_ERROR_DETAIL: Final = (
     "An unexpected error occurred. Quote the request id if you report it."
 )
+STALE_ROW_DETAIL: Final = "Someone changed this record at the same time. Read it again and retry."
+DUPLICATE_DETAIL: Final = "This conflicts with an existing record, such as a duplicate email."
+MISSING_REFERENCE_DETAIL: Final = "This refers to a record that does not exist or is still in use."
+DATABASE_SLOW_DETAIL: Final = "The database took too long to answer. Try again shortly."
+DATABASE_DOWN_DETAIL: Final = "The database is unavailable. Try again shortly."
+INVALID_VALUE_DETAIL: Final = (
+    "A value in the request cannot be used, such as text with a NUL character or a number out "
+    "of range."
+)
+# SQLSTATE codes (PostgreSQL appendix A).
+UNIQUE_VIOLATION: Final = "23505"
+FOREIGN_KEY_VIOLATION: Final = "23503"
+QUERY_CANCELED: Final = "57014"
 
 log = structlog.get_logger(__name__)
 
@@ -146,6 +166,11 @@ class ValidationFailed(DomainError):
         super().__init__(detail)
         self.errors = list(errors)
 
+    @classmethod
+    def for_field(cls, pointer: str, detail: str) -> Self:
+        """Return the error for one field, such as `/body/exit_date`, with `detail` for both."""
+        return cls(detail, errors=[ProblemFieldError(pointer=pointer, detail=detail)])
+
 
 class PreconditionRequired(DomainError):
     """The request must carry `If-Match` (428)."""
@@ -240,7 +265,42 @@ def document_problem_responses(openapi: dict[str, Any]) -> None:
         schemas.pop(unused, None)
 
 
+def database_problem(exc: Exception) -> DomainError | None:
+    """Return the client-facing error for a database exception that is not a bug, else `None`.
+
+    Args:
+        exc: Any exception.
+
+    Returns:
+        412 for a concurrent edit, 409 for a duplicate or a missing reference, 422 for a value
+        the database cannot take, 503 for an unreachable or slow database, or `None` for
+        anything else.
+    """
+    sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None)
+    mapped: DomainError | None
+    match exc:
+        case StaleDataError():
+            mapped = PreconditionFailed(STALE_ROW_DETAIL)
+        case IntegrityError() if sqlstate == UNIQUE_VIOLATION:
+            mapped = Conflict(DUPLICATE_DETAIL)
+        case IntegrityError() if sqlstate == FOREIGN_KEY_VIOLATION:
+            mapped = Conflict(MISSING_REFERENCE_DETAIL)
+        case DBAPIError() if sqlstate == QUERY_CANCELED:
+            mapped = ServiceUnavailable(DATABASE_SLOW_DETAIL)
+        case DataError():
+            mapped = ValidationFailed(INVALID_VALUE_DETAIL)
+        case OperationalError() | PoolTimeoutError():
+            mapped = ServiceUnavailable(DATABASE_DOWN_DETAIL)
+        case _:
+            mapped = None
+    return mapped
+
+
 def _problem_for(exc: Exception) -> tuple[Problem, dict[str, str]]:
+    mapped = database_problem(exc)
+    if mapped is not None:
+        log.warning("database_error_mapped", error=type(exc).__name__, status=mapped.status)
+        exc = mapped
     match exc:
         case DomainError():
             errors = exc.errors if isinstance(exc, ValidationFailed) else None

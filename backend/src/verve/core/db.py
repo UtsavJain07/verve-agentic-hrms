@@ -3,14 +3,21 @@
 Hosting providers hand out URLs as `postgresql://` or `postgres://`. SQLAlchemy needs the driver
 in the scheme (`postgresql+psycopg://`), while psycopg itself wants the plain libpq form, so
 both conversions live here.
+
+Every session carries the app's clock and id factory, and every transaction it begins carries a
+`RequestContext` that row-level security reads (see `core/rls.py`). Routes get a session for the
+signed-in user with `SessionDep`; code that needs another context, such as the sign-in
+endpoints, opens one with `transaction(sessions, context)`.
 """
 
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Final, cast
 
 from fastapi import Depends, Request
 from sqlalchemy import event
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -20,10 +27,12 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import Session
 
 from verve.core.clock import Clock
-from verve.core.config import POSTGRES_URL_SCHEMES, url_scheme
+from verve.core.config import POSTGRES_URL_SCHEMES, STATEMENT_TIMEOUT_MS, url_scheme
+from verve.core.context import ContextDep, RequestContext
 from verve.core.errors import ServiceUnavailable
 from verve.core.ids import IdFactory
 from verve.core.models import stamp_entities
+from verve.core.rls import CONTEXT_KEY, STATEMENT_TIMEOUT_KEY, apply_context
 
 POOL_SIZE: Final = 5
 MAX_OVERFLOW: Final = 5
@@ -48,9 +57,14 @@ def url_with_credentials(url: str, username: str, password: str) -> str:
 
 
 class AppSession(Session):
-    """The application's ORM session: every flush stamps ids and timestamps on entities."""
+    """The application's ORM session.
+
+    Every transaction starts by setting its row-level security context, and every flush stamps
+    ids and timestamps on entities.
+    """
 
 
+event.listen(AppSession, "after_begin", apply_context)
 event.listen(AppSession, "before_flush", stamp_entities)
 
 
@@ -76,15 +90,69 @@ def make_engine(url: str) -> AsyncEngine:
 
 
 def make_session_factory(
-    engine: AsyncEngine, *, clock: Clock, ids: IdFactory
+    engine: AsyncEngine,
+    *,
+    clock: Clock,
+    ids: IdFactory,
+    statement_timeout_ms: int = STATEMENT_TIMEOUT_MS,
 ) -> async_sessionmaker[AsyncSession]:
-    """Create the factory of `AppSession`s that carry the app's clock and id factory."""
+    """Create the factory of `AppSession`s that carry the app's clock and id factory.
+
+    Args:
+        engine: The engine the sessions use.
+        clock: The clock that stamps rows.
+        ids: The id factory that keys rows.
+        statement_timeout_ms: The statement timeout each transaction sets.
+
+    Returns:
+        The session factory.
+    """
     return async_sessionmaker(
         engine,
         sync_session_class=AppSession,
         expire_on_commit=False,
-        info={"clock": clock, "ids": ids},
+        info={"clock": clock, "ids": ids, STATEMENT_TIMEOUT_KEY: statement_timeout_ms},
     )
+
+
+@asynccontextmanager
+async def transaction(
+    sessions: async_sessionmaker[AsyncSession], context: RequestContext | None
+) -> AsyncIterator[AsyncSession]:
+    """Open a session and a transaction that acts for `context`.
+
+    The transaction commits when the block ends normally and rolls back when it raises.
+
+    Args:
+        sessions: The session factory.
+        context: Who the transaction acts for; `None` sees no protected row.
+
+    Yields:
+        The session.
+    """
+    async with sessions() as session:
+        session.info[CONTEXT_KEY] = context
+        async with session.begin():
+            yield session
+
+
+def session_clock(session: AsyncSession) -> Clock:
+    """Return the clock the session stamps rows with."""
+    clock: Clock = session.info["clock"]
+    return clock
+
+
+def session_ids(session: AsyncSession) -> IdFactory:
+    """Return the id factory the session keys rows with."""
+    ids: IdFactory = session.info["ids"]
+    return ids
+
+
+def violated_constraint(exc: IntegrityError) -> str | None:
+    """Return the name of the constraint an integrity error broke, when Postgres reports one."""
+    diagnostics = getattr(exc.orig, "diag", None)
+    name: str | None = getattr(diagnostics, "constraint_name", None)
+    return name
 
 
 def get_engine(request: Request) -> AsyncEngine | None:
@@ -92,8 +160,8 @@ def get_engine(request: Request) -> AsyncEngine | None:
     return cast("AsyncEngine | None", request.app.state.engine)
 
 
-async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency: a session whose transaction commits if the route returns normally.
+def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """FastAPI dependency returning the app's session factory.
 
     Raises:
         ServiceUnavailable: If the database is not configured.
@@ -101,11 +169,25 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     sessions = cast("async_sessionmaker[AsyncSession] | None", request.app.state.sessions)
     if sessions is None:
         raise ServiceUnavailable("The database is not configured.")
-    async with sessions() as session, session.begin():
+    return sessions
+
+
+async def get_session(
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+    context: ContextDep,
+) -> AsyncIterator[AsyncSession]:
+    """FastAPI dependency: the signed-in user's session; it commits if the route returns normally.
+
+    Raises:
+        Unauthorized: If the request has no valid access token.
+        ServiceUnavailable: If the database is not configured.
+    """
+    async with transaction(sessions, context) as session:
         yield session
 
 
 EngineDep = Annotated[AsyncEngine | None, Depends(get_engine)]
+SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 # scope="function" commits before the response is sent, so a failed commit becomes an error
 # response instead of a success the client cannot trust.
 SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]

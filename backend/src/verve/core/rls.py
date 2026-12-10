@@ -1,0 +1,118 @@
+"""Row-level security context: what each transaction tells Postgres about its user.
+
+When a session's transaction begins, `apply_context` runs one statement that sets, for that
+transaction only (`set_config(..., true)`):
+
+- `app.user_id`, `app.employee_id` and `app.role` from the session's `RequestContext`,
+- `app.break_glass`, which starts off,
+- `statement_timeout`, so no query of a request runs away.
+
+The policies (migration 0005) read these through small SQL helpers. A transaction without a
+context sets empty strings, which the helpers read as NULL, so it sees no protected row and gets
+no error. Settings are never made with a session-level `SET`: on a pooled connection that would
+leak one user's identity into the next transaction.
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from typing import Final
+
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session, SessionTransaction
+
+from verve.core.config import STATEMENT_TIMEOUT_MS
+from verve.core.context import SYSTEM_ROLE, RequestContext
+
+CONTEXT_KEY: Final = "context"
+STATEMENT_TIMEOUT_KEY: Final = "statement_timeout_ms"
+BREAK_GLASS_ON: Final = "on"
+
+_SET_CONTEXT: Final = text(
+    "SELECT set_config('app.user_id', :user_id, true), "
+    "set_config('app.employee_id', :employee_id, true), "
+    "set_config('app.role', :role, true), "
+    "set_config('app.break_glass', '', true), "
+    "set_config('statement_timeout', :statement_timeout, true)"
+)
+_SET_ROLE: Final = text("SELECT set_config('app.role', :role, true)")
+_SET_BREAK_GLASS: Final = text("SELECT set_config('app.break_glass', :value, true)")
+
+
+def context_settings(context: RequestContext | None) -> dict[str, str]:
+    """Return the `app.*` settings for `context`; empty strings, which deny, without one."""
+    if context is None:
+        return {"user_id": "", "employee_id": "", "role": ""}
+    return {
+        "user_id": "" if context.user_id is None else str(context.user_id),
+        "employee_id": "" if context.employee_id is None else str(context.employee_id),
+        "role": context.database_role,
+    }
+
+
+def apply_context(
+    session: Session, _transaction: SessionTransaction, connection: Connection
+) -> None:
+    """`after_begin` listener: set the transaction's row-level security context.
+
+    Args:
+        session: The session whose transaction began. `session.info["context"]` holds the
+            `RequestContext`, and `session.info["statement_timeout_ms"]` the timeout.
+        _transaction: Unused, part of the event's signature.
+        connection: The connection the transaction began on.
+    """
+    context: RequestContext | None = session.info.get(CONTEXT_KEY)
+    timeout_ms: int = session.info.get(STATEMENT_TIMEOUT_KEY, STATEMENT_TIMEOUT_MS)
+    connection.execute(
+        _SET_CONTEXT, {**context_settings(context), "statement_timeout": str(timeout_ms)}
+    )
+
+
+def session_context(session: AsyncSession) -> RequestContext | None:
+    """Return the context the session's transactions act for."""
+    context: RequestContext | None = session.info.get(CONTEXT_KEY)
+    return context
+
+
+async def enable_break_glass(session: AsyncSession) -> None:
+    """Turn on `app.break_glass` until the transaction ends.
+
+    Only an admin's audited break-glass read of compensation uses it; the compensation policy
+    lets an admin see other people's pay only while it is on.
+    """
+    await session.execute(_SET_BREAK_GLASS, {"value": BREAK_GLASS_ON})
+
+
+@asynccontextmanager
+async def system_role(session: AsyncSession) -> AsyncIterator[None]:
+    """Run a block of the current transaction with the database role `system`.
+
+    A few steps of a user's request touch rows the user's own role may not, after the service
+    has checked that the user may take that step: revoking another user's sessions when an
+    admin deactivates them, or reading one's own audit timeline. The block keeps the user's id,
+    so the audit log still names them. The previous role is restored when the block ends, also
+    when it raises.
+
+    Args:
+        session: The session whose transaction runs the block.
+    """
+    # Changes made so far belong to the caller's role, so they are flushed before the switch.
+    await session.flush()
+    await session.execute(_SET_ROLE, {"role": SYSTEM_ROLE})
+    try:
+        yield
+        await session.flush()
+    except Exception:
+        # A caller that handles the error and carries on in this transaction must not keep the
+        # system role. A failed transaction cannot run the reset, but it rolls back anyway.
+        with suppress(SQLAlchemyError):
+            await _restore_role(session)
+        raise
+    await _restore_role(session)
+
+
+async def _restore_role(session: AsyncSession) -> None:
+    role = context_settings(session_context(session))["role"]
+    await session.execute(_SET_ROLE, {"role": role})

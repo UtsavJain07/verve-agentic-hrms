@@ -46,12 +46,31 @@ def create_database(admin_url: str, roles: Roles) -> Database:
     )
     with psycopg.connect(libpq_url(database_admin_url)) as conn, conn.transaction():
         prepare_database(conn)
+    return _database(admin_url, roles, name)
+
+
+def _database(admin_url: str, roles: Roles, name: str) -> Database:
+    database_admin_url = (
+        make_url(admin_url).set(database=name).render_as_string(hide_password=False)
+    )
     return Database(
         name=name,
         admin_url=database_admin_url,
         owner_url=url_with_credentials(database_admin_url, OWNER_ROLE, roles.owner_password),
         app_url=url_with_credentials(database_admin_url, APP_ROLE, roles.app_password),
     )
+
+
+def copy_database(admin_url: str, roles: Roles, template: str) -> Database:
+    """Create a database as a copy of `template`, which must have no open connections."""
+    name = f"verve_test_{secrets.token_hex(4)}"
+    with psycopg.connect(libpq_url(admin_url), autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                sql.Identifier(name), sql.Identifier(template)
+            )
+        )
+    return _database(admin_url, roles, name)
 
 
 def drop_database(admin_url: str, name: str) -> None:

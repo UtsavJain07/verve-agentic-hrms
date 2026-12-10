@@ -21,9 +21,9 @@ def uncached_revisions() -> Iterator[None]:
     known_revisions.cache_clear()
 
 
-def test_the_latest_migration_is_the_bootstrap() -> None:
-    assert head_revision() == "0001"
-    assert known_revisions() == frozenset({"0001"})
+def test_the_latest_migration_adds_row_level_security() -> None:
+    assert head_revision() == "0005"
+    assert known_revisions() == frozenset({"0001", "0002", "0003", "0004", "0005"})
 
 
 def test_alembic_config_points_at_the_url_when_given() -> None:
@@ -58,3 +58,15 @@ def test_offline_mode_prints_the_migration_sql(capsys: pytest.CaptureFixture[str
     assert "CREATE SCHEMA analytics AUTHORIZATION analytics_owner;" in output
     assert "GRANT SELECT ON public.alembic_version TO verve_app;" in output
     assert "INSERT INTO public.alembic_version (version_num) VALUES ('0001')" in output
+    assert "SET version_num='0005'" in output
+
+
+def test_row_level_security_is_enabled_but_not_forced(capsys: pytest.CaptureFixture[str]) -> None:
+    # The owner runs migrations, the seed and restores; a forced policy would block them.
+    url = f"postgresql://verve_owner:{secrets.token_hex(8)}@127.0.0.1:1/verve"
+
+    command.upgrade(alembic_config(url), "head", sql=True)
+
+    output = capsys.readouterr().out
+    assert "ENABLE ROW LEVEL SECURITY" in output
+    assert "FORCE ROW LEVEL SECURITY" not in output

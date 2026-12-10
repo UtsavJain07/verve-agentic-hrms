@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from verve.core.config import AppProfile, Settings
 from verve.core.logging import configure_logging
+from verve.core.security import Principal, encode_access_token
 
 type SettingsMaker = Callable[..., Settings]
 """Builds `Settings` from keyword values, never from an env file (the `make_settings` fixture)."""
@@ -57,3 +58,30 @@ class StoppedClock:
     def today(self) -> date:
         """Return the instant's date."""
         return self._instant.date()
+
+
+def access_token(app: FastAPI, principal: Principal) -> str:
+    """Return an access token for `principal` that `app` accepts, made with its key and clock."""
+    token, _ = encode_access_token(
+        principal,
+        clock=app.state.clock,
+        ids=app.state.ids,
+        secret=app.state.jwt_secret.get_secret_value(),
+    )
+    return token
+
+
+def bearer(app: FastAPI, principal: Principal) -> dict[str, str]:
+    """Return the `Authorization` header that signs in as `principal` on `app`."""
+    return {"Authorization": f"Bearer {access_token(app, principal)}"}
+
+
+async def sign_in_as(client: httpx.AsyncClient, persona: str) -> dict[str, str]:
+    """Sign in as a demo persona (`priya`, `arjun`, `meera`, `rohan` or `kabir`).
+
+    Returns:
+        The `Authorization` header of the new session.
+    """
+    response = await client.post("/api/v1/auth/persona", json={"persona": persona})
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}

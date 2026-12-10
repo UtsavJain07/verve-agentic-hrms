@@ -3,25 +3,14 @@
 The web client is generated from these schemas, so their class names are part of the API.
 """
 
-from datetime import UTC, date, datetime
+from datetime import date
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, PlainSerializer, WithJsonSchema
+from pydantic import BaseModel
 
 from verve.core.config import AppProfile, LlmMode
-
-
-def _format_instant(instant: datetime) -> str:
-    # Millisecond precision with a Z suffix, the same shape as JavaScript's toISOString().
-    return instant.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-Instant = Annotated[
-    datetime,
-    PlainSerializer(_format_instant, return_type=str, when_used="json"),
-    WithJsonSchema({"type": "string", "format": "date-time"}),
-]
+from verve.core.schemas import Instant
 
 
 class LiveResponse(BaseModel):

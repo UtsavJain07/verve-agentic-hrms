@@ -4,21 +4,45 @@ Set `VERVE_TEST_ADMIN_URL` (a superuser URL) and `VERVE_TEST_REDIS_URL` to use s
 as CI may; otherwise throwaway containers are started. Tests connect to nothing else. The roles
 are server-wide, so they get fresh random passwords; every database the tests use is created for
 the run and dropped afterwards.
+
+The demo company is seeded once into a template database; each test that needs it gets its own
+copy (`company`), so tests may change data without affecting each other.
 """
 
+import asyncio
 import os
 import secrets
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Final
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
-from testkit.databases import Database, Roles, create_database, drop_database, set_role_passwords
+from testkit import AppRunner, LogCapture, SettingsMaker
+from testkit.databases import (
+    Database,
+    Roles,
+    copy_database,
+    create_database,
+    drop_database,
+    set_role_passwords,
+)
+from verve.core.clock import load_anchor_date
+from verve.core.config import AppProfile
+from verve.main import create_app
 from verve.ops.migrations import run_migrations
+from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE
+from verve.seed.store import seed_database
 
 POSTGRES_IMAGE: Final = "pgvector/pgvector:pg18"
+# The seeded history leads up to the frozen clock's anchor, "today" in every test.
+COMPANY_ANCHOR: Final = load_anchor_date(
+    Path(__file__).resolve().parents[3] / "evals" / "anchor.yaml"
+)
 REDIS_IMAGE: Final = "redis:8-alpine"
 REDIS_PORT: Final = 6379
 
@@ -83,3 +107,43 @@ def restore_role_passwords(admin_url: str, roles: Roles) -> Iterator[None]:
     """Give the roles the run's passwords again after a test that changed them."""
     yield
     set_role_passwords(admin_url, roles)
+
+
+@pytest.fixture(scope="session")
+def company_template(admin_url: str, roles: Roles) -> Iterator[Database]:
+    """A migrated database holding the seeded demo company. Tests use copies, never this."""
+    template = create_database(admin_url, roles)
+    run_migrations(template.owner_url)
+    asyncio.run(
+        seed_database(
+            template.owner_url, seed=DEFAULT_SEED, size=DEFAULT_SIZE, anchor=COMPANY_ANCHOR
+        )
+    )
+    yield template
+    drop_database(admin_url, template.name)
+
+
+@pytest.fixture
+def company(admin_url: str, roles: Roles, company_template: Database) -> Iterator[Database]:
+    """A copy of the seeded demo company, for one test."""
+    copy = copy_database(admin_url, roles, company_template.name)
+    yield copy
+    drop_database(admin_url, copy.name)
+
+
+@pytest.fixture
+def company_app(make_settings: SettingsMaker, company: Database, logs: LogCapture) -> FastAPI:
+    """The API (test profile, frozen clock) on a copy of the demo company, logging into `logs`."""
+    settings = make_settings(
+        app_profile=AppProfile.TEST, app_anchor_date=COMPANY_ANCHOR, database_url=company.app_url
+    )
+    app = create_app(settings)
+    logs.start()
+    return app
+
+
+@pytest.fixture
+async def api(company_app: FastAPI, run_app: AppRunner) -> AsyncIterator[httpx.AsyncClient]:
+    """An HTTP client for `company_app`, with its lifespan running."""
+    async with run_app(company_app) as client:
+        yield client

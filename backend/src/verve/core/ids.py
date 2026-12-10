@@ -11,7 +11,7 @@ from typing import Final
 from uuid import UUID
 
 from verve.core.clock import Clock, unix_ms
-from verve.core.config import Settings
+from verve.core.config import ClockSettings
 
 DEFAULT_SEED: Final = 42
 
@@ -81,7 +81,7 @@ class IdFactory:
 
 
 def ids_from_settings(
-    settings: Settings, clock: Clock, stream: str, *, seed: int = DEFAULT_SEED
+    settings: ClockSettings, clock: Clock, stream: str, *, seed: int = DEFAULT_SEED
 ) -> IdFactory:
     """Return an id factory for `stream`: seeded when the clock is frozen, random otherwise.
 

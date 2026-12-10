@@ -2,19 +2,31 @@
 
 import copy
 import secrets
+from collections.abc import Callable
 from http import HTTPStatus
 from typing import Annotated
 
 import httpx
+import psycopg
 import pytest
 from fastapi import FastAPI, Query
+from psycopg import errors as pg
 from pydantic import BaseModel
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError, ProgrammingError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from sqlalchemy.orm.exc import StaleDataError
 from starlette.exceptions import HTTPException
 
 from testkit import LogCapture
 from verve.core.errors import (
+    DATABASE_DOWN_DETAIL,
+    DATABASE_SLOW_DETAIL,
+    DUPLICATE_DETAIL,
     INTERNAL_ERROR_DETAIL,
+    INVALID_VALUE_DETAIL,
+    MISSING_REFERENCE_DETAIL,
     PROBLEM_MEDIA_TYPE,
+    STALE_ROW_DETAIL,
     BadRequest,
     Conflict,
     DomainError,
@@ -27,6 +39,7 @@ from verve.core.errors import (
     ServiceUnavailable,
     Unauthorized,
     ValidationFailed,
+    database_problem,
     document_problem_responses,
 )
 
@@ -44,6 +57,33 @@ DOMAIN_ERRORS: dict[str, type[DomainError]] = {
     )
 }
 REQUEST_ID = "req-0123456789"
+STATEMENT = "INSERT INTO app.users (email) VALUES (%(email)s)"
+# What SQLAlchemy raises for each database failure, built without a database.
+DATABASE_ERRORS: dict[str, Callable[[], Exception]] = {
+    "stale": lambda: StaleDataError("UPDATE expected to update 1 row(s); 0 were matched."),
+    "duplicate": lambda: IntegrityError(STATEMENT, {}, pg.UniqueViolation("duplicate key")),
+    "missing": lambda: IntegrityError(STATEMENT, {}, pg.ForeignKeyViolation("not present")),
+    "slow": lambda: OperationalError(STATEMENT, {}, pg.QueryCanceled("statement timeout")),
+    "nul": lambda: DataError(STATEMENT, {}, psycopg.DataError("text cannot contain NUL")),
+    "range": lambda: DataError(STATEMENT, {}, pg.NumericValueOutOfRange("out of range")),
+    "down": lambda: OperationalError(STATEMENT, {}, psycopg.OperationalError("refused")),
+    "pool": lambda: PoolTimeoutError("QueuePool limit of size 5 overflow 5 reached"),
+    "check": lambda: IntegrityError(STATEMENT, {}, pg.CheckViolation("violates check")),
+    "not_null": lambda: IntegrityError(STATEMENT, {}, pg.NotNullViolation("null value")),
+    "no_table": lambda: ProgrammingError(STATEMENT, {}, pg.UndefinedTable("no such table")),
+    "no_state": lambda: IntegrityError(STATEMENT, {}, Exception("a driver without codes")),
+    "bug": lambda: RuntimeError("not a database error"),
+}
+MAPPED_DATABASE_ERRORS = {
+    "stale": (PreconditionFailed, STALE_ROW_DETAIL),
+    "duplicate": (Conflict, DUPLICATE_DETAIL),
+    "missing": (Conflict, MISSING_REFERENCE_DETAIL),
+    "slow": (ServiceUnavailable, DATABASE_SLOW_DETAIL),
+    "nul": (ValidationFailed, INVALID_VALUE_DETAIL),
+    "range": (ValidationFailed, INVALID_VALUE_DETAIL),
+    "down": (ServiceUnavailable, DATABASE_DOWN_DETAIL),
+    "pool": (ServiceUnavailable, DATABASE_DOWN_DETAIL),
+}
 
 
 class NewEmployee(BaseModel):
@@ -91,6 +131,10 @@ def app(app: FastAPI, crash_password: str) -> FastAPI:
     @app.get("/errors/crash")
     async def crash() -> None:
         raise RuntimeError(f"cannot reach postgresql://verve:{crash_password}@db/verve")
+
+    @app.get("/errors/database/{kind}")
+    async def raise_database_error(kind: str) -> None:
+        raise DATABASE_ERRORS[kind]()
 
     return app
 
@@ -243,3 +287,68 @@ def test_documenting_problems_twice_changes_nothing(app: FastAPI) -> None:
     document_problem_responses(schema)
 
     assert schema == once
+
+
+@pytest.mark.parametrize("kind", sorted(MAPPED_DATABASE_ERRORS))
+def test_database_errors_that_are_not_bugs_are_mapped(kind: str) -> None:
+    error_class, detail = MAPPED_DATABASE_ERRORS[kind]
+
+    mapped = database_problem(DATABASE_ERRORS[kind]())
+
+    assert type(mapped) is error_class
+    assert mapped.detail == detail
+
+
+@pytest.mark.parametrize("kind", sorted(set(DATABASE_ERRORS) - set(MAPPED_DATABASE_ERRORS)))
+def test_other_errors_are_left_to_the_bug_handler(kind: str) -> None:
+    assert database_problem(DATABASE_ERRORS[kind]()) is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "status"),
+    [
+        ("stale", HTTPStatus.PRECONDITION_FAILED),
+        ("duplicate", HTTPStatus.CONFLICT),
+        ("missing", HTTPStatus.CONFLICT),
+        ("slow", HTTPStatus.SERVICE_UNAVAILABLE),
+        ("nul", HTTPStatus.UNPROCESSABLE_CONTENT),
+        ("down", HTTPStatus.SERVICE_UNAVAILABLE),
+        ("pool", HTTPStatus.SERVICE_UNAVAILABLE),
+    ],
+)
+async def test_clients_get_a_problem_for_a_mapped_database_error(
+    client: httpx.AsyncClient, logs: LogCapture, kind: str, status: HTTPStatus
+) -> None:
+    response = await client.get(f"/errors/database/{kind}")
+
+    body = assert_problem(response, status)
+    assert body["detail"] == MAPPED_DATABASE_ERRORS[kind][1]
+    assert "INSERT" not in response.text
+    (record,) = logs.events("database_error_mapped")
+    assert record["level"] == "warning"
+    assert record["status"] == status
+    assert not logs.events("unhandled_error")
+
+
+async def test_an_unmapped_database_error_is_a_bug(
+    client: httpx.AsyncClient, logs: LogCapture
+) -> None:
+    response = await client.get("/errors/database/check")
+
+    body = assert_problem(response, HTTPStatus.INTERNAL_SERVER_ERROR)
+    assert body["detail"] == INTERNAL_ERROR_DETAIL
+    assert "violates check" not in response.text
+    assert logs.events("unhandled_error")
+    assert not logs.events("database_error_mapped")
+
+
+def test_a_business_rule_on_one_field_names_the_field() -> None:
+    error = ValidationFailed.for_field("/body/exit_date", "The exit date is before the join date.")
+
+    assert error.detail == "The exit date is before the join date."
+    assert error.errors == [
+        ProblemFieldError(
+            pointer="/body/exit_date", detail="The exit date is before the join date."
+        )
+    ]
+    assert error.status == HTTPStatus.UNPROCESSABLE_CONTENT

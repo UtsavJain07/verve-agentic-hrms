@@ -1,4 +1,4 @@
-"""The bootstrap migration: schemas, owners and the app role's privileges."""
+"""The migrations: schemas, owners, the app role's privileges, and going down and up."""
 
 from typing import Final
 
@@ -21,6 +21,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
+HEAD: Final = [("0005",)]
 
 
 def schema_owners(url: str) -> list[tuple[object, ...]]:
@@ -28,7 +29,7 @@ def schema_owners(url: str) -> list[tuple[object, ...]]:
 
 
 def test_the_database_is_at_the_latest_revision(database: Database) -> None:
-    assert fetch_all(database.app_url, REVISION) == [("0001",)]
+    assert fetch_all(database.app_url, REVISION) == HEAD
 
 
 def test_schemas_belong_to_the_owner_roles(database: Database) -> None:
@@ -87,13 +88,13 @@ def test_migrations_go_down_and_up_again(fresh_database: Database) -> None:
     url = fresh_database.owner_url
 
     run_migrations(url)
-    assert fetch_all(url, REVISION) == [("0001",)]
+    assert fetch_all(url, REVISION) == HEAD
     command.downgrade(alembic_config(url), "base")
     assert schema_owners(url) == []
     assert fetch_all(url, REVISION) == []
     run_migrations(url)
 
-    assert fetch_all(url, REVISION) == [("0001",)]
+    assert fetch_all(url, REVISION) == HEAD
     assert len(schema_owners(url)) == len(SCHEMAS)
 
 
@@ -104,7 +105,7 @@ def test_alembic_reads_the_owner_url_from_the_environment(
 
     command.upgrade(alembic_config(), "head")
 
-    assert fetch_all(fresh_database.owner_url, REVISION) == [("0001",)]
+    assert fetch_all(fresh_database.owner_url, REVISION) == HEAD
 
 
 def test_cli_migrate(fresh_database: Database) -> None:
@@ -113,5 +114,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0001." in result.stdout
-    assert fetch_all(fresh_database.app_url, REVISION) == [("0001",)]
+    assert "The database is at the latest migration, 0005." in result.stdout
+    assert fetch_all(fresh_database.app_url, REVISION) == HEAD

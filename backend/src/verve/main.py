@@ -1,11 +1,14 @@
 """The API application factory.
 
-`create_app()` wires settings, logging, the clock, ids, middleware, error handlers and routes.
-The lifespan creates the database engine and the Redis connector; both connect lazily, so the
-API starts, and reports itself not ready, while the database is down.
+`create_app()` wires settings, logging, the clock, ids, credentials, middleware, error handlers
+and routes. The lifespan creates the database engine and the Redis connector; both connect
+lazily, so the API starts, and reports itself not ready, while the database is down. When the
+database is up, the lifespan first checks that the API's role cannot bypass row-level security,
+and refuses to start if it can.
 """
 
 import copy
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Final
@@ -13,6 +16,7 @@ from typing import Any, Final
 import structlog
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
+from pydantic import SecretStr
 
 from verve import __version__
 from verve.core.clock import Clock, clock_from_settings
@@ -22,15 +26,34 @@ from verve.core.errors import document_problem_responses, register_error_handler
 from verve.core.ids import IdFactory, ids_from_settings
 from verve.core.logging import configure_logging
 from verve.core.middleware import RequestContextMiddleware, SecurityHeadersMiddleware
+from verve.core.ratelimit import LoginLimiter
 from verve.core.redis import RedisConnector
+from verve.core.security import PasswordHasher
+from verve.modules.audit.router import router as audit_router
+from verve.modules.dashboard.router import router as dashboard_router
+from verve.modules.identity.admin_router import router as admin_router
+from verve.modules.identity.router import router as auth_router
+from verve.modules.org.router import org_router
+from verve.modules.org.router import router as people_router
 from verve.modules.system.router import health_router
 from verve.modules.system.router import router as system_router
+from verve.modules.system.service import EngineDatabase, refuse_unsafe_role
 from verve.ops.migrations import head_revision
 
 API_PREFIX: Final = "/api/v1"
 HEALTH_PREFIX: Final = "/health"
 # The web app reaches the API through its own proxy route, so the client calls relative paths.
 CLIENT_SERVER_URL: Final = "/api/proxy"
+EPHEMERAL_SECRET_BYTES: Final = 48
+API_ROUTERS: Final = (
+    system_router,
+    auth_router,
+    admin_router,
+    people_router,
+    org_router,
+    audit_router,
+    dashboard_router,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -73,13 +96,20 @@ def create_app(
     app.state.settings = settings
     app.state.clock = clock
     app.state.ids = ids if ids is not None else ids_from_settings(settings, clock, "api")
+    # Without JWT_SECRET (allowed in dev and test only) a random key signs this process's tokens.
+    app.state.jwt_secret = settings.jwt_secret or SecretStr(
+        secrets.token_urlsafe(EPHEMERAL_SECRET_BYTES)
+    )
+    app.state.password_hasher = PasswordHasher()
+    app.state.login_limiter = LoginLimiter.for_redis(RedisConnector(None), clock)
     register_error_handlers(app)
     # Starlette runs the last-added middleware first: security headers wrap everything,
     # including the 500 response the request context middleware may send.
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hsts_enabled)
     app.include_router(health_router)
-    app.include_router(system_router, prefix=API_PREFIX)
+    for router in API_ROUTERS:
+        app.include_router(router, prefix=API_PREFIX)
     return app
 
 
@@ -117,10 +147,30 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.engine = engine
     app.state.sessions = (
-        make_session_factory(engine, clock=app.state.clock, ids=app.state.ids) if engine else None
+        make_session_factory(
+            engine,
+            clock=app.state.clock,
+            ids=app.state.ids,
+            statement_timeout_ms=settings.statement_timeout_ms,
+        )
+        if engine
+        else None
     )
+    if engine is not None:
+        try:
+            await refuse_unsafe_role(EngineDatabase(engine))
+        except Exception:
+            await engine.dispose()
+            raise
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     app.state.redis = RedisConnector(redis_url)
+    app.state.login_limiter = LoginLimiter.for_redis(app.state.redis, app.state.clock)
+    if settings.jwt_secret is None:
+        log.warning(
+            "jwt_secret_ephemeral",
+            detail="JWT_SECRET is not set: sessions end when the API restarts, and worker "
+            "processes do not accept each other's tokens.",
+        )
     log.info(
         "api_started",
         profile=settings.app_profile,

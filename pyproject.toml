@@ -69,6 +69,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = [
   "D",       # test names say what they check
+  "PLR0913", # pytest passes fixtures as parameters
+  "PLR0917",
   "PLR2004", # literal expectations are the point of a test
   "S101",    # pytest uses assert
   "S105",    # test fixtures name passwords; the values are generated at runtime
@@ -77,7 +79,10 @@ ignore = [
   "SLF001",  # tests may look inside the objects they check
 ]
 "backend/migrations/versions/*.py" = ["N999"] # revision files start with their number
-"backend/src/verve/core/errors.py" = ["N818"]   # errors are named after the HTTP status they map to
+# Problem types are named after what went wrong (NotFound, ReportingCycle), not "...Error".
+"backend/src/verve/**/*.py" = ["N818"]
+# Routes declare each dependency, query parameter and header as a parameter of their own.
+"backend/src/verve/modules/**/*router.py" = ["PLR0913", "PLR0917"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -120,6 +125,8 @@ asyncio_default_test_loop_scope = "function"
 [tool.coverage.run]
 source = ["verve"]
 branch = true
+# SQLAlchemy runs database calls in greenlets; without this, code after an await is missed.
+concurrency = ["thread", "greenlet"]
 
 [tool.coverage.report]
 show_missing = true

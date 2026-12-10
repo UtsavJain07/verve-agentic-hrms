@@ -47,10 +47,10 @@ async def test_docs_and_schema_are_served_in_test(client: httpx.AsyncClient) -> 
     assert "Problem" in schema.json()["components"]["schemas"]
 
 
-async def test_the_lifespan_builds_and_releases_connections_lazily(
+async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     make_settings: SettingsMaker, run_app: AppRunner, logs: LogCapture
 ) -> None:
-    # Nothing listens on port 1: the lifespan must not try to connect.
+    # Nothing listens on port 1: the startup role check gives up, and readiness reports it.
     settings = make_settings(
         database_url=f"postgresql://verve_app:{secrets.token_hex(8)}@127.0.0.1:1/verve",
         redis_url="redis://127.0.0.1:1/0",
@@ -62,12 +62,43 @@ async def test_the_lifespan_builds_and_releases_connections_lazily(
         assert isinstance(app.state.engine, AsyncEngine)
         assert app.state.sessions is not None
         assert app.state.redis.client is not None
+        assert app.state.login_limiter is not None
 
+    (skipped,) = logs.events("startup_role_check_skipped")
+    assert skipped["reason"] == "unreachable"
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0001"
+    assert started["migrations_head"] == "0005"
     assert started["clock_frozen"] is False
+
+
+async def test_without_a_signing_key_the_api_warns_that_sessions_are_temporary(
+    app: FastAPI, run_app: AppRunner, logs: LogCapture
+) -> None:
+    async with run_app(app):
+        pass
+
+    (warning,) = logs.events("jwt_secret_ephemeral")
+    assert warning["level"] == "warning"
+    assert len(app.state.jwt_secret.get_secret_value()) >= 32
+
+
+async def test_a_configured_signing_key_is_used(
+    make_settings: SettingsMaker, anchor: date, run_app: AppRunner, logs: LogCapture
+) -> None:
+    key = secrets.token_urlsafe(48)
+    app = create_app(
+        make_settings(app_profile=AppProfile.TEST, app_anchor_date=anchor, jwt_secret=key)
+    )
+    logs.start()
+
+    async with run_app(app):
+        pass
+
+    assert app.state.jwt_secret.get_secret_value() == key
+    assert not logs.events("jwt_secret_ephemeral")
+    assert key not in logs.text
 
 
 async def test_the_lifespan_without_a_database_or_redis(
@@ -90,7 +121,9 @@ def test_the_client_schema_keeps_api_and_health_paths_only(app: FastAPI) -> None
 
     schema = client_openapi(app)
 
-    assert set(schema["paths"]) == {"/meta", "/health/live", "/health/ready"}
+    assert "/internal/ping" not in schema["paths"]
+    assert {"/meta", "/health/live", "/health/ready", "/people"} <= set(schema["paths"])
+    assert not any(path.startswith("/api/") for path in schema["paths"])
     assert schema["servers"] == [{"url": "/api/proxy"}]
     assert "/api/v1/meta" in app.openapi()["paths"]
     assert "servers" not in app.openapi()

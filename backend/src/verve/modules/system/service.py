@@ -1,9 +1,14 @@
 """Liveness, readiness and build metadata.
 
 Readiness answers "can this process serve requests?": it needs a database connection under a
-safe role (not a superuser, no BYPASSRLS) and a schema at the latest migration. Redis is
-optional: when it is down the API is `degraded` but still serves. Every check has a timeout and
-reports a short generic reason, never an exception message, because the endpoint is public.
+safe role and a schema at the latest migration. Redis is optional: when it is down the API is
+`degraded` but still serves. Every check has a timeout and reports a short generic reason, never
+an exception message, because the endpoint is public.
+
+A safe role is what row-level security relies on: not a superuser, without BYPASSRLS, and owning
+no table in the protected schemas (an owner is not subject to its tables' policies). The API
+refuses to start under an unsafe role; if the database is unreachable at startup, it starts and
+readiness keeps reporting the role's safety.
 """
 
 import asyncio
@@ -35,6 +40,7 @@ from verve.ops.migrations import current_revision
 
 DATABASE_TIMEOUT_SECONDS: Final = 2.0
 API_VERSION: Final = "v1"
+PROTECTED_SCHEMAS: Final = ("app", "audit", "ai")
 
 NOT_CONFIGURED: Final = "not configured"
 UNREACHABLE: Final = "unreachable"
@@ -45,12 +51,21 @@ MIGRATIONS_PENDING: Final = "migrations pending"
 UNKNOWN_REVISION: Final = "unknown revision"
 CHECK_FAILED: Final = "check failed"
 
+# Membership counts as ownership: a member of the owner role gets the owner's rights.
 _ROLE_QUERY: Final = text(
-    "SELECT current_user AS role_name, rolsuper, rolbypassrls "
-    "FROM pg_roles WHERE rolname = current_user"
+    "SELECT current_user AS role_name, r.rolsuper, r.rolbypassrls, "
+    "EXISTS (SELECT 1 FROM pg_catalog.pg_class c "
+    "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = ANY(:schemas) AND c.relkind IN ('r', 'p') "
+    "AND pg_catalog.pg_has_role(current_user, c.relowner, 'MEMBER')) AS owns_protected_tables "
+    "FROM pg_catalog.pg_roles r WHERE r.rolname = current_user"
 )
 
 log = structlog.get_logger(__name__)
+
+
+class UnsafeDatabaseRoleError(RuntimeError):
+    """The API's database role would bypass row-level security; the API must not serve."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,11 +76,19 @@ class RoleFlags:
         role_name: The role (`current_user`).
         is_superuser: Whether it is a superuser.
         bypasses_rls: Whether it has BYPASSRLS.
+        owns_protected_tables: Whether it owns, or is a member of a role that owns, a table in
+            the `app`, `audit` or `ai` schema.
     """
 
     role_name: str
     is_superuser: bool
     bypasses_rls: bool
+    owns_protected_tables: bool = False
+
+    @property
+    def unsafe(self) -> bool:
+        """Whether row-level security would not apply to this role."""
+        return self.is_superuser or self.bypasses_rls or self.owns_protected_tables
 
 
 class ReadinessDatabase(Protocol):
@@ -98,13 +121,46 @@ class EngineDatabase:
     async def role_flags(self) -> RoleFlags:
         """Connect and read the privileges of the current role."""
         async with self._engine.connect() as conn:
-            row = (await conn.execute(_ROLE_QUERY)).one()
-        return RoleFlags(row.role_name, row.rolsuper, row.rolbypassrls)
+            row = (await conn.execute(_ROLE_QUERY, {"schemas": list(PROTECTED_SCHEMAS)})).one()
+        return RoleFlags(row.role_name, row.rolsuper, row.rolbypassrls, row.owns_protected_tables)
 
     async def current_revision(self) -> str | None:
         """Read the migration revision the database is at."""
         async with self._engine.connect() as conn:
             return await current_revision(conn)
+
+
+async def refuse_unsafe_role(database: ReadinessDatabase) -> None:
+    """Startup check: raise if the API's database role would bypass row-level security.
+
+    A database that cannot be reached within the timeout does not stop the API from starting;
+    readiness keeps checking the role once it is reachable.
+
+    Args:
+        database: The database the API will use.
+
+    Raises:
+        UnsafeDatabaseRoleError: If the role is a superuser, has BYPASSRLS or owns a protected
+            table.
+    """
+    try:
+        async with asyncio.timeout(DATABASE_TIMEOUT_SECONDS):
+            flags = await database.role_flags()
+    except (TimeoutError, SQLAlchemyError, OSError) as exc:
+        log.warning("startup_role_check_skipped", reason=UNREACHABLE, error=str(exc))
+        return
+    if flags.unsafe:
+        log.critical(
+            "unsafe_database_role",
+            role=flags.role_name,
+            superuser=flags.is_superuser,
+            bypasses_rls=flags.bypasses_rls,
+            owns_protected_tables=flags.owns_protected_tables,
+        )
+        raise UnsafeDatabaseRoleError(
+            f"The database role {flags.role_name!r} bypasses row-level security: connect as "
+            "a role that is not a superuser, has NOBYPASSRLS and owns no protected table."
+        )
 
 
 def live() -> LiveResponse:
@@ -215,7 +271,7 @@ async def _check_database(database: ReadinessDatabase | None) -> CheckResult:
     except (SQLAlchemyError, OSError) as exc:
         log.warning("readiness_check_failed", check="database", error=str(exc))
         return CheckResult(status=CheckStatus.ERROR, latency_ms=_ms(started), detail=UNREACHABLE)
-    if flags.is_superuser or flags.bypasses_rls:
+    if flags.unsafe:
         log.error("readiness_unsafe_role", role=flags.role_name)
         return CheckResult(status=CheckStatus.ERROR, latency_ms=_ms(started), detail=UNSAFE_ROLE)
     return CheckResult(status=CheckStatus.OK, latency_ms=_ms(started), detail=None)

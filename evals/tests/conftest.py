@@ -10,9 +10,23 @@ from typing import Final
 
 import pytest
 
-from verve.core.config import AdminSettings, CommonSettings, OwnerSettings, Settings
+from verve.core.config import (
+    AdminSettings,
+    ClockSettings,
+    CommonSettings,
+    MaintenanceSettings,
+    OwnerSettings,
+    Settings,
+)
 
-SETTINGS_CLASSES: Final = (CommonSettings, Settings, OwnerSettings, AdminSettings)
+SETTINGS_CLASSES: Final = (
+    CommonSettings,
+    ClockSettings,
+    Settings,
+    OwnerSettings,
+    MaintenanceSettings,
+    AdminSettings,
+)
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -10,6 +10,7 @@ from sqlalchemy.engine import make_url
 
 from testkit import AppRunner
 from verve.core.clock import FrozenClock
+from verve.core.config import STATEMENT_TIMEOUT_MS
 from verve.core.db import (
     MAX_OVERFLOW,
     POOL_SIZE,
@@ -78,9 +79,16 @@ async def test_sessions_carry_the_clock_and_the_id_factory() -> None:
     try:
         sessions = make_session_factory(engine, clock=clock, ids=ids)
         async with sessions() as session:
-            assert session.info == {"clock": clock, "ids": ids}
+            assert session.info == {
+                "clock": clock,
+                "ids": ids,
+                "statement_timeout_ms": STATEMENT_TIMEOUT_MS,
+            }
             assert isinstance(session.sync_session, AppSession)
         assert sessions.kw["expire_on_commit"] is False
+        slow = make_session_factory(engine, clock=clock, ids=ids, statement_timeout_ms=60_000)
+        async with slow() as session:
+            assert session.info["statement_timeout_ms"] == 60_000
     finally:
         await engine.dispose()
 
