@@ -1,0 +1,38 @@
+/* The fly-to results drop down under the search box, over the chart. */
+
+.search {
+  position: relative;
+  width: min(20rem, calc(100vw - 3rem));
+}
+
+.search :global([cmdk-list]) {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 0.375rem);
+  z-index: 10;
+  overflow: hidden;
+  border-radius: var(--radius-tile);
+}
+
+.search :global([cmdk-list-sizer]:not(:empty)) {
+  padding: 0.375rem;
+  border: 1px solid var(--grout-strong);
+  border-radius: var(--radius-tile);
+  background-color: var(--surface-2);
+  box-shadow: var(--glaze-shadow);
+}
+
+.search :global([cmdk-item]) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.search :global([cmdk-item][data-selected="true"]) {
+  background-color: var(--surface-3);
+  box-shadow: inset 2px 0 0 0 var(--terracotta);
+}

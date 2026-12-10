@@ -1,0 +1,91 @@
+/*
+ * The mosaic wall. Every tile is a link in its department's colour (--hue);
+ * --glaze (0-100) says how much of that colour fills it, which shows tenure.
+ * The outline is always the full colour, so even the newest tile stands out
+ * from the card behind it. Tiles drop into place one block after another;
+ * only transform and opacity animate.
+ */
+
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(1.75rem, 1fr));
+  gap: 0.375rem;
+}
+
+.tile {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 7px;
+  border: 1px solid var(--hue);
+  background-color: color-mix(in oklab, var(--hue) calc(var(--glaze) * 1%), var(--surface-1));
+  /* Glaze: a bright lip on top, a darker foot below. */
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / calc(var(--glaze) * 0.0025)),
+    inset 0 -2px 0 0 rgb(0 0 0 / 0.12);
+  outline-offset: 3px;
+  transition:
+    transform var(--transition-duration-hover) var(--ease-snappy),
+    box-shadow var(--transition-duration-hover) ease-out;
+  animation: tile-drop var(--transition-duration-enter) var(--ease-tile) both;
+  /* One department block after another, and inside each, tile after tile (capped at about a second). */
+  animation-delay: calc(var(--block, 0) * 70ms + min(var(--order, 0) * 9ms, 600ms));
+}
+
+.tile:hover,
+.tile:focus-visible {
+  z-index: 1;
+  transform: translateY(-2px) scale(1.18);
+  box-shadow:
+    0 6px 16px -6px rgb(0 0 0 / 0.55),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.3);
+}
+
+/* A still sample tile for the key; set --hue and --glaze like a real one. */
+.swatch {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 4px;
+  border: 1px solid var(--hue);
+  background-color: color-mix(in oklab, var(--hue) calc(var(--glaze) * 1%), var(--surface-1));
+}
+
+@keyframes tile-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.6) rotate(-8deg);
+  }
+}
+
+/* The hover card: one for the whole wall, placed next to the tile it describes. */
+.card {
+  position: fixed;
+  z-index: 40;
+  width: 17rem;
+  pointer-events: none;
+  animation: card-in var(--transition-duration-ui) var(--ease-snappy) both;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    animation: none;
+    transition: none;
+  }
+
+  .tile:hover,
+  .tile:focus-visible {
+    transform: none;
+  }
+
+  .card {
+    animation: none;
+  }
+}

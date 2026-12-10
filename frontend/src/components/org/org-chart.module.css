@@ -1,0 +1,50 @@
+/*
+ * The org chart's look. React Flow draws plain elements with react-flow__*
+ * classes and reads a few --xy-* variables; these map them to Verve's tokens
+ * so both themes follow automatically.
+ */
+
+.chart {
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: var(--grout-strong);
+  --xy-edge-stroke: var(--grout-strong);
+  --xy-edge-stroke-width: 1.5;
+  --xy-minimap-background-color: var(--surface-2);
+  --xy-minimap-mask-background-color: rgb(0 0 0 / 0.35);
+  --xy-minimap-mask-stroke-color: var(--terracotta);
+  --xy-minimap-mask-stroke-width: 2;
+}
+
+.chart :global(.react-flow__minimap) {
+  overflow: hidden;
+  border: 1px solid var(--grout-strong);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--glaze-shadow);
+}
+
+/* Cards slide to their new places when a branch opens or closes. */
+.chart :global(.react-flow__node) {
+  transition: transform var(--transition-duration-enter) var(--ease-snappy);
+}
+
+/* The chart builds itself from the top down: each level of cards rises in a little after the one above. */
+.card {
+  animation: rise-in var(--transition-duration-enter) var(--ease-tile) both;
+  animation-delay: calc(var(--depth, 0) * 70ms);
+}
+
+.highlight {
+  box-shadow:
+    0 0 0 2px var(--terracotta),
+    0 0 0 8px var(--focus-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart :global(.react-flow__node) {
+    transition: none;
+  }
+
+  .card {
+    animation: none;
+  }
+}
