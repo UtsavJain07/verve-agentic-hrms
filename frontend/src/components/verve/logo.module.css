@@ -1,0 +1,36 @@
+/* The logo's tiles drop into their slots on mount; the agent tile lands last. */
+
+.logo {
+  overflow: visible;
+}
+
+.tile {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: drop var(--transition-duration-enter) var(--ease-tile) both;
+  animation-delay: calc(var(--order) * 45ms);
+}
+
+.agent {
+  filter: drop-shadow(0 0 1.5px var(--lapis-glow)) drop-shadow(0 0 4px var(--lapis-glow));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    animation-name: fade;
+    animation-timing-function: ease-out;
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

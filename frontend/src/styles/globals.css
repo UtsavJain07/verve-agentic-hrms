@@ -1,0 +1,444 @@
+/*
+ * Verve design tokens and global styles.
+ *
+ * Read top to bottom:
+ *   1. Theme variables per theme on <html data-theme="…">: dark ("obsidian",
+ *      the default) and light ("porcelain").
+ *   2. @theme inline: exposes those variables to Tailwind utilities, for
+ *      example bg-surface-1, text-fg-muted, border-grout, bg-terracotta.
+ *   3. @theme: tokens that are the same in both themes (type scale, radii,
+ *      grout spacing, motion durations and spring easings).
+ *   4. Keyframes, base element styles and Verve utilities (glaze, entrance
+ *      motion, scroll reveal, skeleton shimmer).
+ *
+ * Motion rule: only transform and opacity are ever animated, and every
+ * animation has a reduced-motion fallback (a fade or nothing).
+ */
+@import "tailwindcss";
+
+/* 1. Theme variables ------------------------------------------------------ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0b0c10;
+  --surface-1: #111318;
+  --surface-2: #171a21;
+  --surface-3: #1f232c;
+  --grout: rgb(255 255 255 / 0.06);
+  --grout-strong: rgb(255 255 255 / 0.14);
+  --text: #ecedef;
+  --text-muted: #9aa1ad;
+
+  --terracotta: #e07a5f;
+  --marigold: #f2b441;
+  --jade: #2fbf8f;
+  /* Lapis marks everything the AI does, and nothing else. */
+  --lapis: #5b7cff;
+  --vermilion: #f04438;
+  /* Text and icons placed on a filled accent. */
+  --on-accent: #0b0c10;
+  --kiln: linear-gradient(135deg, #e07a5f, #f2b441);
+  /* The two ends of the glyph's warm tiles. Decorative, so free of text contrast rules. */
+  --glyph-warm-start: #e07a5f;
+  --glyph-warm-end: #f2b441;
+
+  --focus-ring: #f2b441;
+  --focus-glow: rgb(242 180 65 / 0.35);
+  --lapis-glow: rgb(91 124 255 / 0.55);
+
+  /* Glaze: a 1 px inner top highlight, a soft outer shadow and fine grain. */
+  --glaze-highlight: rgb(255 255 255 / 0.07);
+  --glaze-shadow: 0 1px 0 0 rgb(0 0 0 / 0.45), 0 18px 40px -24px rgb(0 0 0 / 0.85);
+  --glaze-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --shimmer: rgb(255 255 255 / 0.06);
+  --sweep: rgb(255 255 255 / 0.08);
+
+  /* Background mosaic: neutral tile ink plus eight glazed department hues. */
+  --mosaic-ink: #ffffff;
+  --dept-1: #e07a5f; /* clay */
+  --dept-2: #f2b441; /* saffron */
+  --dept-3: #2fbf8f; /* jade */
+  --dept-4: #9b7bea; /* iris */
+  --dept-5: #e8729a; /* rose */
+  --dept-6: #a3b95b; /* moss */
+  --dept-7: #d9b48a; /* sand */
+  --dept-8: #8c9bb0; /* slate */
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f6f3ee;
+  --surface-1: #ffffff;
+  --surface-2: #fbf9f6;
+  --surface-3: #efeae2;
+  --grout: rgb(26 28 34 / 0.08);
+  --grout-strong: rgb(26 28 34 / 0.18);
+  --text: #1a1c22;
+  --text-muted: #585e6b;
+
+  /* One step deeper than the dark accents so text stays at WCAG AA. */
+  --terracotta: #b04a2e;
+  --marigold: #8a5a00;
+  --jade: #0b7350;
+  --lapis: #3d5bd9;
+  --vermilion: #c2261a;
+  --on-accent: #ffffff;
+  --kiln: linear-gradient(135deg, #b04a2e, #8a5a00);
+  /* Brighter than the text-safe accents, so the glyph stays glazed and warm on porcelain. */
+  --glyph-warm-start: #d4694c;
+  --glyph-warm-end: #e3a033;
+
+  --focus-ring: #b04a2e;
+  --focus-glow: rgb(176 74 46 / 0.25);
+  --lapis-glow: rgb(61 91 217 / 0.4);
+
+  --glaze-highlight: rgb(255 255 255 / 0.9);
+  --glaze-shadow: 0 1px 2px 0 rgb(26 28 34 / 0.06), 0 18px 36px -24px rgb(26 28 34 / 0.28);
+  --glaze-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.11 0 0 0 0 0.13 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --shimmer: rgb(26 28 34 / 0.05);
+  --sweep: rgb(242 180 65 / 0.16);
+
+  --mosaic-ink: #1a1c22;
+  --dept-1: #c25a3c;
+  --dept-2: #c98a12;
+  --dept-3: #178a62;
+  --dept-4: #6f52cc;
+  --dept-5: #c24d78;
+  --dept-6: #6e8a2c;
+  --dept-7: #a67c4e;
+  --dept-8: #5e6e87;
+}
+
+/* 2. Theme variables as Tailwind utilities --------------------------------- */
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-grout: var(--grout);
+  --color-grout-strong: var(--grout-strong);
+  --color-fg: var(--text);
+  --color-fg-muted: var(--text-muted);
+  --color-terracotta: var(--terracotta);
+  --color-marigold: var(--marigold);
+  --color-jade: var(--jade);
+  --color-lapis: var(--lapis);
+  --color-vermilion: var(--vermilion);
+  --color-on-accent: var(--on-accent);
+  --color-dept-1: var(--dept-1);
+  --color-dept-2: var(--dept-2);
+  --color-dept-3: var(--dept-3);
+  --color-dept-4: var(--dept-4);
+  --color-dept-5: var(--dept-5);
+  --color-dept-6: var(--dept-6);
+  --color-dept-7: var(--dept-7);
+  --color-dept-8: var(--dept-8);
+
+  /* shadcn/ui names, so primitives added with the shadcn CLI start in Verve colours. */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--surface-1);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface-2);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--terracotta);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--surface-3);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--vermilion);
+  --color-border: var(--grout);
+  --color-input: var(--grout-strong);
+  --color-ring: var(--focus-ring);
+
+  /* next/font sets these three variables on <html>. */
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-glaze: inset 0 1px 0 0 var(--glaze-highlight), var(--glaze-shadow);
+}
+
+/*
+ * 3. Theme-independent tokens. `static` emits every variable, because CSS
+ * modules and the canvas mosaic read them with var() and getComputedStyle.
+ */
+@theme static {
+  /* Type scale 12/13/14/16/20/24/32/44/64. */
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-md: 0.875rem;
+  --text-md--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.875rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 2rem;
+  --text-2xl--line-height: 2.375rem;
+  --text-3xl: 2.75rem;
+  --text-3xl--line-height: 3.125rem;
+  --text-4xl: 4rem;
+  --text-4xl--line-height: 4.25rem;
+
+  /* Shape: tiles 10 px, cards 16 px, chips fully round. */
+  --radius-tile: 10px;
+  --radius-card: 16px;
+  --radius-chip: 999px;
+
+  /* The bento gap between tiles. */
+  --spacing-grout: 12px;
+
+  /* Motion durations: dur-1 hover, dur-2 UI, dur-3 enter, dur-4 hero. */
+  --transition-duration-hover: 120ms;
+  --transition-duration-ui: 220ms;
+  --transition-duration-enter: 420ms;
+  --transition-duration-hero: 900ms;
+
+  /*
+   * The three Motion springs (stiffness/damping 420/32, 260/24, 140/20)
+   * sampled into CSS easings, so CSS and JavaScript animations move alike.
+   */
+  --ease-snappy: linear(0, 0.064, 0.204, 0.37, 0.526, 0.667, 0.781, 0.867, 0.929, 0.971, 0.996, 1.011, 1.017, 1.019, 1.018, 1.015, 1.012, 1.009, 1.006, 1.004, 1.002, 1.001, 1.001, 1, 1);
+  --ease-tile: linear(0, 0.058, 0.191, 0.352, 0.512, 0.655, 0.774, 0.867, 0.933, 0.978, 1.006, 1.022, 1.028, 1.029, 1.027, 1.022, 1.018, 1.013, 1.009, 1.006, 1.003, 1.001, 1, 1, 1);
+  --ease-soft: linear(0, 0.059, 0.189, 0.342, 0.492, 0.624, 0.731, 0.817, 0.881, 0.927, 0.959, 0.98, 0.994, 1.001, 1.005, 1.006, 1.007, 1.006, 1.005, 1.004, 1.003, 1.002, 1.002, 1.001, 1);
+}
+
+/* 4. Keyframes -------------------------------------------------------------- */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A tile settling into the grid: up from below, a touch small, then flush. */
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Base element styles -------------------------------------------------------- */
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--grout);
+  }
+
+  html {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scrollbar-color: var(--surface-3) transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* One visible focus style everywhere: a kiln ring with a soft glow. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--terracotta) 35%, transparent);
+    color: var(--text);
+  }
+
+  /* The theme switch crossfades the whole page (only where the browser supports it). */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--transition-duration-ui);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
+}
+
+/* Verve utilities ------------------------------------------------------------ */
+
+/* The glazed tile surface: highlight, shadow and grain over a solid surface. */
+@utility glaze {
+  background-color: var(--surface-1);
+  background-image: var(--glaze-grain);
+  background-size: 160px 160px;
+  box-shadow:
+    inset 0 1px 0 0 var(--glaze-highlight),
+    var(--glaze-shadow);
+}
+
+/*
+ * Tile lighting. Set --tile-accent on the tile first: `tile-glow` lights the
+ * top-left corner, `tile-edge` the top edge, and `tile-sweep` is the band of
+ * light that crosses a tile on hover.
+ */
+@utility tile-glow {
+  background-image: radial-gradient(
+    120% 90% at 0% 0%,
+    color-mix(in srgb, var(--tile-accent) 14%, transparent),
+    transparent 55%
+  );
+}
+
+@utility tile-edge {
+  background-image: linear-gradient(90deg, transparent, var(--tile-accent), transparent);
+}
+
+@utility tile-sweep {
+  background-image: linear-gradient(90deg, transparent, var(--sweep), transparent);
+}
+
+/*
+ * A tile leaning toward the pointer. Tile writes --tilt-x and --tilt-y as the
+ * mouse moves; the transform eases after them on the soft spring curve.
+ */
+@utility tile-tilt {
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform var(--transition-duration-enter) var(--ease-soft);
+
+  @media (prefers-reduced-motion: reduce) {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* The kiln focus glow for primary controls, on top of the global outline. */
+@utility focus-glow {
+  &:focus-visible {
+    box-shadow: 0 0 0 6px var(--focus-glow);
+  }
+}
+
+/* The small uppercase label above a heading or a group of links. */
+@utility eyebrow {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Gradient text in kiln colours (terracotta to marigold). */
+@utility text-kiln {
+  background-image: var(--kiln);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/*
+ * Page-enter motion: content tiles settle in on first paint, without waiting
+ * for JavaScript. Set --stagger (0-11) per item for 30 ms steps.
+ */
+@utility enter-tile {
+  animation: tile-in var(--transition-duration-enter) var(--ease-tile) both;
+  animation-delay: calc(var(--stagger, 0) * 30ms);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: fade-in;
+    animation-duration: var(--transition-duration-ui);
+    animation-timing-function: ease-out;
+  }
+}
+
+@utility enter-rise {
+  animation: rise-in var(--transition-duration-enter) var(--ease-soft) both;
+  animation-delay: calc(var(--stagger, 0) * 60ms);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: fade-in;
+    animation-duration: var(--transition-duration-ui);
+    animation-timing-function: ease-out;
+  }
+}
+
+/*
+ * Scroll reveal: tiles settle in as they scroll into view, driven by the
+ * scroll position on the compositor. Browsers without scroll-driven
+ * animations, and reduced-motion users, simply see the content.
+ */
+@utility reveal-on-scroll {
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: tile-in linear both;
+      animation-timing-function: var(--ease-tile);
+      animation-timeline: view();
+      animation-range: entry calc(var(--stagger, 0) * 3%) entry calc(70% + var(--stagger, 0) * 3%);
+    }
+  }
+}
+
+/* Skeleton shimmer: a light band slides across (transform only). */
+@utility skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--surface-2);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(90deg, transparent, var(--shimmer), transparent);
+    animation: shimmer 1.6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      animation: none;
+      opacity: 0;
+    }
+  }
+}

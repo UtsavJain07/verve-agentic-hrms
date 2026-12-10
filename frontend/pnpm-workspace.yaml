@@ -1,0 +1,13 @@
+# Dependency install scripts run only when listed here as true. Both packages
+# ship prebuilt binaries, so their scripts stay off.
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+
+# eslint-config-next 16.5 runs on ESLint 10, but three of the plugins it bundles
+# still declare ESLint 9 as their newest peer. These entries widen those peer
+# ranges so installs report no peer issues.
+overrides:
+  eslint-plugin-import>eslint:peer: ^9 || ^10
+  eslint-plugin-jsx-a11y>eslint:peer: ^9 || ^10
+  eslint-plugin-react>eslint:peer: ^9 || ^10

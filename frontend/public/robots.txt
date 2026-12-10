@@ -1,0 +1,3 @@
+# Pages are open to crawlers; the API relay is not.
+User-agent: *
+Disallow: /api/

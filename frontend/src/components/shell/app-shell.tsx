@@ -1,0 +1,27 @@
+import type { ReactNode } from "react";
+
+import { BottomNav } from "./bottom-nav";
+import { Sidebar } from "./sidebar";
+import { Topbar } from "./topbar";
+
+/**
+ * The frame around every app page: a sidebar on wide screens, a bottom
+ * navigation bar on narrow ones, and the topbar above the content.
+ */
+export function AppShell({ version, children }: { version: string; children: ReactNode }) {
+  return (
+    <div className="min-h-dvh md:grid md:grid-cols-[16.5rem_minmax(0,1fr)]">
+      <aside className="hidden md:block">
+        <Sidebar version={version} />
+      </aside>
+      <div className="flex min-w-0 flex-col">
+        <Topbar />
+        {/* The skip link targets this; tabIndex lets it take focus without a visible ring. */}
+        <main id="main" tabIndex={-1} className="flex-1 px-4 pt-8 pb-28 outline-none sm:px-6 md:pb-14 lg:px-10">
+          {children}
+        </main>
+      </div>
+      <BottomNav />
+    </div>
+  );
+}

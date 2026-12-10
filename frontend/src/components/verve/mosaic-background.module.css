@@ -1,0 +1,61 @@
+/*
+ * The landing backdrop. Until the canvas starts (and without JavaScript), a
+ * faint even grid of CSS tiles stands in for it; once the canvas draws, it
+ * fades in and the stand-in fades out. Only opacity animates.
+ */
+
+.field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* A warm kiln glow behind the tiles. */
+  background-image:
+    radial-gradient(50% 55% at 78% 30%, color-mix(in srgb, var(--terracotta) 12%, transparent), transparent 70%),
+    radial-gradient(40% 45% at 15% 75%, color-mix(in srgb, var(--marigold) 6%, transparent), transparent 70%);
+  /* Fade in under the header and out towards the content below. */
+  mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 55%, transparent);
+}
+
+/* The stand-in: grout lines in the page colour over a faint ink wash, one tile every 38 px. */
+.field::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--bg) 8px, transparent 8px),
+    linear-gradient(to bottom, var(--bg) 8px, transparent 8px),
+    linear-gradient(
+      color-mix(in srgb, var(--mosaic-ink) 3%, transparent),
+      color-mix(in srgb, var(--mosaic-ink) 3%, transparent)
+    );
+  background-size:
+    38px 38px,
+    38px 38px,
+    auto;
+  transition: opacity var(--transition-duration-hero) ease-out;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--transition-duration-hero) ease-out;
+}
+
+.field:not([data-state="idle"]) .canvas {
+  opacity: 1;
+}
+
+.field:not([data-state="idle"])::before {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field::before,
+  .canvas {
+    transition: none;
+  }
+}
