@@ -1,0 +1,110 @@
+# The local Verve stack: Postgres with pgvector, Redis, the API and the web app.
+# Start it with `make up`, which creates .env on first use and passes it to compose.
+# Host ports listen on 127.0.0.1 only; .env can move them (VERVE_*_PORT).
+name: verve
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: infra/docker/api.Dockerfile
+  args:
+    APP_COMMIT: ${APP_COMMIT:-local}
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: verve
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make env to create .env}
+    ports:
+      - "127.0.0.1:${VERVE_DB_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18 images keep their data under /var/lib/postgresql/<major>/.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d verve"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    # Redis is only a cache and counter store here, so nothing is persisted.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${VERVE_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # One-shot setup: create the database roles, then apply migrations as the owner role.
+  # The superuser password is given to this step only, never to the API.
+  migrate:
+    build: *api-build
+    image: ${COMPOSE_PROJECT_NAME:-verve}-api:local
+    entrypoint: ["sh", "-c"]
+    command: ["verve db bootstrap && verve migrate"]
+    environment:
+      DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/verve
+      VERVE_OWNER_PASSWORD: ${VERVE_OWNER_PASSWORD:?run make env to create .env}
+      VERVE_APP_PASSWORD: ${VERVE_APP_PASSWORD:?run make env to create .env}
+      DATABASE_URL_DIRECT: postgresql://verve_owner:${VERVE_OWNER_PASSWORD}@db:5432/verve
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: *api-build
+    image: ${COMPOSE_PROJECT_NAME:-verve}-api:local
+    command: ["serve"]
+    environment:
+      APP_PROFILE: dev
+      DATABASE_URL: postgresql://verve_app:${VERVE_APP_PASSWORD}@db:5432/verve
+      REDIS_URL: redis://redis:6379/0
+      WEB_CONCURRENCY: "1"
+    ports:
+      - "127.0.0.1:${VERVE_API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).status == 200 else 1)"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:-verve}-web:local
+    environment:
+      API_BASE_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${VERVE_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+volumes:
+  pgdata:
