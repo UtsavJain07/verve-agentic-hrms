@@ -1,0 +1,60 @@
+"""Migration lookups and the SQL the migrations produce, without a database."""
+
+import secrets
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+
+from verve.ops import migrations
+from verve.ops.migrations import ALEMBIC_INI, alembic_config, head_revision, known_revisions
+
+
+@pytest.fixture
+def uncached_revisions() -> Iterator[None]:
+    head_revision.cache_clear()
+    known_revisions.cache_clear()
+    yield
+    head_revision.cache_clear()
+    known_revisions.cache_clear()
+
+
+def test_the_latest_migration_is_the_bootstrap() -> None:
+    assert head_revision() == "0001"
+    assert known_revisions() == frozenset({"0001"})
+
+
+def test_alembic_config_points_at_the_url_when_given() -> None:
+    url = f"postgresql://verve_owner:{secrets.token_hex(8)}@127.0.0.1:1/verve"
+
+    assert alembic_config(url).attributes["database_url"] == url
+    assert "database_url" not in alembic_config().attributes
+    assert alembic_config().config_file_name == str(ALEMBIC_INI)
+
+
+@pytest.mark.usefixtures("uncached_revisions")
+def test_a_build_without_migrations_fails_loudly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "versions").mkdir()
+    empty = Config()
+    empty.set_main_option("script_location", str(tmp_path))
+    monkeypatch.setattr(migrations, "alembic_config", lambda: empty)
+
+    with pytest.raises(RuntimeError, match="No migrations found"):
+        head_revision()
+
+
+def test_offline_mode_prints_the_migration_sql(capsys: pytest.CaptureFixture[str]) -> None:
+    # Offline mode renders SQL without connecting; nothing listens on port 1.
+    url = f"postgresql://verve_owner:{secrets.token_hex(8)}@127.0.0.1:1/verve"
+
+    command.upgrade(alembic_config(url), "head", sql=True)
+
+    output = capsys.readouterr().out
+    assert "CREATE SCHEMA app AUTHORIZATION verve_owner;" in output
+    assert "CREATE SCHEMA analytics AUTHORIZATION analytics_owner;" in output
+    assert "GRANT SELECT ON public.alembic_version TO verve_app;" in output
+    assert "INSERT INTO public.alembic_version (version_num) VALUES ('0001')" in output
