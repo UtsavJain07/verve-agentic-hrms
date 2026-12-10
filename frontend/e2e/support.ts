@@ -1,0 +1,57 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+
+/** The demo people, as the role picker offers them. */
+export type Persona = "priya" | "arjun" | "meera" | "rohan" | "kabir";
+
+/**
+ * Brings a page to rest before it is audited: scrolls through it so every
+ * scroll-driven reveal has played, then waits for the short timed animations
+ * (entrances and fades). Endless ones, such as the glow on Vera's tile, and
+ * the status page's 10-second poll bar are not waited for.
+ */
+export async function settle(page: Page) {
+  await page.evaluate(async () => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let y = 0; y <= document.documentElement.scrollHeight; y += window.innerHeight / 2) {
+      window.scrollTo(0, y);
+      await nextFrame();
+    }
+    window.scrollTo(0, 0);
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.timeline instanceof DocumentTimeline)
+        .filter((animation) => Number(animation.effect?.getComputedTiming().endTime) <= 3_000)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    );
+  });
+}
+
+/** Fails the test if axe finds a serious or critical WCAG 2.2 AA problem on the page as it is now. */
+export async function expectAccessible(page: Page) {
+  await settle(page);
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const blocking = violations.filter(({ impact }) => impact === "serious" || impact === "critical");
+  expect(blocking.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target.join(" ")) }))).toEqual([]);
+}
+
+/**
+ * Signs in by choosing `persona` in the role picker on the sign-in page the
+ * browser is on (or opens it first), and waits to arrive in the app.
+ * Returns the person's name as the card shows it.
+ */
+export async function chooseDemoPerson(page: Page, persona: Persona): Promise<string> {
+  if (!new URL(page.url(), "http://placeholder").pathname.startsWith("/login")) {
+    await page.goto("/login");
+  }
+  // While the page streams in, a hidden copy of the cards can sit in the page for a moment (the
+  // server's version, waiting to be swapped in), so only the visible card counts.
+  const card = page.getByTestId(`persona-${persona}`).filter({ visible: true });
+  await expect(card).toBeEnabled();
+  // The card ends with "as <name>" for screen readers.
+  const name = /as (.+)$/.exec((await card.textContent()) ?? "")?.[1]?.trim() ?? "";
+  await card.click();
+  await page.waitForURL((url) => url.pathname.startsWith("/app"));
+  return name;
+}

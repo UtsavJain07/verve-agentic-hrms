@@ -6,8 +6,12 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    // The same "@/…" import alias as tsconfig.json.
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      // The same "@/…" import alias as tsconfig.json.
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // Next.js swaps this marker package for an empty module on the server; tests run server code, so they do too.
+      "server-only": fileURLToPath(new URL("./node_modules/server-only/empty.js", import.meta.url)),
+    },
   },
   test: {
     // A browser-like DOM by default; tests that need Node's own fetch classes opt into "node".
@@ -16,5 +20,6 @@ export default defineConfig({
     setupFiles: ["tests/setup.ts"],
     restoreMocks: true,
     unstubGlobals: true,
+    unstubEnvs: true,
   },
 });

@@ -1,12 +1,24 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+
+import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
+import { problemStatus } from "@/lib/api/request";
+
+/** A 401 from the BFF means the session ended and could not be renewed. */
+function onError(error: unknown): void {
+  if (problemStatus(error) === 401) {
+    redirectToSignIn();
+  }
+}
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: {
         // Data counts as fresh for 5 s, so revisiting a page shows it at once without refetching.
         staleTime: 5_000,
-        // Status pages must show a failure as soon as it happens, not after silent retries.
+        // Failures show at once, with their own retry button, instead of after silent retries.
         retry: false,
       },
     },

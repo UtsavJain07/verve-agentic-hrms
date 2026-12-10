@@ -65,6 +65,18 @@
   --dept-6: #a3b95b; /* moss */
   --dept-7: #d9b48a; /* sand */
   --dept-8: #8c9bb0; /* slate */
+
+  /*
+   * Location colours for the Command Center's split bar: a categorical trio
+   * checked for colour-blind separation between every pair, in this theme and
+   * the light one. Each has the text colour (black or white) that reads on it.
+   */
+  --loc-1: #c98a12;
+  --loc-1-ink: #000000;
+  --loc-2: #1fa37a;
+  --loc-2-ink: #000000;
+  --loc-3: #9b7bea;
+  --loc-3-ink: #000000;
 }
 
 [data-theme="light"] {
@@ -110,6 +122,13 @@
   --dept-6: #6e8a2c;
   --dept-7: #a67c4e;
   --dept-8: #5e6e87;
+
+  --loc-1: #a86f00;
+  --loc-1-ink: #000000;
+  --loc-2: #178a62;
+  --loc-2-ink: #000000;
+  --loc-3: #6f52cc;
+  --loc-3-ink: #ffffff;
 }
 
 /* 2. Theme variables as Tailwind utilities --------------------------------- */
@@ -137,6 +156,9 @@
   --color-dept-6: var(--dept-6);
   --color-dept-7: var(--dept-7);
   --color-dept-8: var(--dept-8);
+  --color-loc-1: var(--loc-1);
+  --color-loc-2: var(--loc-2);
+  --color-loc-3: var(--loc-3);
 
   /* shadcn/ui names, so primitives added with the shadcn CLI start in Verve colours. */
   --color-background: var(--bg);
@@ -241,6 +263,21 @@
 @keyframes shimmer {
   to {
     transform: translateX(100%);
+  }
+}
+
+/* A bar growing out of its baseline (set transform-origin on the bar). */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* A dialog or palette dropping into place. */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
   }
 }
 
@@ -440,5 +477,57 @@
       animation: none;
       opacity: 0;
     }
+  }
+}
+
+/*
+ * Native popovers (the account menu) fade and drop in, and fade out again.
+ * @starting-style gives the "before" state for the opening transition, and
+ * allow-discrete keeps the popover in the top layer while it fades out.
+ */
+@utility popover-pop {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--transition-duration-ui) ease-out,
+    transform var(--transition-duration-ui) var(--ease-snappy),
+    overlay var(--transition-duration-ui) allow-discrete,
+    display var(--transition-duration-ui) allow-discrete;
+
+  &:not(:popover-open) {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+
+  @starting-style {
+    &:popover-open {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.98);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transform: none;
+    transition-property: opacity, overlay, display;
+  }
+}
+
+/* Dialog content (palette, forms) dropping into place when it opens. */
+@utility enter-dialog {
+  animation: dialog-in var(--transition-duration-ui) var(--ease-snappy) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: fade-in;
+  }
+}
+
+/* Bars in charts grow out of their baseline, one after another (set --stagger). */
+@utility grow-bar {
+  transform-origin: left center;
+  animation: grow-x var(--transition-duration-hero) var(--ease-soft) both;
+  animation-delay: calc(var(--stagger, 0) * 45ms);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 }

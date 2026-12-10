@@ -1,5 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { expectAccessible } from "./support";
 
 const HEADLINE = "Every person, one piece of the whole.";
 const CHECK_NAMES = ["Web", "API", "Database", "Migrations", "Redis"];
@@ -11,29 +12,6 @@ const UPSTREAM_DOWN = {
   status: 502,
   detail: "The web app could not reach the Verve API.",
 };
-
-/**
- * Brings a page to rest before it is audited: scrolls through it so every
- * scroll-driven reveal has played, then waits for the short timed animations
- * (entrances and fades). Endless ones, such as the glow on Vera's tile, and
- * the status page's 10-second poll bar are not waited for.
- */
-async function settle(page: Page) {
-  await page.evaluate(async () => {
-    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    for (let y = 0; y <= document.documentElement.scrollHeight; y += window.innerHeight / 2) {
-      window.scrollTo(0, y);
-      await nextFrame();
-    }
-    await Promise.all(
-      document
-        .getAnimations()
-        .filter((animation) => animation.timeline instanceof DocumentTimeline)
-        .filter((animation) => Number(animation.effect?.getComputedTiming().endTime) <= 3_000)
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-}
 
 test.describe("landing page", () => {
   test("has the headline and both calls to action", async ({ page }) => {
@@ -101,9 +79,16 @@ test.describe("status page", () => {
   });
 });
 
+test("sends a visitor without a session from the app to sign in", async ({ page }) => {
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/login\?next=%2Fapp$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Step in as anyone." })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Demo people" }).getByRole("button")).toHaveCount(5);
+});
+
 test.describe("accessibility", () => {
   for (const theme of ["dark", "light"] as const) {
-    for (const path of ["/", "/status", "/app"]) {
+    for (const path of ["/", "/status", "/login"]) {
       test(`${path} has no serious or critical axe violations (${theme} theme)`, async ({ page }) => {
         await page.addInitScript((value) => window.localStorage.setItem("verve-theme", value), theme);
         await page.goto(path);
@@ -112,18 +97,10 @@ test.describe("accessibility", () => {
         if (path === "/status") {
           await expect(page.getByTestId("overall-status")).not.toHaveAttribute("data-state", "checking");
         }
-        if (path === "/app") {
-          await expect(page.getByTestId("compact-health")).not.toHaveAttribute("data-state", "checking");
+        if (path === "/login") {
+          await expect(page.getByRole("list", { name: "Demo people" })).toBeVisible();
         }
-        await settle(page);
-
-        const { violations } = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
-        const blocking = violations.filter(({ impact }) => impact === "serious" || impact === "critical");
-        expect(
-          blocking.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target.join(" ")) })),
-        ).toEqual([]);
+        await expectAccessible(page);
       });
     }
   }

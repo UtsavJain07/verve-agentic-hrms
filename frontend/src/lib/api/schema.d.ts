@@ -4,6 +4,324 @@
  */
 
 export interface paths {
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Admin Users
+         * @description List users by email, with their employee cards.
+         */
+        get: operations["list_admin_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Admin User
+         * @description Change a user's role or deactivate them (which ends their sessions); needs `If-Match`.
+         *
+         *     Admins cannot demote or deactivate themselves (409), and the last active admin stays one
+         *     (409 `last-admin`). An admin who has been demoted or deactivated since their token was
+         *     issued gets 403.
+         */
+        patch: operations["update_admin_user"];
+        trace?: never;
+    };
+    "/admin/users/{user_id}/revoke-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke User Sessions
+         * @description End every session of a user; their current access tokens lapse within 15 minutes.
+         *
+         *     An admin who has been demoted or deactivated since their token was issued gets 403.
+         */
+        post: operations["revoke_user_sessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Events
+         * @description List audited changes, newest first.
+         */
+        get: operations["list_audit_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify Audit Chain
+         * @description Recompute the hash chain and report the first event that was changed or removed.
+         */
+        get: operations["verify_audit_chain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login
+         * @description Sign in with email and password.
+         *
+         *     Wrong credentials get one generic 401 `invalid-credentials`, whatever was wrong. Each client
+         *     IP may try 5 times a minute; an account locks after 10 failures in an hour (429 with
+         *     `Retry-After`).
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout
+         * @description End the session of a refresh token. Unknown tokens are accepted silently.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Me
+         * @description Return the signed-in user, their employee card and their permissions.
+         */
+        get: operations["get_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description Set a new password (15-128 characters) and end every other session of the user.
+         */
+        post: operations["change_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/persona": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Persona Login
+         * @description Sign in as a demo persona without a password; 404 where personas are disabled (prod).
+         */
+        post: operations["persona_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/personas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Personas
+         * @description List the demo personas for the role picker; 404 where personas are disabled (prod).
+         */
+        get: operations["list_personas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Tokens
+         * @description Exchange a refresh token for new tokens; the old refresh token stops working.
+         *
+         *     The same token presented again within 30 seconds gets the same successor, so parallel
+         *     refreshes all succeed; presented later, it revokes the whole session (401
+         *     `invalid-refresh-token`).
+         */
+        post: operations["refresh_tokens"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dashboard Summary
+         * @description Return headcount, the last 30 days' joiners, and people per department and office.
+         */
+        get: operations["get_dashboard_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Departments
+         * @description List departments with their heads and headcounts.
+         */
+        get: operations["list_departments"];
+        put?: never;
+        /**
+         * Create Department
+         * @description Create a department.
+         */
+        post: operations["create_department"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/departments/{department_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Department
+         * @description Rename, move or recolour a department, or change its head; needs `If-Match`.
+         */
+        patch: operations["update_department"];
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -44,6 +362,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Locations
+         * @description List offices with their headcounts.
+         */
+        get: operations["list_locations"];
+        put?: never;
+        /**
+         * Create Location
+         * @description Create an office.
+         */
+        post: operations["create_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/private": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update My Private
+         * @description Change your own phone, address or emergency contact; needs `If-Match`.
+         */
+        patch: operations["update_my_private"];
+        trace?: never;
+    };
     "/meta": {
         parameters: {
             query?: never;
@@ -64,16 +426,355 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/org/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Org Tree
+         * @description Return the org chart below a person, `depth` levels down (1-6).
+         */
+        get: operations["get_org_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List People
+         * @description Search and filter the directory.
+         */
+        get: operations["list_people"];
+        put?: never;
+        /**
+         * Create Employee
+         * @description Hire someone: their record, job history and (by default) a user without a password.
+         */
+        post: operations["create_employee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{employee_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Employee
+         * @description Return a person's public record, with its `ETag`.
+         */
+        get: operations["get_employee"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Employee
+         * @description Correct a person's public record; needs `If-Match`.
+         *
+         *     A new work email is also the person's new sign-in email.
+         */
+        patch: operations["update_employee"];
+        trace?: never;
+    };
+    "/people/{employee_id}/compensation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Compensation
+         * @description Return a person's pay history: for the person and HR, or an admin's break-glass read.
+         */
+        get: operations["list_compensation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{employee_id}/exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exit Employee
+         * @description Record a last working day; refused while people still report to the person (409).
+         *
+         *     An exit dated today or earlier deactivates the person's user and ends their sessions, so it
+         *     is refused for the last active admin (409 `last-admin`).
+         */
+        post: operations["exit_employee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{employee_id}/private": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Employee Private
+         * @description Return a private record: for the person, their managers up the line, HR and admins.
+         */
+        get: operations["get_employee_private"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{employee_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Employee Timeline
+         * @description Return the audited changes about a person, newest first: for HR, admins and the person.
+         */
+        get: operations["get_employee_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{employee_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Employee
+         * @description Move someone to a new department, manager, office, title or grade from a date.
+         */
+        post: operations["transfer_employee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Address
+         * @description A postal address.
+         *
+         *     Attributes:
+         *         line1: First line.
+         *         line2: Second line, if any.
+         *         city: City.
+         *         state: State.
+         *         postal_code: PIN or postal code.
+         *         country: Country.
+         */
+        Address: {
+            /** City */
+            city: string;
+            /** Country */
+            country: string;
+            /** Line1 */
+            line1: string;
+            /** Line2 */
+            line2: string | null;
+            /** Postal Code */
+            postal_code: string;
+            /** State */
+            state: string;
+        };
+        /**
+         * AdminUser
+         * @description A user, as the admin user list shows it.
+         *
+         *     Attributes:
+         *         id: The user's id.
+         *         email: The sign-in email.
+         *         role: The role.
+         *         is_active: Whether the user may sign in.
+         *         employee: The user's employee card, if any.
+         *         last_login_at: When the user last signed in.
+         *         version: The user's version, to send back in `If-Match`.
+         */
+        AdminUser: {
+            /** Email */
+            email: string;
+            employee: components["schemas"]["EmployeeCard"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            role: components["schemas"]["Role"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * AdminUserUpdate
+         * @description A change of role or of whether a user may sign in.
+         *
+         *     Attributes:
+         *         role: The new role.
+         *         is_active: `false` deactivates the user and ends all their sessions.
+         */
+        AdminUserUpdate: {
+            /** Is Active */
+            is_active?: boolean | null;
+            role?: components["schemas"]["Role"] | null;
+        };
         /**
          * AppProfile
          * @description The settings profile of a running process.
          * @enum {string}
          */
         AppProfile: "dev" | "test" | "demo" | "prod";
+        /**
+         * AuditActor
+         * @description Who made a change.
+         *
+         *     Attributes:
+         *         user_id: The user's id.
+         *         name: Their name, or their email when they have no employee record.
+         */
+        AuditActor: {
+            /** Name */
+            name: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * AuditEvent
+         * @description One audited change.
+         *
+         *     Attributes:
+         *         seq: The event's number, in the order events were written.
+         *         chain_seq: Its position in the hash chain.
+         *         at: When it happened.
+         *         actor: Who made it; `null` for the system.
+         *         channel: Where it came from: `ui`, `agent`, `mcp` or `system`.
+         *         action: What happened, such as `employee.transferred`.
+         *         entity_type: The kind of thing it happened to, such as `employee`.
+         *         entity_id: The id of that thing.
+         *         before: The changed fields before the change.
+         *         after: The changed fields after the change.
+         *         request_id: The request that made the change.
+         */
+        AuditEvent: {
+            /** Action */
+            action: string;
+            actor: components["schemas"]["AuditActor"] | null;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /** Chain Seq */
+            chain_seq: number | null;
+            channel: components["schemas"]["Channel"];
+            /** Entity Id */
+            entity_id: string | null;
+            /** Entity Type */
+            entity_type: string;
+            /** Request Id */
+            request_id: string | null;
+            /** Seq */
+            seq: number;
+        };
+        /**
+         * AuditVerifyResult
+         * @description The result of recomputing the whole hash chain.
+         *
+         *     Attributes:
+         *         ok: Whether every event is intact and linked to the one before it.
+         *         checked: How many chained events were checked.
+         *         first_broken_seq: The `seq` of the first event that fails, if any.
+         *         reason: Why it fails: `hash mismatch` (the event was changed), `broken link` (the event
+         *             before it was changed or replaced), `missing event` (an event before it was deleted)
+         *             or `unchained event` (an event was never chained).
+         *         verified_at: When the check ran.
+         */
+        AuditVerifyResult: {
+            /** Checked */
+            checked: number;
+            /** First Broken Seq */
+            first_broken_seq: number | null;
+            /** Ok */
+            ok: boolean;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Verified At
+             * Format: date-time
+             */
+            verified_at: string;
+        };
+        /**
+         * Channel
+         * @description Where a change came from: the web app, the AI agent, an MCP client or the system.
+         * @enum {string}
+         */
+        Channel: "ui" | "agent" | "mcp" | "system";
         /**
          * CheckResult
          * @description Outcome of one readiness check.
@@ -123,6 +824,450 @@ export interface components {
             today: string;
         };
         /**
+         * Compensation
+         * @description One pay revision.
+         *
+         *     Attributes:
+         *         id: The revision's id.
+         *         effective_from: The first day it applies.
+         *         annual_ctc: Annual cost to company, as a decimal string such as `"1850000.00"`.
+         *         currency: ISO 4217 currency code.
+         *         reason: Why the pay changed.
+         */
+        Compensation: {
+            /** Annual Ctc */
+            annual_ctc: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * DashboardSummary
+         * @description The Command Center's headline numbers; all of them are public directory facts.
+         *
+         *     Attributes:
+         *         headcount: People who have not left (active or on notice).
+         *         active: People who are active (not on notice).
+         *         joiners_last_30_days: People who joined in the last 30 days, newest first.
+         *         by_department: Headcount per department, largest first.
+         *         by_location: Headcount per office, largest first.
+         *         as_of: The day the numbers describe.
+         */
+        DashboardSummary: {
+            /** Active */
+            active: number;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** By Department */
+            by_department: components["schemas"]["DepartmentHeadcount"][];
+            /** By Location */
+            by_location: components["schemas"]["LocationHeadcount"][];
+            /** Headcount */
+            headcount: number;
+            /** Joiners Last 30 Days */
+            joiners_last_30_days: components["schemas"]["EmployeeCard"][];
+        };
+        /**
+         * Department
+         * @description A department.
+         *
+         *     Attributes:
+         *         id: The department's id.
+         *         name: Its name.
+         *         code: Its short code, such as `ENG`.
+         *         parent_id: The department it belongs to, if any.
+         *         head: The person who leads it.
+         *         hue: Its colour, 0-7.
+         *         headcount: How many people (not exited) are in it.
+         *         version: Its version, to send back in `If-Match`.
+         */
+        Department: {
+            /** Code */
+            code: string;
+            head: components["schemas"]["EmployeeCard"] | null;
+            /** Headcount */
+            headcount: number;
+            /** Hue */
+            hue: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * DepartmentCreate
+         * @description A new department.
+         *
+         *     Attributes:
+         *         name: Its name.
+         *         code: A unique short code: a capital letter, then 1-9 capitals or digits.
+         *         parent_id: The department it belongs to, if any.
+         *         head_employee_id: The person who leads it, if known.
+         *         hue: Its colour, 0-7.
+         */
+        DepartmentCreate: {
+            /** Code */
+            code: string;
+            /** Head Employee Id */
+            head_employee_id?: string | null;
+            /**
+             * Hue
+             * @description Index of the department colour, 0-7.
+             */
+            hue: number;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /**
+         * DepartmentHeadcount
+         * @description How many people a department has.
+         *
+         *     Attributes:
+         *         department: The department.
+         *         headcount: People in it who have not left.
+         */
+        DepartmentHeadcount: {
+            department: components["schemas"]["DepartmentRef"];
+            /** Headcount */
+            headcount: number;
+        };
+        /**
+         * DepartmentRef
+         * @description A department, as shown on a person's card.
+         *
+         *     Attributes:
+         *         id: The department's id.
+         *         name: Its name.
+         *         hue: Its colour, 0-7.
+         */
+        DepartmentRef: {
+            /** Hue */
+            hue: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * DepartmentUpdate
+         * @description Changes to a department; `null` clears the parent or the head.
+         *
+         *     Attributes:
+         *         name: Its name.
+         *         parent_id: The department it belongs to.
+         *         head_employee_id: The person who leads it.
+         *         hue: Its colour, 0-7.
+         */
+        DepartmentUpdate: {
+            /** Head Employee Id */
+            head_employee_id?: string | null;
+            /** Hue */
+            hue?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /**
+         * EmergencyContact
+         * @description Whom to call in an emergency.
+         *
+         *     Attributes:
+         *         name: Their name.
+         *         relationship: How they are related, such as `spouse`.
+         *         phone: Their phone number.
+         */
+        EmergencyContact: {
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string;
+            /** Relationship */
+            relationship: string;
+        };
+        /**
+         * Employee
+         * @description A person's public record, with the version to send back in `If-Match`.
+         *
+         *     Attributes:
+         *         direct_reports_count: How many people (not exited) report to them directly.
+         *         employment_type: How the person is employed.
+         *         exit_date: Last working day, once known.
+         *         version: The record's version; the `ETag` carries it too.
+         */
+        Employee: {
+            /** Code */
+            code: string;
+            department: components["schemas"]["DepartmentRef"];
+            /** Direct Reports Count */
+            direct_reports_count: number;
+            employment_type: components["schemas"]["EmploymentType"];
+            /** Exit Date */
+            exit_date: string | null;
+            /** Grade */
+            grade: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Join Date
+             * Format: date
+             */
+            join_date: string;
+            location: components["schemas"]["LocationRef"];
+            manager: components["schemas"]["ManagerRef"] | null;
+            /** Name */
+            name: string;
+            /** Preferred Name */
+            preferred_name: string | null;
+            /** Skills */
+            skills: string[];
+            status: components["schemas"]["EmployeeStatus"];
+            /** Tile Color */
+            tile_color: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Work Email */
+            work_email: string;
+        };
+        /**
+         * EmployeeCard
+         * @description A person's public card: what every signed-in user may see.
+         *
+         *     Attributes:
+         *         id: The employee id.
+         *         code: The employee code, such as `EMP-1042`.
+         *         name: First and last name.
+         *         preferred_name: The name they go by, if different.
+         *         title: Job title.
+         *         grade: Grade.
+         *         department: Their department.
+         *         location: Their office.
+         *         manager: Their manager, if any.
+         *         status: `active`, `notice` or `exited`.
+         *         join_date: First working day.
+         *         tile_color: Avatar tile colour, `#rrggbb`.
+         *         skills: Skills.
+         *         work_email: Work email.
+         */
+        EmployeeCard: {
+            /** Code */
+            code: string;
+            department: components["schemas"]["DepartmentRef"];
+            /** Grade */
+            grade: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Join Date
+             * Format: date
+             */
+            join_date: string;
+            location: components["schemas"]["LocationRef"];
+            manager: components["schemas"]["ManagerRef"] | null;
+            /** Name */
+            name: string;
+            /** Preferred Name */
+            preferred_name: string | null;
+            /** Skills */
+            skills: string[];
+            status: components["schemas"]["EmployeeStatus"];
+            /** Tile Color */
+            tile_color: string;
+            /** Title */
+            title: string;
+            /** Work Email */
+            work_email: string;
+        };
+        /**
+         * EmployeeCreate
+         * @description A new hire.
+         *
+         *     Attributes:
+         *         first_name: First name.
+         *         last_name: Last name.
+         *         preferred_name: The name they go by, if different.
+         *         work_email: Work email; also their sign-in email when a user is created.
+         *         title: Job title.
+         *         grade: Grade.
+         *         department_id: Their department.
+         *         location_id: Their office.
+         *         manager_id: Their manager, if any.
+         *         employment_type: How the person is employed.
+         *         join_date: First working day.
+         *         skills: Skills, for search.
+         *         create_user: Whether to create a user who can sign in (without a password at first).
+         *         role: The new user's role. Only admins may create admins.
+         */
+        EmployeeCreate: {
+            /**
+             * Create User
+             * @default true
+             */
+            create_user: boolean;
+            /**
+             * Department Id
+             * Format: uuid
+             */
+            department_id: string;
+            employment_type: components["schemas"]["EmploymentType"];
+            /** First Name */
+            first_name: string;
+            /** Grade */
+            grade: string;
+            /**
+             * Join Date
+             * Format: date
+             */
+            join_date: string;
+            /** Last Name */
+            last_name: string;
+            /**
+             * Location Id
+             * Format: uuid
+             */
+            location_id: string;
+            /** Manager Id */
+            manager_id?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
+            /** @default employee */
+            role: components["schemas"]["Role"];
+            /** Skills */
+            skills?: string[];
+            /** Title */
+            title: string;
+            /** Work Email */
+            work_email: string;
+        };
+        /**
+         * EmployeePrivate
+         * @description A person's private record: only they, their managers up the line, HR and admins see it.
+         *
+         *     Attributes:
+         *         employee_id: The person.
+         *         personal_email: Personal email.
+         *         phone: Phone number.
+         *         dob: Date of birth.
+         *         address: Postal address.
+         *         emergency: Emergency contact.
+         *         bank_masked: Bank account number, all but the last four digits masked.
+         *         pan_masked: PAN, all but the last four characters masked.
+         *         version: The record's version; the `ETag` carries it too.
+         */
+        EmployeePrivate: {
+            address: components["schemas"]["Address"] | null;
+            /** Bank Masked */
+            bank_masked: string | null;
+            /** Dob */
+            dob: string | null;
+            emergency: components["schemas"]["EmergencyContact"] | null;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /** Pan Masked */
+            pan_masked: string | null;
+            /** Personal Email */
+            personal_email: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * EmployeeStatus
+         * @description Where a person is in their employment: working, serving notice, or gone.
+         * @enum {string}
+         */
+        EmployeeStatus: "active" | "notice" | "exited";
+        /**
+         * EmployeeUpdate
+         * @description Corrections to a person's public record. Job changes go through a transfer.
+         *
+         *     Attributes:
+         *         first_name: First name.
+         *         last_name: Last name.
+         *         preferred_name: The name they go by; `null` clears it.
+         *         title: Job title.
+         *         grade: Grade.
+         *         skills: Skills.
+         *         work_email: Work email.
+         */
+        EmployeeUpdate: {
+            /** First Name */
+            first_name?: string | null;
+            /** Grade */
+            grade?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
+            /** Skills */
+            skills?: string[] | null;
+            /** Title */
+            title?: string | null;
+            /** Work Email */
+            work_email?: string | null;
+        };
+        /**
+         * EmploymentType
+         * @description How a person is employed: full time, part time, on a fixed term, or as an intern.
+         * @enum {string}
+         */
+        EmploymentType: "full_time" | "part_time" | "contract" | "intern";
+        /**
+         * ExitRequest
+         * @description Someone is leaving.
+         *
+         *     Attributes:
+         *         exit_date: Last working day. Until then the person is on notice.
+         *         reason: Why they leave.
+         */
+        ExitRequest: {
+            /**
+             * Exit Date
+             * Format: date
+             */
+            exit_date: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * LiveResponse
          * @description The process is up.
          */
@@ -140,6 +1285,146 @@ export interface components {
          * @enum {string}
          */
         LlmMode: "live" | "record" | "replay" | "replay_or_record" | "fake";
+        /**
+         * Location
+         * @description An office.
+         *
+         *     Attributes:
+         *         id: The office's id.
+         *         name: Its name.
+         *         city: Its city.
+         *         state_code: Its two-letter state code.
+         *         timezone: Its IANA time zone.
+         *         headcount: How many people (not exited) work there.
+         */
+        Location: {
+            /** City */
+            city: string;
+            /** Headcount */
+            headcount: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** State Code */
+            state_code: string;
+            /** Timezone */
+            timezone: string;
+        };
+        /**
+         * LocationCreate
+         * @description A new office.
+         *
+         *     Attributes:
+         *         name: Its name.
+         *         city: Its city.
+         *         state_code: Its two-letter state code, such as `KA`.
+         *         timezone: Its IANA time zone, such as `Asia/Kolkata`.
+         */
+        LocationCreate: {
+            /** City */
+            city: string;
+            /** Name */
+            name: string;
+            /** State Code */
+            state_code: string;
+            /** Timezone */
+            timezone: string;
+        };
+        /**
+         * LocationHeadcount
+         * @description How many people an office has.
+         *
+         *     Attributes:
+         *         location: The office.
+         *         headcount: People there who have not left.
+         */
+        LocationHeadcount: {
+            /** Headcount */
+            headcount: number;
+            location: components["schemas"]["LocationRef"];
+        };
+        /**
+         * LocationRef
+         * @description An office, as shown on a person's card.
+         *
+         *     Attributes:
+         *         id: The office's id.
+         *         name: Its name.
+         *         city: Its city.
+         */
+        LocationRef: {
+            /** City */
+            city: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * LoginRequest
+         * @description Email and password.
+         *
+         *     Attributes:
+         *         email: The sign-in email; case does not matter.
+         *         password: The password.
+         */
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /**
+         * ManagerRef
+         * @description A person's manager, as shown on their card.
+         *
+         *     Attributes:
+         *         id: The manager's employee id.
+         *         name: The manager's full name.
+         *         code: The manager's employee code.
+         */
+        ManagerRef: {
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * Me
+         * @description The signed-in user.
+         *
+         *     Attributes:
+         *         user_id: The user's id.
+         *         email: The sign-in email.
+         *         role: The role.
+         *         employee: The user's own card, if they are an employee.
+         *         permissions: What the role may do; the web app shows only what is allowed.
+         */
+        Me: {
+            /** Email */
+            email: string;
+            employee: components["schemas"]["EmployeeCard"] | null;
+            /** Permissions */
+            permissions: components["schemas"]["Permission"][];
+            role: components["schemas"]["Role"];
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
         /**
          * MetaResponse
          * @description What is running: build, profile and clock.
@@ -184,6 +1469,124 @@ export interface components {
             /** Latency Ms */
             latency_ms: number | null;
             status: components["schemas"]["CheckStatus"];
+        };
+        /**
+         * OrgNode
+         * @description One person in the org chart, with the people who report to them.
+         *
+         *     Attributes:
+         *         employee: The person.
+         *         children: Their direct reports, down to the requested depth.
+         *         has_more: Whether they have direct reports that were left out (below the depth).
+         */
+        OrgNode: {
+            /** Children */
+            children: components["schemas"]["OrgNode"][];
+            employee: components["schemas"]["EmployeeCard"];
+            /** Has More */
+            has_more: boolean;
+        };
+        /** Page[AdminUser] */
+        Page_AdminUser_: {
+            /** Items */
+            items: components["schemas"]["AdminUser"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[AuditEvent] */
+        Page_AuditEvent_: {
+            /** Items */
+            items: components["schemas"]["AuditEvent"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[EmployeeCard] */
+        Page_EmployeeCard_: {
+            /** Items */
+            items: components["schemas"]["EmployeeCard"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * PasswordChange
+         * @description A new password.
+         *
+         *     Attributes:
+         *         current_password: The current password; required when the user has one.
+         *         new_password: The new password, 15 to 128 characters.
+         */
+        PasswordChange: {
+            /** Current Password */
+            current_password?: string | null;
+            /** New Password */
+            new_password: string;
+        };
+        /**
+         * PeopleSort
+         * @description How the people list is ordered.
+         * @enum {string}
+         */
+        PeopleSort: "name" | "code" | "join_date";
+        /**
+         * Permission
+         * @description A feature a role may use.
+         * @enum {string}
+         */
+        Permission: "directory.read" | "employee.private.read" | "employee.write" | "compensation.read" | "attendance.mark" | "leave.apply" | "leave.approve" | "payroll.run" | "payroll.finalize" | "recruiting.read" | "recruiting.write" | "knowledge.manage" | "analytics.query" | "audit.read" | "admin.users" | "admin.settings" | "ai.quality.read" | "mcp.token.manage";
+        /**
+         * Persona
+         * @description A demo persona the role picker signs in as.
+         * @enum {string}
+         */
+        Persona: "priya" | "arjun" | "meera" | "rohan" | "kabir";
+        /**
+         * PersonaCard
+         * @description A demo persona, as the role picker shows it.
+         *
+         *     Attributes:
+         *         persona: The persona's key.
+         *         name: Their name.
+         *         title: Their job title.
+         *         role: Their role.
+         *         department: Their department's name.
+         *         tile_color: Their avatar tile colour.
+         */
+        PersonaCard: {
+            /** Department */
+            department: string;
+            /** Name */
+            name: string;
+            persona: components["schemas"]["Persona"];
+            role: components["schemas"]["Role"];
+            /** Tile Color */
+            tile_color: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * PersonaLoginRequest
+         * @description Sign in as a demo persona, without a password (dev, test and demo only).
+         *
+         *     Attributes:
+         *         persona: Who to sign in as.
+         */
+        PersonaLoginRequest: {
+            persona: components["schemas"]["Persona"];
+        };
+        /**
+         * PrivateSelfUpdate
+         * @description What people may change in their own private record; `null` clears a field.
+         *
+         *     Attributes:
+         *         phone: Phone number.
+         *         address: Postal address.
+         *         emergency: Emergency contact.
+         */
+        PrivateSelfUpdate: {
+            address?: components["schemas"]["Address"] | null;
+            emergency?: components["schemas"]["EmergencyContact"] | null;
+            /** Phone */
+            phone?: string | null;
         };
         /**
          * Problem
@@ -273,6 +1676,83 @@ export interface components {
          * @enum {string}
          */
         ReadyStatus: "ready" | "degraded" | "not_ready";
+        /**
+         * RefreshRequest
+         * @description A refresh token, to rotate it or to end its session.
+         *
+         *     Attributes:
+         *         refresh_token: The refresh token from the last `TokenPair`.
+         */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
+        };
+        /**
+         * Role
+         * @description What a user may do; each role maps to a set of permissions.
+         * @enum {string}
+         */
+        Role: "employee" | "manager" | "hr" | "admin";
+        /**
+         * TokenPair
+         * @description A new session's tokens.
+         *
+         *     Attributes:
+         *         access_token: Send it as `Authorization: Bearer <token>`; valid for 15 minutes.
+         *         access_expires_at: When the access token expires.
+         *         refresh_token: Exchange it at `/auth/refresh` for new tokens; it rotates on every use.
+         *         refresh_expires_at: When the refresh token expires.
+         *         user: The signed-in user.
+         */
+        TokenPair: {
+            /**
+             * Access Expires At
+             * Format: date-time
+             */
+            access_expires_at: string;
+            /** Access Token */
+            access_token: string;
+            /**
+             * Refresh Expires At
+             * Format: date-time
+             */
+            refresh_expires_at: string;
+            /** Refresh Token */
+            refresh_token: string;
+            user: components["schemas"]["Me"];
+        };
+        /**
+         * Transfer
+         * @description A job change: new department, manager, office, title or grade, from a date.
+         *
+         *     Attributes:
+         *         effective_from: The first day of the new job; today or earlier.
+         *         department_id: The new department.
+         *         manager_id: The new manager.
+         *         location_id: The new office.
+         *         title: The new title.
+         *         grade: The new grade; a change of grade is recorded as a promotion.
+         *         reason: Why the job changes, kept in the audit log.
+         */
+        Transfer: {
+            /** Department Id */
+            department_id?: string | null;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Grade */
+            grade?: string | null;
+            /** Location Id */
+            location_id?: string | null;
+            /** Manager Id */
+            manager_id?: string | null;
+            /** Reason */
+            reason: string;
+            /** Title */
+            title?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -282,6 +1762,628 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_admin_users: {
+        parameters: {
+            query?: {
+                /** @description Part of an email or name. */
+                q?: string | null;
+                /** @description Only users with this role. */
+                role?: components["schemas"]["Role"] | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminUser_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_admin_user: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revoke_user_sessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_audit_events: {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_id?: string | null;
+                actor_user_id?: string | null;
+                action?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditEvent_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_audit_chain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerifyResult"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    persona_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_personas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaCard"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refresh_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_departments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_department: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_department: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                department_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     health_live: {
         parameters: {
             query?: never;
@@ -349,6 +2451,125 @@ export interface operations {
             };
         };
     };
+    list_locations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Location"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_location: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Location"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_my_private: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivateSelfUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeePrivate"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_meta: {
         parameters: {
             query?: never;
@@ -365,6 +2586,451 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetaResponse"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_org_tree: {
+        parameters: {
+            query?: {
+                /** @description The person at the top; default: top of the org. */
+                root?: string | null;
+                depth?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgNode"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_people: {
+        parameters: {
+            query?: {
+                /** @description Name, code, email, title or skill. */
+                q?: string | null;
+                department_id?: string | null;
+                location_id?: string | null;
+                /** @description Without it, people who have left are hidden. */
+                status?: components["schemas"]["EmployeeStatus"] | null;
+                /** @description Only their direct reports. */
+                manager_id?: string | null;
+                sort?: components["schemas"]["PeopleSort"];
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EmployeeCard_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_employee: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_employee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_employee: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_compensation: {
+        parameters: {
+            query?: {
+                /** @description Admins only: why you need this person's pay. The read is audited. */
+                break_glass_reason?: string | null;
+            };
+            header?: never;
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compensation"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exit_employee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_employee_private: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeePrivate"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_employee_timeline: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditEvent_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    transfer_employee: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Transfer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Problem details */
