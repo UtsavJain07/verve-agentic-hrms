@@ -3,29 +3,125 @@
 import ipaddress
 import json
 import secrets
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from verve import cli
+from verve.core.clock import FrozenClock
+from verve.core.ids import IdFactory
 from verve.ops.preflight import PreflightCheck, PreflightReport
+from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, SeedResult
 
-CONTRACT_COMPONENTS = {
+CLIENT_COMPONENTS = {
+    "Address",
+    "AdminUser",
+    "AdminUserUpdate",
     "AppProfile",
+    "AuditActor",
+    "AuditEvent",
+    "AuditVerifyResult",
+    "Channel",
     "CheckResult",
     "CheckStatus",
     "ClockInfo",
+    "Compensation",
+    "DashboardSummary",
+    "Department",
+    "DepartmentCreate",
+    "DepartmentHeadcount",
+    "DepartmentRef",
+    "DepartmentUpdate",
+    "EmergencyContact",
+    "Employee",
+    "EmployeeCard",
+    "EmployeeCreate",
+    "EmployeePrivate",
+    "EmployeeStatus",
+    "EmployeeUpdate",
+    "EmploymentType",
+    "ExitRequest",
     "LiveResponse",
     "LlmMode",
+    "Location",
+    "LocationCreate",
+    "LocationHeadcount",
+    "LocationRef",
+    "LoginRequest",
+    "ManagerRef",
+    "Me",
     "MetaResponse",
     "MigrationCheckResult",
+    "OrgNode",
+    "Page_AdminUser_",
+    "Page_AuditEvent_",
+    "Page_EmployeeCard_",
+    "PasswordChange",
+    "PeopleSort",
+    "Permission",
+    "Persona",
+    "PersonaCard",
+    "PersonaLoginRequest",
+    "PrivateSelfUpdate",
     "Problem",
     "ProblemFieldError",
     "ReadyChecks",
     "ReadyResponse",
     "ReadyStatus",
+    "RefreshRequest",
+    "Role",
+    "TokenPair",
+    "Transfer",
+}
+# (method, path) -> operation id: the web client's function names.
+CLIENT_OPERATIONS = {
+    ("get", "/admin/users"): "list_admin_users",
+    ("patch", "/admin/users/{user_id}"): "update_admin_user",
+    ("post", "/admin/users/{user_id}/revoke-sessions"): "revoke_user_sessions",
+    ("get", "/audit/events"): "list_audit_events",
+    ("get", "/audit/verify"): "verify_audit_chain",
+    ("post", "/auth/login"): "login",
+    ("post", "/auth/logout"): "logout",
+    ("get", "/auth/me"): "get_me",
+    ("post", "/auth/password"): "change_password",
+    ("post", "/auth/persona"): "persona_login",
+    ("get", "/auth/personas"): "list_personas",
+    ("post", "/auth/refresh"): "refresh_tokens",
+    ("get", "/dashboard/summary"): "get_dashboard_summary",
+    ("get", "/departments"): "list_departments",
+    ("post", "/departments"): "create_department",
+    ("patch", "/departments/{department_id}"): "update_department",
+    ("get", "/health/live"): "health_live",
+    ("get", "/health/ready"): "health_ready",
+    ("get", "/locations"): "list_locations",
+    ("post", "/locations"): "create_location",
+    ("patch", "/me/private"): "update_my_private",
+    ("get", "/meta"): "get_meta",
+    ("get", "/org/tree"): "get_org_tree",
+    ("get", "/people"): "list_people",
+    ("post", "/people"): "create_employee",
+    ("get", "/people/{employee_id}"): "get_employee",
+    ("patch", "/people/{employee_id}"): "update_employee",
+    ("get", "/people/{employee_id}/compensation"): "list_compensation",
+    ("post", "/people/{employee_id}/exit"): "exit_employee",
+    ("get", "/people/{employee_id}/private"): "get_employee_private",
+    ("get", "/people/{employee_id}/timeline"): "get_employee_timeline",
+    ("post", "/people/{employee_id}/transfer"): "transfer_employee",
+}
+# Signing in, refreshing and signing out work without an access token.
+PUBLIC_OPERATIONS = {
+    "get_meta",
+    "health_live",
+    "health_ready",
+    "list_personas",
+    "login",
+    "logout",
+    "persona_login",
+    "refresh_tokens",
 }
 
 
@@ -39,6 +135,30 @@ class Recorder:
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         self.calls.append((args, kwargs))
         return self._result
+
+
+class AsyncRecorder(Recorder):
+    """Stands in for a coroutine function and remembers how it was called."""
+
+    async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        return super().__call__(*args, **kwargs)
+
+
+class Failing:
+    """Stands in for a coroutine function that raises."""
+
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+
+    async def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
+        raise self._error
+
+
+class Terminal:
+    """Standard input attached to a terminal."""
+
+    def isatty(self) -> bool:
+        return True
 
 
 @pytest.fixture
@@ -71,10 +191,16 @@ def test_openapi_writes_the_client_schema(runner: CliRunner, tmp_path: Path) -> 
     schema = json.loads(text)
     assert text == json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     assert schema["servers"] == [{"url": "/api/proxy"}]
-    assert set(schema["paths"]) == {"/meta", "/health/live", "/health/ready"}
-    assert set(schema["components"]["schemas"]) == CONTRACT_COMPONENTS
-    operation_ids = {item["get"]["operationId"] for item in schema["paths"].values()}
-    assert operation_ids == {"get_meta", "health_live", "health_ready"}
+    assert set(schema["components"]["schemas"]) == CLIENT_COMPONENTS
+    operations = {
+        (method, path): operation
+        for path, item in schema["paths"].items()
+        for method, operation in item.items()
+    }
+    assert {key: op["operationId"] for key, op in operations.items()} == CLIENT_OPERATIONS
+    for operation in operations.values():
+        signed_in = operation["operationId"] not in PUBLIC_OPERATIONS
+        assert ("security" in operation) is signed_in, operation["operationId"]
 
 
 def test_openapi_output_is_stable(runner: CliRunner, tmp_path: Path) -> None:
@@ -165,7 +291,7 @@ def test_migrate_upgrades_the_owners_database(
 
     assert result.exit_code == 0, result.output
     assert run_migrations.calls == [((url,), {})]
-    assert "The database is at the latest migration, 0001." in result.stdout
+    assert "The database is at the latest migration, 0005." in result.stdout
 
 
 def test_migrate_needs_the_owner_url(runner: CliRunner) -> None:
@@ -253,3 +379,283 @@ def test_no_arguments_shows_help(runner: CliRunner) -> None:
 
     assert "serve" in result.output
     assert "openapi" in result.output
+
+
+SEEDED = SeedResult(SeedOutcome.SEEDED, 150)
+
+
+@pytest.fixture
+def seed_database(monkeypatch: pytest.MonkeyPatch) -> AsyncRecorder:
+    recorder = AsyncRecorder(SEEDED)
+    monkeypatch.setattr(cli, "seed_database", recorder)
+    return recorder
+
+
+def test_seed_writes_the_company_as_the_schema_owner(
+    runner: CliRunner, seed_database: AsyncRecorder
+) -> None:
+    url = postgres_url()
+    env = {"DATABASE_URL_DIRECT": url, "VERVE_SEED_ANCHOR_DATE": "2026-06-01"}
+
+    result = runner.invoke(cli.app, ["seed"], env=env)
+
+    assert result.exit_code == 0, result.output
+    expected = {
+        "seed": 42,
+        "size": 150,
+        "anchor": date(2026, 6, 1),
+        "if_empty": False,
+        "reset": False,
+    }
+    assert seed_database.calls == [((url,), expected)]
+    assert "Seeded 150 people (seed 42, anchor date 2026-06-01)." in result.stdout
+    assert url not in result.output
+
+
+def test_seed_takes_its_options(runner: CliRunner, seed_database: AsyncRecorder) -> None:
+    args = ["seed", "--seed", "7", "--size", "20", "--anchor-date", "2025-01-31", "--reset"]
+
+    result = runner.invoke(cli.app, args, env={"DATABASE_URL_DIRECT": postgres_url()})
+
+    assert result.exit_code == 0, result.output
+    ((_, kwargs),) = seed_database.calls
+    assert kwargs == {
+        "seed": 7,
+        "size": 20,
+        "anchor": date(2025, 1, 31),
+        "if_empty": False,
+        "reset": True,
+    }
+
+
+def test_seed_anchors_a_frozen_clock_at_its_anchor_date(
+    runner: CliRunner, seed_database: AsyncRecorder
+) -> None:
+    env = {
+        "DATABASE_URL_DIRECT": postgres_url(),
+        "APP_PROFILE": "test",
+        "APP_ANCHOR_DATE": "2026-03-15",
+    }
+
+    result = runner.invoke(cli.app, ["seed"], env=env)
+
+    assert result.exit_code == 0, result.output
+    ((_, kwargs),) = seed_database.calls
+    assert kwargs["anchor"] == date(2026, 3, 15)
+
+
+def test_seed_if_empty_reports_a_skipped_database(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_database = AsyncRecorder(SeedResult(SeedOutcome.SKIPPED, 0))
+    monkeypatch.setattr(cli, "seed_database", seed_database)
+
+    result = runner.invoke(
+        cli.app, ["seed", "--if-empty"], env={"DATABASE_URL_DIRECT": postgres_url()}
+    )
+
+    assert result.exit_code == 0, result.output
+    assert seed_database.calls[0][1]["if_empty"] is True
+    assert "The database already has data; nothing was seeded." in result.stdout
+
+
+def test_seed_refuses_a_database_with_data(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "seed_database", Failing(DatabaseNotEmptyError("has data")))
+
+    result = runner.invoke(cli.app, ["seed"], env={"DATABASE_URL_DIRECT": postgres_url()})
+
+    assert result.exit_code == 1
+    assert "has data" in result.stderr
+
+
+def test_seed_refuses_to_reset_a_production_database(
+    runner: CliRunner, seed_database: AsyncRecorder
+) -> None:
+    env = {"DATABASE_URL_DIRECT": postgres_url(), "APP_PROFILE": "prod"}
+
+    result = runner.invoke(cli.app, ["seed", "--reset"], env=env)
+
+    assert result.exit_code == 2
+    assert "refused when APP_PROFILE is prod" in result.stderr
+    assert not seed_database.calls
+
+
+def test_seed_still_fills_an_empty_production_database(
+    runner: CliRunner, seed_database: AsyncRecorder
+) -> None:
+    env = {"DATABASE_URL_DIRECT": postgres_url(), "APP_PROFILE": "prod"}
+
+    result = runner.invoke(cli.app, ["seed", "--if-empty"], env=env)
+
+    assert result.exit_code == 0, result.output
+    ((_, kwargs),) = seed_database.calls
+    assert (kwargs["if_empty"], kwargs["reset"]) == (True, False)
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--if-empty", "--reset"], "Pass either --if-empty or --reset, not both."),
+        (["--size", "5"], "--size"),
+        (["--anchor-date", "01/06/2026"], "--anchor-date"),
+    ],
+)
+def test_seed_refuses_invalid_options(
+    runner: CliRunner, seed_database: AsyncRecorder, args: list[str], message: str
+) -> None:
+    result = runner.invoke(cli.app, ["seed", *args], env={"DATABASE_URL_DIRECT": postgres_url()})
+
+    assert result.exit_code == 2
+    assert message in result.stderr
+    assert not seed_database.calls
+
+
+def test_seed_needs_the_direct_url(runner: CliRunner, seed_database: AsyncRecorder) -> None:
+    result = runner.invoke(cli.app, ["seed"])
+
+    assert result.exit_code == 2
+    assert "DATABASE_URL_DIRECT: Field required" in result.stderr
+    assert not seed_database.calls
+
+
+@pytest.fixture
+def set_user_password(monkeypatch: pytest.MonkeyPatch) -> AsyncRecorder:
+    recorder = AsyncRecorder(True)
+    monkeypatch.setattr(cli, "set_user_password", recorder)
+    return recorder
+
+
+def test_set_password_reads_the_password_from_standard_input(
+    runner: CliRunner, set_user_password: AsyncRecorder
+) -> None:
+    url = postgres_url()
+    password = secrets.token_urlsafe(24)
+
+    result = runner.invoke(
+        cli.app,
+        ["users", "set-password", "priya.nair@example.com"],
+        input=f"{password}\n",
+        env={"DATABASE_URL_DIRECT": url},
+    )
+
+    assert result.exit_code == 0, result.output
+    ((args, kwargs),) = set_user_password.calls
+    assert args == (url, "priya.nair@example.com", password)
+    assert isinstance(kwargs["ids"], IdFactory)
+    assert "Password set for priya.nair@example.com; their sessions were ended." in result.stdout
+    assert password not in result.output
+
+
+def test_set_password_uses_the_frozen_clock_when_time_is_frozen(
+    runner: CliRunner, set_user_password: AsyncRecorder
+) -> None:
+    env = {
+        "DATABASE_URL_DIRECT": postgres_url(),
+        "APP_PROFILE": "test",
+        "APP_ANCHOR_DATE": "2026-03-15",
+    }
+
+    result = runner.invoke(
+        cli.app,
+        ["users", "set-password", "priya.nair@example.com"],
+        input=secrets.token_urlsafe(24),
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.output
+    ((_, kwargs),) = set_user_password.calls
+    assert isinstance(kwargs["clock"], FrozenClock)
+    assert kwargs["clock"].today() == date(2026, 3, 15)
+
+
+@pytest.mark.parametrize("length", [0, 14, 129])
+def test_set_password_refuses_a_password_of_the_wrong_length(
+    runner: CliRunner, set_user_password: AsyncRecorder, length: int
+) -> None:
+    result = runner.invoke(
+        cli.app,
+        ["users", "set-password", "priya.nair@example.com"],
+        input="x" * length,
+        env={"DATABASE_URL_DIRECT": postgres_url()},
+    )
+
+    assert result.exit_code == 2
+    assert "The password must be 15 to 128 characters long." in result.stderr
+    assert not set_user_password.calls
+
+
+def test_set_password_fails_for_an_unknown_email(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "set_user_password", AsyncRecorder(False))
+
+    result = runner.invoke(
+        cli.app,
+        ["users", "set-password", "nobody@example.com"],
+        input=secrets.token_urlsafe(24),
+        env={"DATABASE_URL_DIRECT": postgres_url()},
+    )
+
+    assert result.exit_code == 1
+    assert "No user has the email nobody@example.com." in result.stderr
+
+
+def test_set_password_needs_the_direct_url(
+    runner: CliRunner, set_user_password: AsyncRecorder
+) -> None:
+    result = runner.invoke(
+        cli.app, ["users", "set-password", "priya.nair@example.com"], input="x" * 20
+    )
+
+    assert result.exit_code == 2
+    assert "DATABASE_URL_DIRECT: Field required" in result.stderr
+    assert not set_user_password.calls
+
+
+def prompts(monkeypatch: pytest.MonkeyPatch, *answers: str) -> list[str]:
+    """Answer the hidden prompts with `answers`, and return the prompts shown."""
+    shown: list[str] = []
+    replies = iter(answers)
+
+    def getpass(prompt: str) -> str:
+        shown.append(prompt)
+        return next(replies)
+
+    monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    monkeypatch.setattr(cli.getpass, "getpass", getpass)
+    return shown
+
+
+def test_a_terminal_is_asked_for_the_password_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    password = secrets.token_urlsafe(24)
+    shown = prompts(monkeypatch, password, password)
+
+    assert cli.read_password() == password
+    assert shown == ["New password: ", "Repeat the password: "]
+
+
+def test_passwords_that_differ_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts(monkeypatch, secrets.token_urlsafe(24), secrets.token_urlsafe(24))
+
+    with pytest.raises(typer.Exit) as raised:
+        cli.read_password()
+
+    assert raised.value.exit_code == 2
+
+
+def test_piped_input_keeps_inner_spaces_and_drops_the_line_end(
+    runner: CliRunner, set_user_password: AsyncRecorder
+) -> None:
+    password = " correct horse battery staple "
+
+    runner.invoke(
+        cli.app,
+        ["users", "set-password", "priya.nair@example.com"],
+        input=f"{password}\r\nignored\n",
+        env={"DATABASE_URL_DIRECT": postgres_url()},
+    )
+
+    ((args, _),) = set_user_password.calls
+    assert args[2] == password

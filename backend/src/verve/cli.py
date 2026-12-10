@@ -1,6 +1,16 @@
-"""The `verve` command line: serve the API, migrate, export the client schema, set up databases."""
+"""The `verve` command line: serve the API, migrate, seed, manage users, export the client schema.
 
+Commands that change data (`seed`, `users set-password`) connect with `DATABASE_URL_DIRECT` and
+run in an explicit `system` context, and what they change is recorded in the audit log.
+Passwords are read from standard input, never from the command line, where other users and the
+shell history would see them.
+"""
+
+import asyncio
+import getpass
 import json
+import sys
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Final
 
@@ -9,16 +19,34 @@ import uvicorn
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 
-from verve.core.config import AdminSettings, OwnerSettings, Settings, read_secret
+from verve.core.clock import clock_from_settings
+from verve.core.config import (
+    AdminSettings,
+    AppProfile,
+    MaintenanceSettings,
+    OwnerSettings,
+    Settings,
+    read_secret,
+)
+from verve.core.ids import ids_from_settings
 from verve.core.logging import configure_logging
 from verve.main import client_openapi, create_app
+from verve.modules.identity.schemas import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from verve.ops.bootstrap import bootstrap
 from verve.ops.migrations import head_revision, run_migrations
 from verve.ops.preflight import run_preflight
+from verve.ops.users import set_user_password
+from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE, MAX_SIZE, MIN_SIZE
+from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, seed_database
 
 DEFAULT_CLIENT_SCHEMA: Final = Path("frontend/src/lib/api/openapi.json")
 # The database checked before the first deploy is the managed one, not the local admin database.
 DEFAULT_PREFLIGHT_URL_ENV: Final = "NEON_PREFLIGHT_URL"
+# Real people's records cannot be seeded back, so production never empties them.
+RESET_REFUSED_IN_PROD: Final = (
+    "--reset deletes every person, user, session and audit event, so it is refused when "
+    "APP_PROFILE is prod."
+)
 
 # Tracebacks never show local variables: they may hold URLs with passwords.
 app = typer.Typer(
@@ -34,6 +62,12 @@ db_app = typer.Typer(
     pretty_exceptions_show_locals=False,
 )
 app.add_typer(db_app, name="db")
+users_app = typer.Typer(
+    help="Manage users with a direct database connection.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(users_app, name="users")
 
 
 @app.command()
@@ -67,6 +101,116 @@ def migrate() -> None:
     configure_logging(settings.app_profile)
     run_migrations(settings.database_url_direct.get_secret_value())
     typer.echo(f"The database is at the latest migration, {head_revision()}.")
+
+
+@app.command("seed")
+def seed_command(
+    seed: Annotated[
+        int, typer.Option(help="Random seed; the same seed and anchor give the same data.")
+    ] = DEFAULT_SEED,
+    size: Annotated[
+        int, typer.Option(min=MIN_SIZE, max=MAX_SIZE, help="How many people to create.")
+    ] = DEFAULT_SIZE,
+    anchor_date: Annotated[
+        datetime | None,
+        typer.Option(
+            formats=["%Y-%m-%d"],
+            help="The day the history leads up to. Default: VERVE_SEED_ANCHOR_DATE, else "
+            "APP_ANCHOR_DATE when the clock is frozen, else today.",
+        ),
+    ] = None,
+    if_empty: Annotated[
+        bool, typer.Option("--if-empty", help="Do nothing if the database already has data.")
+    ] = False,
+    reset: Annotated[
+        bool,
+        typer.Option(
+            "--reset",
+            help="First delete all people, users, sessions and audit events (never in prod).",
+        ),
+    ] = False,
+) -> None:
+    """Create the synthetic demo company (DATABASE_URL_DIRECT, as the schema owner)."""
+    if if_empty and reset:
+        typer.echo("Pass either --if-empty or --reset, not both.", err=True)
+        raise typer.Exit(code=2)
+    settings = _load(MaintenanceSettings)
+    configure_logging(settings.app_profile)
+    if reset and settings.app_profile is AppProfile.PROD:
+        typer.echo(RESET_REFUSED_IN_PROD, err=True)
+        raise typer.Exit(code=2)
+    anchor = anchor_date.date() if anchor_date is not None else seed_anchor(settings)
+    try:
+        result = asyncio.run(
+            seed_database(
+                settings.database_url_direct.get_secret_value(),
+                seed=seed,
+                size=size,
+                anchor=anchor,
+                if_empty=if_empty,
+                reset=reset,
+            )
+        )
+    except DatabaseNotEmptyError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    if result.outcome is SeedOutcome.SKIPPED:
+        typer.echo("The database already has data; nothing was seeded.")
+    else:
+        typer.echo(f"Seeded {result.people} people (seed {seed}, anchor date {anchor}).")
+
+
+def seed_anchor(settings: MaintenanceSettings) -> date:
+    """Return the seed's anchor date when no `--anchor-date` is given."""
+    if settings.verve_seed_anchor_date is not None:
+        return settings.verve_seed_anchor_date
+    # The frozen clock's today is its anchor; otherwise it is today in the company's time zone.
+    return clock_from_settings(settings).today()
+
+
+@users_app.command("set-password")
+def users_set_password(
+    email: Annotated[str, typer.Argument(help="The user's sign-in email.")],
+) -> None:
+    """Set a user's password, read from standard input, and end the user's sessions.
+
+    Type it twice at the prompt, or pipe it in: `printf '%s' "$PW" | verve users set-password
+    EMAIL`. It is never echoed and never read from the command line.
+    """
+    settings = _load(MaintenanceSettings)
+    configure_logging(settings.app_profile)
+    password = read_password()
+    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+        typer.echo(
+            f"The password must be {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} characters long.",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    clock = clock_from_settings(settings)
+    found = asyncio.run(
+        set_user_password(
+            settings.database_url_direct.get_secret_value(),
+            email,
+            password,
+            clock=clock,
+            ids=ids_from_settings(settings, clock, "cli"),
+        )
+    )
+    if not found:
+        typer.echo(f"No user has the email {email}.", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"Password set for {email}; their sessions were ended.")
+
+
+def read_password() -> str:
+    """Read a new password from standard input: prompted twice on a terminal, else one line."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    password = getpass.getpass("New password: ")
+    if getpass.getpass("Repeat the password: ") != password:
+        typer.echo("The passwords do not match.", err=True)
+        raise typer.Exit(code=2)
+    return password
 
 
 @app.command()
