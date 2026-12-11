@@ -1,9 +1,13 @@
 """Writes the planned demo company to a database, as the schema owner.
 
-The seed runs in one transaction with an explicit `system` context, a frozen clock at the anchor
-date and a seeded id factory, so the same seed and anchor give byte-identical rows. It writes one
-audit event describing the run. A database that already has people is refused, skipped
-(`if_empty`) or emptied first (`reset`); concurrent seeds take turns.
+The demo data comes in parts: the company itself (people, teams, pay, sign-ins), then time and
+leave. The seed runs in one transaction with an explicit `system` context, a frozen clock at the
+anchor date and seeded id factories, so the same seed and anchor give byte-identical rows. It
+writes one audit event describing the run.
+
+A database that already has data is refused, emptied first (`reset`), or given only the parts
+it lacks (`if_empty`): a company seeded before a part existed gets that part on upgrade. People
+the seed did not create never get demo data. Concurrent seeds take turns.
 """
 
 import random
@@ -42,12 +46,26 @@ from verve.seed.company import (
     PersonPlan,
     plan_company,
 )
+from verve.seed.timeoff import store_time_and_leave
 
 SEED_STATEMENT_TIMEOUT_MS: Final = 120_000
 # Every table the seed fills, and every table that refers to them: a reset empties exactly these.
 # A new table that refers to one of them belongs here too; until it is added, the reset fails
 # instead of quietly emptying it.
 SEEDED_TABLES: Final = (
+    "app.email_outbox",
+    "app.notifications",
+    "app.notification_preferences",
+    "app.domain_events",
+    "app.approvals",
+    "app.availability",
+    "app.leave_requests",
+    "app.leave_ledger",
+    "app.leave_locks",
+    "app.leave_types",
+    "app.regularisations",
+    "app.attendance",
+    "app.holidays",
     "app.idempotency_keys",
     "app.refresh_tokens",
     "app.users",
@@ -60,9 +78,30 @@ SEEDED_TABLES: Final = (
     "app.locations",
     "audit.audit_log",
 )
-_HAS_DATA: Final = text(
-    "SELECT EXISTS (SELECT 1 FROM app.employees) OR EXISTS (SELECT 1 FROM app.users) "
-    "OR EXISTS (SELECT 1 FROM app.departments) OR EXISTS (SELECT 1 FROM app.locations)"
+
+
+class SeedPart(StrEnum):
+    """The parts of the demo data, in the order they are written."""
+
+    COMPANY = "company"
+    TIME_AND_LEAVE = "time-and-leave"
+
+
+# A part is present when any of the tables only it (or HR) fills has rows. Attendance is not one
+# of them: anyone can clock in.
+_PRESENT: Final = {
+    SeedPart.COMPANY: text(
+        "SELECT EXISTS (SELECT 1 FROM app.employees) OR EXISTS (SELECT 1 FROM app.users) "
+        "OR EXISTS (SELECT 1 FROM app.departments) OR EXISTS (SELECT 1 FROM app.locations)"
+    ),
+    SeedPart.TIME_AND_LEAVE: text(
+        "SELECT EXISTS (SELECT 1 FROM app.leave_types) OR EXISTS (SELECT 1 FROM app.holidays) "
+        "OR EXISTS (SELECT 1 FROM app.leave_ledger)"
+    ),
+}
+# Whether the people in the database came from the seed; only then may parts be added to them.
+_SEEDED_BEFORE: Final = text(
+    "SELECT EXISTS (SELECT 1 FROM audit.audit_log WHERE action = 'seed.generated')"
 )
 # No CASCADE: PostgreSQL then refuses to empty a table that a table missing from the list still
 # refers to, rather than emptying that table as well.
@@ -81,12 +120,14 @@ class SeedResult:
     """The result of a seed run.
 
     Attributes:
-        outcome: Whether the company was written or the run skipped a non-empty database.
-        people: How many people were written.
+        outcome: Whether anything was written, or the run skipped a database that had it all.
+        people: How many people the written parts cover.
+        parts: The parts written.
     """
 
     outcome: SeedOutcome
     people: int
+    parts: tuple[SeedPart, ...] = ()
 
 
 class DatabaseNotEmptyError(RuntimeError):
@@ -103,8 +144,10 @@ async def seed_database(  # noqa: PLR0913 - keyword-only, one per command-line o
         seed: The random seed.
         size: How many people.
         anchor: The anchor date of the history.
-        if_empty: Skip, without error, a database that already has data.
-        reset: Empty the seeded tables (people, users, sessions, audit log) first.
+        if_empty: Write only the parts the database lacks; skip it, without error, when it has
+            them all.
+        reset: Empty the seeded tables (people, users, sessions, time and leave, events, audit
+            log) first.
 
     Returns:
         What the run did.
@@ -113,6 +156,7 @@ async def seed_database(  # noqa: PLR0913 - keyword-only, one per command-line o
         ValueError: If the size is out of range.
         DatabaseNotEmptyError: If the database has data and neither flag is set.
     """
+    # Planned before connecting, so a size out of range fails fast.
     plan = plan_company(seed, size, anchor)
     engine = make_engine(url)
     clock = FrozenClock(anchor)
@@ -128,17 +172,65 @@ async def seed_database(  # noqa: PLR0913 - keyword-only, one per command-line o
             await session.execute(select(func.pg_advisory_xact_lock(lock_key)))
             if reset:
                 await session.execute(_RESET)
-            elif await session.scalar(_HAS_DATA):
-                if if_empty:
+                parts = tuple(SeedPart)
+            else:
+                parts = await _missing_parts(session, if_empty=if_empty)
+                if not parts:
                     return SeedResult(SeedOutcome.SKIPPED, 0)
-                raise DatabaseNotEmptyError(
-                    "The database already has data: pass --if-empty to leave it as it is, or "
-                    "--reset to replace it."
-                )
-            await store_company(session, plan)
+            people = await store_parts(session, plan, parts)
     finally:
         await engine.dispose()
-    return SeedResult(SeedOutcome.SEEDED, len(plan.people))
+    return SeedResult(SeedOutcome.SEEDED, people, parts)
+
+
+async def _missing_parts(session: AsyncSession, *, if_empty: bool) -> tuple[SeedPart, ...]:
+    """Return the parts to write into a database that was not reset.
+
+    Raises:
+        DatabaseNotEmptyError: If the database has data and `if_empty` is not set.
+    """
+    missing = tuple([part for part in SeedPart if not await session.scalar(_PRESENT[part])])
+    if len(missing) == len(SeedPart):
+        return missing
+    if not if_empty:
+        raise DatabaseNotEmptyError(
+            "The database already has data: pass --if-empty to add only what it lacks, or "
+            "--reset to replace it."
+        )
+    if SeedPart.COMPANY not in missing and not await session.scalar(_SEEDED_BEFORE):
+        return ()
+    return missing
+
+
+async def store_parts(session: AsyncSession, plan: CompanyPlan, parts: tuple[SeedPart, ...]) -> int:
+    """Write the given parts of the planned company and audit the run.
+
+    Args:
+        session: A session of the schema owner, in a `system` context.
+        plan: The company; its people are written only with the company part.
+        parts: The parts to write, in `SeedPart` order.
+
+    Returns:
+        How many people the written parts cover.
+    """
+    people = len(plan.people)
+    if SeedPart.COMPANY in parts:
+        await store_company(session, plan)
+    if SeedPart.TIME_AND_LEAVE in parts:
+        people = await store_time_and_leave(session, seed=plan.seed, anchor=plan.anchor)
+    await audit.record(
+        session,
+        action="seed.generated",
+        entity_type="seed",
+        entity_id=None,
+        after={
+            "seed": plan.seed,
+            "anchor_date": plan.anchor,
+            "people": people,
+            "parts": [part.value for part in parts],
+        },
+    )
+    return people
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,13 +301,6 @@ async def store_company(session: AsyncSession, plan: CompanyPlan) -> None:
         session.add_all(_pay(person, keys))
         session.add_all(_job_history(person, keys))
     await session.flush()
-    await audit.record(
-        session,
-        action="seed.generated",
-        entity_type="seed",
-        entity_id=None,
-        after={"seed": plan.seed, "anchor_date": plan.anchor, "people": len(plan.people)},
-    )
 
 
 def _employee(person: PersonPlan, keys: _Keys) -> Employee:

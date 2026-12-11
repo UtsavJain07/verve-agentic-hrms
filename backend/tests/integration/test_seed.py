@@ -12,9 +12,11 @@ import pytest
 from sqlalchemy.exc import DBAPIError
 from typer.testing import CliRunner
 
+from testkit.cli import plain
 from testkit.databases import (
     Database,
     Roles,
+    copy_database,
     create_database,
     drop_database,
     execute,
@@ -33,16 +35,45 @@ from verve.seed.store import (
     SEEDED_TABLES,
     DatabaseNotEmptyError,
     SeedOutcome,
+    SeedPart,
     SeedResult,
     seed_database,
 )
 
 ANCHOR: Final = date(2026, 10, 26)
 SIZE: Final = 40
-# Tables nobody fills until people sign in or retry requests.
-FILLED_BY_USE: Final = {"app.refresh_tokens", "app.idempotency_keys"}
+ALL_PARTS: Final = tuple(SeedPart)
+# Tables nobody fills until people sign in, retry requests, correct their attendance or get
+# notified.
+FILLED_BY_USE: Final = {
+    "app.refresh_tokens",
+    "app.idempotency_keys",
+    "app.regularisations",
+    "app.notifications",
+    "app.notification_preferences",
+    "app.email_outbox",
+    "app.domain_events",
+}
 PRIYA: Final = PERSONA_EMAILS[Persona.PRIYA]
+ARJUN: Final = PERSONA_EMAILS[Persona.ARJUN]
 UNREACHABLE: Final = "postgresql://verve_owner:unused@127.0.0.1:1/verve"
+TIME_AND_LEAVE_TABLES: Final = tuple(
+    table
+    for table in SEEDED_TABLES
+    if table.split(".")[1]
+    in {
+        "approvals",
+        "availability",
+        "leave_requests",
+        "leave_ledger",
+        "leave_locks",
+        "leave_types",
+        "attendance",
+        "holidays",
+    }
+)
+# 10:00 in Kolkata on the anchor date: "now" for the seeded data.
+ANCHOR_MORNING: Final = "2026-10-26 10:00+05:30"
 
 type Migrated = Callable[[], Database]
 
@@ -105,7 +136,7 @@ async def test_the_same_seed_and_anchor_give_identical_rows(migrated: Migrated) 
         await seed_company(other, seed=8),
     ]
 
-    assert results == [SeedResult(SeedOutcome.SEEDED, SIZE)] * 3
+    assert results == [SeedResult(SeedOutcome.SEEDED, SIZE, ALL_PARTS)] * 3
     digests = table_digests(first)
     assert table_digests(second) == digests
     assert {table for table, (rows, _) in digests.items() if rows == 0} == FILLED_BY_USE
@@ -141,13 +172,25 @@ async def test_reset_replaces_people_sessions_and_the_audit_log(company: Databas
 
     result = await seed_company(company, seed=9, size=20, reset=True)
 
-    assert result == SeedResult(SeedOutcome.SEEDED, 20)
+    assert result == SeedResult(SeedOutcome.SEEDED, 20, ALL_PARTS)
     counts = {table: rows for table, (rows, _) in table_digests(company).items()}
-    assert counts["app.employees"] == counts["app.users"] == 20
+    assert counts["app.employees"] == counts["app.users"] == counts["app.leave_locks"] == 20
     assert counts["app.refresh_tokens"] == counts["app.idempotency_keys"] == 0
     assert fetch_all(
         company.owner_url, "SELECT seq, chain_seq, action, after FROM audit.audit_log"
-    ) == [(1, 1, "seed.generated", {"seed": 9, "anchor_date": "2026-10-26", "people": 20})]
+    ) == [
+        (
+            1,
+            1,
+            "seed.generated",
+            {
+                "seed": 9,
+                "anchor_date": "2026-10-26",
+                "people": 20,
+                "parts": ["company", "time-and-leave"],
+            },
+        )
+    ]
 
 
 async def test_reset_refuses_to_empty_a_table_it_does_not_list(company: Database) -> None:
@@ -200,7 +243,12 @@ async def test_the_seed_is_one_audited_event_on_an_unbroken_chain(company: Datab
             "system",
             None,
             "seed",
-            {"seed": 42, "anchor_date": "2026-10-26", "people": 150},
+            {
+                "seed": 42,
+                "anchor_date": "2026-10-26",
+                "people": 150,
+                "parts": ["company", "time-and-leave"],
+            },
         )
     ]
     assert (result.ok, result.checked) == (True, 1)
@@ -243,6 +291,150 @@ def test_the_personas_have_their_roles_and_priya_reports_to_arjun(company: Datab
     assert managers[PRIYA] == PERSONA_EMAILS[Persona.ARJUN]
 
 
+def test_arjuns_inbox_holds_three_requests_one_priyas_and_one_overdue(company: Database) -> None:
+    inbox = fetch_all(
+        company.owner_url,
+        "SELECT e.work_email::text, r.start_date, r.end_date, r.status, "
+        "a.due_at < %s::timestamptz FROM app.approvals a "
+        "JOIN app.leave_requests r ON r.id = a.subject_id "
+        "JOIN app.employees e ON e.id = a.requested_by "
+        "JOIN app.employees m ON m.id = a.approver_id "
+        "WHERE a.status = 'pending' AND m.work_email = %s ORDER BY a.created_at",
+        (ANCHOR_MORNING, ARJUN),
+    )
+
+    assert len(inbox) == 3
+    assert (PRIYA, date(2026, 11, 23), date(2026, 11, 24), "pending", False) in inbox
+    assert [overdue for *_, overdue in inbox] == [True, False, False]
+
+
+def test_seeded_leave_agrees_with_the_ledger_availability_and_attendance(
+    company: Database,
+) -> None:
+    def scalar(query: str) -> object:
+        ((value,),) = fetch_all(company.owner_url, query)
+        return value
+
+    # Each approved request has exactly one debit of its days, and nothing else refers to one.
+    assert (
+        scalar(
+            "SELECT count(*) FROM app.leave_requests r LEFT JOIN app.leave_ledger l "
+            "ON l.ref_id = r.id WHERE (r.status = 'approved') <> "
+            "(l.entry_type IS NOT DISTINCT FROM 'consume' AND l.days = -r.days)"
+        )
+        == 0
+    )
+    # Waiting and approved requests are visible to colleagues, with their dates and status.
+    assert (
+        scalar(
+            "SELECT count(*) FROM app.leave_requests r LEFT JOIN app.availability v "
+            "ON v.request_id = r.id WHERE (r.status IN ('pending', 'approved')) <> "
+            "(v.starts_on IS NOT DISTINCT FROM r.start_date AND v.ends_on = r.end_date "
+            "AND v.status = r.status)"
+        )
+        == 0
+    )
+    # Every approved working day is an `on_leave` day (all seeded leave is whole days).
+    assert scalar(
+        "SELECT (SELECT sum(days) FROM app.leave_requests WHERE status = 'approved') "
+        "= (SELECT count(*) FROM app.attendance WHERE status = 'on_leave')"
+    )
+    # Nobody's balance, less what their waiting requests reserve, is below zero.
+    assert (
+        scalar(
+            "SELECT count(*) FROM (SELECT l.employee_id, l.leave_type_id, sum(l.days) AS balance "
+            "FROM app.leave_ledger l JOIN app.leave_types t ON t.id = l.leave_type_id "
+            "WHERE NOT t.allow_negative GROUP BY 1, 2) b WHERE b.balance < (SELECT "
+            "coalesce(sum(days), 0) FROM app.leave_requests r WHERE r.status = 'pending' "
+            "AND r.employee_id = b.employee_id AND r.leave_type_id = b.leave_type_id)"
+        )
+        == 0
+    )
+    # Nobody decided their own request, and every decision has its decider.
+    assert (
+        scalar(
+            "SELECT count(*) FROM app.approvals a LEFT JOIN app.users u ON u.id = a.decided_by "
+            "WHERE a.status IN ('approved', 'rejected') "
+            "AND (u.id IS NULL OR u.employee_id = a.requested_by OR a.decided_at IS NULL)"
+        )
+        == 0
+    )
+    # The past is clocked in on weekdays only, before today.
+    assert (
+        scalar(
+            "SELECT count(*) FROM app.attendance WHERE status <> 'on_leave' "
+            "AND (work_date >= DATE '2026-10-26' OR extract(isodow FROM work_date) > 5)"
+        )
+        == 0
+    )
+
+
+def test_each_office_has_its_holidays_for_two_years(company: Database) -> None:
+    rows = fetch_all(
+        company.owner_url,
+        "SELECT l.state_code, extract(year FROM h.date)::int, count(*), "
+        "count(*) FILTER (WHERE h.optional), bool_or(h.name = 'Republic Day') "
+        "FROM app.holidays h JOIN app.locations l ON l.id = h.location_id "
+        "GROUP BY 1, 2 ORDER BY 1, 2",
+    )
+
+    assert {(state, year) for state, year, *_ in rows} == {
+        (state, year) for state in ("HR", "KA", "MH") for year in (2026, 2027)
+    }
+    assert all(optional == 3 and republic for _, _, _, optional, republic in rows)
+    assert all(total >= 10 for _, _, total, _, _ in rows)
+
+
+async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
+    admin_url: str, roles: Roles, company_template: Database
+) -> None:
+    upgraded = [copy_database(admin_url, roles, company_template.name) for _ in range(2)]
+    try:
+        for database in upgraded:
+            # A company seeded before time and leave existed.
+            execute(database.owner_url, f"TRUNCATE {', '.join(TIME_AND_LEAVE_TABLES)}")
+        before = table_digests(upgraded[0])
+
+        results = [
+            await seed_database(database.owner_url, seed=42, size=150, anchor=ANCHOR, if_empty=True)
+            for database in upgraded
+        ]
+
+        assert results == [SeedResult(SeedOutcome.SEEDED, 150, (SeedPart.TIME_AND_LEAVE,))] * 2
+        after = table_digests(upgraded[0])
+        assert after == table_digests(upgraded[1])
+        changed = {table for table in after if after[table] != before[table]}
+        assert changed == set(TIME_AND_LEAVE_TABLES) | {"audit.audit_log"}
+        assert fetch_all(
+            upgraded[0].owner_url,
+            "SELECT after -> 'parts' FROM audit.audit_log ORDER BY seq",
+        ) == [(["company", "time-and-leave"],), (["time-and-leave"],)]
+        again = await seed_database(
+            upgraded[0].owner_url, seed=42, size=150, anchor=ANCHOR, if_empty=True
+        )
+        assert again == SeedResult(SeedOutcome.SKIPPED, 0)
+    finally:
+        for database in upgraded:
+            drop_database(admin_url, database.name)
+
+
+async def test_if_empty_never_adds_demo_data_to_people_the_seed_did_not_create(
+    migrated: Migrated,
+) -> None:
+    database = await asyncio.to_thread(migrated)
+    execute(
+        database.owner_url,
+        "INSERT INTO app.locations (id, name, city, state_code, timezone, created_at, "
+        "updated_at, version) VALUES (uuidv7(), 'Head office', 'Pune', 'MH', 'Asia/Kolkata', "
+        "now(), now(), 1)",
+    )
+
+    result = await seed_company(database, if_empty=True)
+
+    assert result == SeedResult(SeedOutcome.SKIPPED, 0)
+    assert count(database, "SELECT count(*) FROM app.leave_types") == 0
+
+
 async def test_a_size_out_of_range_is_refused_before_connecting() -> None:
     with pytest.raises(ValueError, match="size"):
         await seed_database(UNREACHABLE, seed=1, size=5, anchor=ANCHOR)
@@ -258,7 +450,7 @@ def run(database: Database, *args: str, password: str | None = None) -> tuple[in
         input=password,
         env={"DATABASE_URL_DIRECT": database.owner_url, "VERVE_SEED_ANCHOR_DATE": "2026-10-26"},
     )
-    return result.exit_code, result.stdout, result.stderr
+    return result.exit_code, plain(result.stdout), plain(result.stderr)
 
 
 def test_the_cli_seeds_once_and_then_skips(migrated: Migrated) -> None:
@@ -335,4 +527,4 @@ def test_the_cli_refuses_a_short_password_before_connecting() -> None:
     )
 
     assert result.exit_code == 2
-    assert "The password must be 15 to 128 characters long." in result.stderr
+    assert "The password must be 15 to 128 characters long." in plain(result.stderr)
