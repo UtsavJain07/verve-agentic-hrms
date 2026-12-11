@@ -1,10 +1,12 @@
 """The API application factory.
 
 `create_app()` wires settings, logging, the clock, ids, credentials, middleware, error handlers
-and routes. The lifespan creates the database engine and the Redis connector; both connect
-lazily, so the API starts, and reports itself not ready, while the database is down. When the
-database is up, the lifespan first checks that the API's role cannot bypass row-level security,
-and refuses to start if it can.
+and routes. The lifespan creates the database engine, the Redis connector and the realtime
+broker; all connect lazily, so the API starts, and reports itself not ready, while the database
+is down. When the database is up, the lifespan first checks that the API's role cannot bypass
+row-level security, and refuses to start if it can.
+
+Background jobs run in a separate process, `verve worker`; the API only records events.
 """
 
 import copy
@@ -19,6 +21,7 @@ from fastapi.routing import APIRoute
 from pydantic import SecretStr
 
 from verve import __version__
+from verve.core.broker import broker_for
 from verve.core.clock import Clock, clock_from_settings
 from verve.core.config import Settings
 from verve.core.db import make_engine, make_session_factory
@@ -29,15 +32,23 @@ from verve.core.middleware import RequestContextMiddleware, SecurityHeadersMiddl
 from verve.core.ratelimit import LoginLimiter
 from verve.core.redis import RedisConnector
 from verve.core.security import PasswordHasher
+from verve.modules.admin.router import router as jobs_admin_router
+from verve.modules.approvals.router import router as approvals_router
 from verve.modules.audit.router import router as audit_router
 from verve.modules.dashboard.router import router as dashboard_router
 from verve.modules.identity.admin_router import router as admin_router
 from verve.modules.identity.router import router as auth_router
+from verve.modules.leave.router import availability_router
+from verve.modules.leave.router import router as leave_router
+from verve.modules.notifications.router import STREAM_LIFETIME
+from verve.modules.notifications.router import router as notifications_router
 from verve.modules.org.router import org_router
 from verve.modules.org.router import router as people_router
 from verve.modules.system.router import health_router
 from verve.modules.system.router import router as system_router
 from verve.modules.system.service import EngineDatabase, refuse_unsafe_role
+from verve.modules.time.router import holidays_router
+from verve.modules.time.router import router as attendance_router
 from verve.ops.migrations import head_revision
 
 API_PREFIX: Final = "/api/v1"
@@ -49,10 +60,17 @@ API_ROUTERS: Final = (
     system_router,
     auth_router,
     admin_router,
+    jobs_admin_router,
     people_router,
     org_router,
     audit_router,
     dashboard_router,
+    attendance_router,
+    holidays_router,
+    leave_router,
+    availability_router,
+    approvals_router,
+    notifications_router,
 )
 
 log = structlog.get_logger(__name__)
@@ -165,6 +183,17 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     app.state.redis = RedisConnector(redis_url)
     app.state.login_limiter = LoginLimiter.for_redis(app.state.redis, app.state.clock)
+    # Streams listen on a direct connection: a pooler in transaction mode would drop the LISTEN.
+    direct_url = settings.database_url_direct or settings.database_url
+    app.state.broker = broker_for(
+        redis_url=redis_url, database_url=direct_url.get_secret_value() if direct_url else None
+    )
+    app.state.stream_lifetime = STREAM_LIFETIME
+    if settings.run_worker_in_process:
+        log.warning(
+            "run_worker_in_process_ignored",
+            detail="RUN_WORKER_IN_PROCESS is not supported yet; run `verve worker` beside the API.",
+        )
     if settings.jwt_secret is None:
         log.warning(
             "jwt_secret_ephemeral",
@@ -182,6 +211,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await app.state.broker.aclose()
         await app.state.redis.aclose()
         if engine is not None:
             await engine.dispose()
