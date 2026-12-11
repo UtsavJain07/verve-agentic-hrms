@@ -35,4 +35,33 @@ export const queryKeys = {
     all: ["admin-users"] as const,
     list: (filters: { q?: string; role?: string }) => ["admin-users", "list", filters] as const,
   },
+  attendance: {
+    all: ["attendance"] as const,
+    /** One person's days from `from` to `to`; "me" for the signed-in person. */
+    range: (employee: string, from: string, to: string) => ["attendance", "range", employee, from, to] as const,
+    regularisations: ["attendance", "regularisations"] as const,
+    team: (date: string | null) => ["attendance", "team", date ?? "today"] as const,
+  },
+  holidays: (year: number) => ["holidays", year] as const,
+  leave: {
+    all: ["leave"] as const,
+    types: ["leave", "types"] as const,
+    balances: ["leave", "balances"] as const,
+    requests: ["leave", "requests"] as const,
+    preview: (range: object) => ["leave", "preview", range] as const,
+    calendar: (from: string, to: string) => ["leave", "calendar", from, to] as const,
+  },
+  availability: (from: string, to: string) => ["availability", from, to] as const,
+  approvals: {
+    all: ["approvals"] as const,
+    inbox: ["approvals", "inbox"] as const,
+    history: ["approvals", "history"] as const,
+    detail: (id: string) => ["approvals", "detail", id] as const,
+  },
+  notifications: {
+    all: ["notifications"] as const,
+    list: ["notifications", "list"] as const,
+  },
+  adminEmails: ["admin-emails"] as const,
+  adminJobs: (status: string) => ["admin-jobs", status] as const,
 } as const;

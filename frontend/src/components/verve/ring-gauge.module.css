@@ -1,0 +1,52 @@
+/*
+ * The ring's sweep: each half-arc rotates from --from to --to (transform
+ * only), then the finished arc fades in over both halves. The rotation's
+ * resting value is the element's own transform, so when the value changes
+ * later the ring simply shows the new value.
+ */
+.arc {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: rotate(var(--to));
+  animation: sweep var(--duration) var(--easing) var(--delay) backwards;
+}
+
+.final {
+  animation: settle 1ms linear var(--settle-at) backwards;
+}
+
+.ring {
+  animation: appear var(--transition-duration-ui) ease-out backwards;
+}
+
+@keyframes sweep {
+  from {
+    transform: rotate(var(--from));
+  }
+  to {
+    transform: rotate(var(--to));
+  }
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: no sweep at all, the finished ring simply fades in. */
+@media (prefers-reduced-motion: reduce) {
+  .arc {
+    animation: none;
+  }
+
+  .final {
+    animation: none;
+  }
+}

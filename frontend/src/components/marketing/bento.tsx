@@ -78,7 +78,7 @@ const LIVE: readonly LiveItem[] = [
   },
   {
     title: "Live system status",
-    description: "The web app, API, database, migrations and Redis, checked while you watch.",
+    description: "The web app, API, database, migrations, Redis and the background worker, checked while you watch.",
     icon: Activity,
     accent: "jade",
     link: { href: "/status", label: "Open the status page" },
@@ -89,10 +89,18 @@ const LIVE: readonly LiveItem[] = [
     icon: Palette,
     accent: "marigold",
   },
+  {
+    title: "Time and leave",
+    description:
+      "Clock in from the office or home, plan leave with a live preview, and approve it from an inbox that updates as requests arrive.",
+    icon: CalendarDays,
+    accent: "jade",
+    span: "sm:col-span-2",
+    link: { href: "/app/leave", label: "Plan some leave" },
+  },
 ];
 
 const COMING: readonly ComingItem[] = [
-  { title: "Time and leave", description: "Attendance, leave balances and an approvals inbox.", icon: CalendarDays },
   { title: "Payroll", description: "Rule-driven pay runs that a second person signs off.", icon: Banknote },
   { title: "Recruiting", description: "Openings, a hiring pipeline, interviews and offers.", icon: Briefcase },
   { title: "MCP server", description: "Verve's tools for other AI clients, behind personal access tokens.", icon: Plug },

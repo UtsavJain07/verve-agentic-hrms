@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { MosaicIllustration } from "@/components/verve/mosaic-illustration";
 import { adminUsersOptions } from "@/lib/admin/queries";
+import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { toDisplayProblem } from "@/lib/problem";
 import { ROLE_LABELS } from "@/lib/session/viewer";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,6 @@ import { TableSkeleton } from "../table-skeleton";
 import { UserRow } from "./user-row";
 import { UserSearch } from "./user-search";
 import { ROLES, toUsersQuery, useUsersFilters, type UsersFilters } from "./users-filters";
-import { useMinuteClock } from "./use-minute-clock";
 
 const HEAD = "h-11 border-b border-grout-strong px-3 text-left text-sm font-medium whitespace-nowrap text-fg-muted";
 

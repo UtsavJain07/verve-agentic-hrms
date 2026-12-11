@@ -40,3 +40,48 @@ export type AdminUsersPage = Schemas["Page_AdminUser_"];
 export type AuditEvent = Schemas["AuditEvent"];
 export type AuditEventsPage = Schemas["Page_AuditEvent_"];
 export type AuditVerifyResult = Schemas["AuditVerifyResult"];
+
+export type AttendanceDay = Schemas["AttendanceDay"];
+export type AttendanceMonth = Schemas["AttendanceMonth"];
+export type AttendanceStatus = Schemas["AttendanceStatus"];
+export type WorkMode = Schemas["WorkMode"];
+export type ClockRequest = Schemas["ClockRequest"];
+export type Regularisation = Schemas["Regularisation"];
+export type RegularisationCreate = Schemas["RegularisationCreate"];
+export type TeamBoard = Schemas["TeamBoard"];
+export type TeamMemberDay = Schemas["TeamMemberDay"];
+export type Holiday = Schemas["Holiday"];
+
+export type Half = Schemas["Half"];
+export type LeaveType = Schemas["LeaveType"];
+export type Balance = Schemas["Balance"];
+export type Balances = Schemas["Balances"];
+export type LeaveRange = Schemas["LeaveRange"];
+export type LeaveApplication = Schemas["LeaveApplication"];
+export type LeavePreview = Schemas["Preview"];
+export type PreviewFlag = Schemas["PreviewFlag"];
+export type LeaveRequest = Schemas["LeaveRequest"];
+export type LeaveRequestsPage = Schemas["Page_LeaveRequest_"];
+export type RequestStatus = Schemas["RequestStatus"];
+export type Absence = Schemas["Absence"];
+export type TeamCalendar = Schemas["TeamCalendar"];
+
+export type Approval = Schemas["Approval"];
+export type ApprovalDetail = Schemas["ApprovalDetail"];
+export type ApprovalStatus = Schemas["ApprovalStatus"];
+export type ApprovalsPage = Schemas["Page_Approval_"];
+export type ImpactBrief = Schemas["ImpactBrief"];
+export type ImpactFlag = Schemas["ImpactFlag"];
+export type Decision = Schemas["Decision"];
+export type BulkDecisionResult = Schemas["BulkDecisionResult"];
+export type BulkItemResult = Schemas["BulkItemResult"];
+
+export type Topic = Schemas["Topic"];
+export type NotificationItem = Schemas["NotificationItem"];
+export type NotificationPage = Schemas["NotificationPage"];
+
+export type Email = Schemas["Email"];
+export type EmailsPage = Schemas["Page_Email_"];
+export type Job = Schemas["Job"];
+export type JobStatus = Schemas["JobStatus"];
+export type JobsPage = Schemas["Page_Job_"];

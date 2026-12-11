@@ -1,6 +1,54 @@
 {
   "components": {
     "schemas": {
+      "Absence": {
+        "description": "Someone who is out, from the public availability: dates and status, nothing else.\n\nAttributes:\n    employee: Who.\n    starts_on: The first date.\n    ends_on: The last date.\n    half_day_start: Whether only the second half of the first date is off.\n    half_day_end: Whether only the first half of the last date is off.\n    status: `pending` (asked for) or `approved`.",
+        "properties": {
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeCard"
+          },
+          "ends_on": {
+            "format": "date",
+            "title": "Ends On",
+            "type": "string"
+          },
+          "half_day_end": {
+            "title": "Half Day End",
+            "type": "boolean"
+          },
+          "half_day_start": {
+            "title": "Half Day Start",
+            "type": "boolean"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AvailabilityStatus"
+          }
+        },
+        "required": [
+          "employee",
+          "starts_on",
+          "ends_on",
+          "half_day_start",
+          "half_day_end",
+          "status"
+        ],
+        "title": "Absence",
+        "type": "object"
+      },
+      "AccrualKind": {
+        "description": "How a leave type's yearly quota is credited.",
+        "enum": [
+          "monthly",
+          "upfront"
+        ],
+        "title": "AccrualKind",
+        "type": "string"
+      },
       "Address": {
         "description": "A postal address.\n\nAttributes:\n    line1: First line.\n    line2: Second line, if any.\n    city: City.\n    state: State.\n    postal_code: PIN or postal code.\n    country: Country.",
         "properties": {
@@ -57,6 +105,49 @@
           "country"
         ],
         "title": "Address",
+        "type": "object"
+      },
+      "Adjustment": {
+        "description": "HR's correction of a balance, with the reason (audited).\n\nAttributes:\n    employee_id: Whose balance.\n    leave_type_id: Which leave type.\n    days: Days to add (positive) or take away (negative).\n    note: Why.",
+        "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": -366.0,
+                "multipleOf": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Days"
+          },
+          "employee_id": {
+            "format": "uuid",
+            "title": "Employee Id",
+            "type": "string"
+          },
+          "leave_type_id": {
+            "format": "uuid",
+            "title": "Leave Type Id",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "employee_id",
+          "leave_type_id",
+          "days",
+          "note"
+        ],
+        "title": "Adjustment",
         "type": "object"
       },
       "AdminUser": {
@@ -154,6 +245,486 @@
           "prod"
         ],
         "title": "AppProfile",
+        "type": "string"
+      },
+      "Approval": {
+        "description": "One approval in the inbox.\n\nAttributes:\n    id: Its id.\n    subject_type: What is decided.\n    subject_id: The request's id.\n    kind: Whose request it is.\n    requested_by: The person the request is for.\n    approver_rule: How the approver was chosen: `manager`, `skip_level` or `hr`.\n    approver: The approver; `null` when HR decides as a group.\n    status: Where it stands.\n    decision_note: The decider's note.\n    decided_by: The user who decided.\n    decided_at: When.\n    due_at: When a decision is expected.\n    created_at: When it was opened.\n    leave: The leave request, for leave approvals.\n    regularisation: The correction, for attendance corrections.\n    version: For `If-Match`.",
+        "properties": {
+          "approver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approver_rule": {
+            "$ref": "#/components/schemas/ApproverRule"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "due_at": {
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ApprovalKind"
+          },
+          "leave": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaveSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regularisation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegularisationSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/EmployeeCard"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApprovalStatus"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/SubjectType"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "subject_type",
+          "subject_id",
+          "kind",
+          "requested_by",
+          "approver_rule",
+          "approver",
+          "status",
+          "decision_note",
+          "decided_by",
+          "decided_at",
+          "due_at",
+          "created_at",
+          "version"
+        ],
+        "title": "Approval",
+        "type": "object"
+      },
+      "ApprovalDetail": {
+        "description": "One approval with its impact brief (leave approvals only).\n\nAttributes:\n    impact: The impact brief; `null` for attendance corrections.",
+        "properties": {
+          "approver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approver_rule": {
+            "$ref": "#/components/schemas/ApproverRule"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "due_at": {
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ApprovalKind"
+          },
+          "leave": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaveSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regularisation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegularisationSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/EmployeeCard"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApprovalStatus"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/SubjectType"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "subject_type",
+          "subject_id",
+          "kind",
+          "requested_by",
+          "approver_rule",
+          "approver",
+          "status",
+          "decision_note",
+          "decided_by",
+          "decided_at",
+          "due_at",
+          "created_at",
+          "version"
+        ],
+        "title": "ApprovalDetail",
+        "type": "object"
+      },
+      "ApprovalKind": {
+        "description": "Who asked: a person's business request (later, also actions proposed by the assistant).",
+        "enum": [
+          "business"
+        ],
+        "title": "ApprovalKind",
+        "type": "string"
+      },
+      "ApprovalStatus": {
+        "description": "Where an approval stands.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled",
+          "expired"
+        ],
+        "title": "ApprovalStatus",
+        "type": "string"
+      },
+      "ApproverRule": {
+        "description": "How the approver was chosen.",
+        "enum": [
+          "manager",
+          "skip_level",
+          "hr"
+        ],
+        "title": "ApproverRule",
+        "type": "string"
+      },
+      "AttendanceDay": {
+        "description": "One day of someone's attendance; days without a row are derived.\n\nAttributes:\n    date: The day.\n    status: What the day was; `null` for days still to come, today before clocking in, and\n        days before joining or after leaving.\n    check_in: When they clocked in.\n    check_out: When they clocked out.\n    minutes: Minutes worked.\n    mode: Office or home.\n    source: What recorded it; `null` for derived days.\n    note: Why the system recorded it, if it did.\n    holiday: The holiday's name, on holidays (optional ones included).\n    version: The row's version, `null` for derived days.",
+        "properties": {
+          "check_in": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check In"
+          },
+          "check_out": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Out"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "holiday": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holiday"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "date",
+          "status"
+        ],
+        "title": "AttendanceDay",
+        "type": "object"
+      },
+      "AttendanceMonth": {
+        "description": "Someone's attendance over a range of days, with a count per status.\n\nAttributes:\n    employee_id: Whose attendance.\n    start: The first day.\n    end: The last day.\n    days: Every day of the range, in order.\n    totals: How many days had each status.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "employee_id": {
+            "format": "uuid",
+            "title": "Employee Id",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "totals": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AttendanceStatus"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "employee_id",
+          "start",
+          "end",
+          "days",
+          "totals"
+        ],
+        "title": "AttendanceMonth",
+        "type": "object"
+      },
+      "AttendanceSource": {
+        "description": "What wrote an attendance row.",
+        "enum": [
+          "web",
+          "regularisation",
+          "system",
+          "seed"
+        ],
+        "title": "AttendanceSource",
+        "type": "string"
+      },
+      "AttendanceStatus": {
+        "description": "What a person's day was.",
+        "enum": [
+          "present",
+          "wfh",
+          "half_day",
+          "absent",
+          "on_leave",
+          "holiday",
+          "weekend",
+          "needs_regularisation"
+        ],
+        "title": "AttendanceStatus",
         "type": "string"
       },
       "AuditActor": {
@@ -333,6 +904,238 @@
         "title": "AuditVerifyResult",
         "type": "object"
       },
+      "AvailabilityStatus": {
+        "description": "Whether someone's absence is still asked for or agreed.",
+        "enum": [
+          "pending",
+          "approved"
+        ],
+        "title": "AvailabilityStatus",
+        "type": "string"
+      },
+      "Balance": {
+        "description": "Someone's balance of one leave type.\n\nAttributes:\n    leave_type_id: The leave type.\n    code: Its code.\n    name: Its name.\n    annual_quota: Its yearly quota, for drawing the balance against.\n    paid: Whether it is paid.\n    balance: The sum of the ledger.\n    pending: Days asked for and not yet decided.\n    available: What a new request may still use: balance minus pending.\n    accrued_this_year: Accruals credited for this year.\n    used_this_year: Days consumed this year, less what came back.",
+        "properties": {
+          "accrued_this_year": {
+            "title": "Accrued This Year",
+            "type": "string"
+          },
+          "annual_quota": {
+            "title": "Annual Quota",
+            "type": "string"
+          },
+          "available": {
+            "title": "Available",
+            "type": "string"
+          },
+          "balance": {
+            "title": "Balance",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "leave_type_id": {
+            "format": "uuid",
+            "title": "Leave Type Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "paid": {
+            "title": "Paid",
+            "type": "boolean"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "string"
+          },
+          "used_this_year": {
+            "title": "Used This Year",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leave_type_id",
+          "code",
+          "name",
+          "annual_quota",
+          "paid",
+          "balance",
+          "pending",
+          "available",
+          "accrued_this_year",
+          "used_this_year"
+        ],
+        "title": "Balance",
+        "type": "object"
+      },
+      "Balances": {
+        "description": "Someone's balances, one per leave type.\n\nAttributes:\n    employee_id: Whose balances.\n    year: The year the yearly figures are for.\n    items: One balance per leave type, by code.",
+        "properties": {
+          "employee_id": {
+            "format": "uuid",
+            "title": "Employee Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Balance"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "employee_id",
+          "year",
+          "items"
+        ],
+        "title": "Balances",
+        "type": "object"
+      },
+      "BulkDecisionRequest": {
+        "description": "The same decision on several approvals; each is decided on its own.\n\nAttributes:\n    items: The approvals, with the versions the decider saw.\n    decision: `approve` or `reject`.\n    note: A note for every requester.",
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItem"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "items",
+          "decision"
+        ],
+        "title": "BulkDecisionRequest",
+        "type": "object"
+      },
+      "BulkDecisionResult": {
+        "description": "The results of a bulk decision, in the order of the request.\n\nAttributes:\n    results: One result per item.\n    succeeded: How many items were decided.\n    failed: How many were not.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItemResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "succeeded": {
+            "title": "Succeeded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "results",
+          "succeeded",
+          "failed"
+        ],
+        "title": "BulkDecisionResult",
+        "type": "object"
+      },
+      "BulkItem": {
+        "description": "One approval of a bulk decision, with the version the decider saw.\n\nAttributes:\n    id: The approval.\n    version: Its version when it was read (its `ETag`).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "BulkItem",
+        "type": "object"
+      },
+      "BulkItemResult": {
+        "description": "What happened to one approval of a bulk decision.\n\nAttributes:\n    id: The approval.\n    status: The HTTP status the same decision alone would have had.\n    approval: The decided approval, when it succeeded.\n    problem_type: The problem type, when it failed, such as\n        `urn:verve:problem:approval-decided`.\n    detail: What went wrong, when it failed.",
+        "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Approval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "problem_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem Type"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "BulkItemResult",
+        "type": "object"
+      },
       "Channel": {
         "description": "Where a change came from: the web app, the AI agent, an MCP client or the system.",
         "enum": [
@@ -388,9 +1191,19 @@
           "error",
           "disabled",
           "pending",
-          "unknown"
+          "unknown",
+          "degraded"
         ],
         "title": "CheckStatus",
+        "type": "string"
+      },
+      "ClockAction": {
+        "description": "Clock in or clock out.",
+        "enum": [
+          "in",
+          "out"
+        ],
+        "title": "ClockAction",
         "type": "string"
       },
       "ClockInfo": {
@@ -422,6 +1235,23 @@
           "timezone"
         ],
         "title": "ClockInfo",
+        "type": "object"
+      },
+      "ClockRequest": {
+        "description": "A punch.\n\nAttributes:\n    action: In or out.\n    mode: Where you work today; only read when clocking in.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ClockAction"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/WorkMode",
+            "default": "office"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ClockRequest",
         "type": "object"
       },
       "Compensation": {
@@ -507,6 +1337,70 @@
           "as_of"
         ],
         "title": "DashboardSummary",
+        "type": "object"
+      },
+      "DayCoverage": {
+        "description": "How much of the team is in on one working day of the leave.\n\nAttributes:\n    date: The day.\n    out: Team members out that day, the requester included.\n    present: Team members in.\n    coverage: The share of the team in, as a whole percentage.",
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "out": {
+            "title": "Out",
+            "type": "integer"
+          },
+          "present": {
+            "title": "Present",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "out",
+          "present",
+          "coverage"
+        ],
+        "title": "DayCoverage",
+        "type": "object"
+      },
+      "Decision": {
+        "description": "What an approver decides.",
+        "enum": [
+          "approve",
+          "reject"
+        ],
+        "title": "Decision",
+        "type": "string"
+      },
+      "DecisionRequest": {
+        "description": "A decision on one approval.\n\nAttributes:\n    decision: `approve` or `reject`.\n    note: A note for the requester.",
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "DecisionRequest",
         "type": "object"
       },
       "Department": {
@@ -726,6 +1620,59 @@
           }
         },
         "title": "DepartmentUpdate",
+        "type": "object"
+      },
+      "Email": {
+        "description": "A (mock) email: stored for admins to read; nothing is ever sent.\n\nAttributes:\n    id: Its id.\n    to_address: The recipient.\n    subject: The subject line.\n    body_text: The plain-text body.\n    kind: The event topic it came from.\n    event_id: The event it came from.\n    created_at: When it was \"sent\".",
+        "properties": {
+          "body_text": {
+            "title": "Body Text",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "to_address": {
+            "title": "To Address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "to_address",
+          "subject",
+          "body_text",
+          "kind",
+          "event_id",
+          "created_at"
+        ],
+        "title": "Email",
         "type": "object"
       },
       "EmergencyContact": {
@@ -1308,6 +2255,19 @@
         "title": "EmploymentType",
         "type": "string"
       },
+      "EntryType": {
+        "description": "What a ledger entry records. Credits are positive, debits negative.",
+        "enum": [
+          "accrual",
+          "consume",
+          "reverse",
+          "adjust",
+          "carry_forward",
+          "expire"
+        ],
+        "title": "EntryType",
+        "type": "string"
+      },
       "ExitRequest": {
         "description": "Someone is leaving.\n\nAttributes:\n    exit_date: Last working day. Until then the person is on notice.\n    reason: Why they leave.",
         "properties": {
@@ -1328,6 +2288,947 @@
           "reason"
         ],
         "title": "ExitRequest",
+        "type": "object"
+      },
+      "Half": {
+        "description": "A half of a working day.",
+        "enum": [
+          "first",
+          "second"
+        ],
+        "title": "Half",
+        "type": "string"
+      },
+      "Holiday": {
+        "description": "A public holiday at an office.\n\nAttributes:\n    id: Its id.\n    location_id: The office.\n    date: The day.\n    name: What it celebrates.\n    optional: Whether it is optional (still a working day for leave).",
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "optional": {
+            "title": "Optional",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "location_id",
+          "date",
+          "name",
+          "optional"
+        ],
+        "title": "Holiday",
+        "type": "object"
+      },
+      "ImpactBrief": {
+        "description": "What approving a leave request would mean for the team; the same data gives the same brief.\n\nAttributes:\n    team_size: The requester's team: their manager's direct reports, the requester included.\n    team_out: Teammates who are out (pending or approved) on any of the dates.\n    days: Coverage on each working day of the leave.\n    coverage: The lowest coverage over those days, as a whole percentage.\n    balance_before: The requester's balance of the leave type now.\n    pending_days: Days of their other requests of the type waiting for a decision.\n    balance_after: What would be left after this and their other pending requests.\n    flags: Policy points to weigh.",
+        "properties": {
+          "balance_after": {
+            "title": "Balance After",
+            "type": "string"
+          },
+          "balance_before": {
+            "title": "Balance Before",
+            "type": "string"
+          },
+          "coverage": {
+            "title": "Coverage",
+            "type": "integer"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayCoverage"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "pending_days": {
+            "title": "Pending Days",
+            "type": "string"
+          },
+          "team_out": {
+            "items": {
+              "$ref": "#/components/schemas/Absence"
+            },
+            "title": "Team Out",
+            "type": "array"
+          },
+          "team_size": {
+            "title": "Team Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "team_size",
+          "team_out",
+          "days",
+          "coverage",
+          "balance_before",
+          "pending_days",
+          "balance_after",
+          "flags"
+        ],
+        "title": "ImpactBrief",
+        "type": "object"
+      },
+      "ImpactFlag": {
+        "description": "A policy point an approver should weigh.",
+        "enum": [
+          "over_max_consecutive",
+          "document_needed",
+          "negative_balance"
+        ],
+        "title": "ImpactFlag",
+        "type": "string"
+      },
+      "Job": {
+        "description": "A background job.\n\nAttributes:\n    id: Its id.\n    queue: The queue it runs on.\n    task: The task it runs.\n    status: Where it stands; `failed` jobs are the dead letters an admin may retry.\n    args: Its arguments.\n    attempts: How many times it was retried.\n    scheduled_at: When it may run, if it waits for a time.\n    last_event_at: When it last changed state.",
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_event_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event At"
+          },
+          "queue": {
+            "title": "Queue",
+            "type": "string"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "queue",
+          "task",
+          "status",
+          "args",
+          "attempts",
+          "scheduled_at",
+          "last_event_at"
+        ],
+        "title": "Job",
+        "type": "object"
+      },
+      "JobStatus": {
+        "description": "Where a background job stands.",
+        "enum": [
+          "todo",
+          "doing",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "aborting",
+          "aborted"
+        ],
+        "title": "JobStatus",
+        "type": "string"
+      },
+      "JobsCheckResult": {
+        "description": "Outcome of the background jobs check: is a worker running?\n\n`ok` when a worker sent a heartbeat within the last minute, `degraded` when none did (jobs\nthen wait in the database until a worker runs), `unknown` when the database could not say.\n\nAttributes:\n    last_heartbeat_at: The latest heartbeat of any worker, or `null` if none is registered.\n    workers: How many workers sent a heartbeat within the last minute.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "last_heartbeat_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Heartbeat At"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "workers": {
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "latency_ms",
+          "detail",
+          "last_heartbeat_at",
+          "workers"
+        ],
+        "title": "JobsCheckResult",
+        "type": "object"
+      },
+      "LeaveApplication": {
+        "description": "A request for leave.\n\nAttributes:\n    reason: Why, for the approver.",
+        "properties": {
+          "employee_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "end_half": {
+            "$ref": "#/components/schemas/Half",
+            "default": "second"
+          },
+          "leave_type_id": {
+            "format": "uuid",
+            "title": "Leave Type Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "start_half": {
+            "$ref": "#/components/schemas/Half",
+            "default": "first"
+          }
+        },
+        "required": [
+          "leave_type_id",
+          "start_date",
+          "end_date",
+          "reason"
+        ],
+        "title": "LeaveApplication",
+        "type": "object"
+      },
+      "LeaveRange": {
+        "description": "Which leave, and from which half-day to which half-day.\n\nAttributes:\n    leave_type_id: The leave type.\n    start_date: The first date.\n    end_date: The last date.\n    start_half: `second` to start after lunch on the first date.\n    end_half: `first` to end at lunch on the last date.\n    employee_id: Who is off: yourself when left out; a manager may name someone in their\n        reporting line, HR and admins anyone.",
+        "properties": {
+          "employee_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "end_half": {
+            "$ref": "#/components/schemas/Half",
+            "default": "second"
+          },
+          "leave_type_id": {
+            "format": "uuid",
+            "title": "Leave Type Id",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "start_half": {
+            "$ref": "#/components/schemas/Half",
+            "default": "first"
+          }
+        },
+        "required": [
+          "leave_type_id",
+          "start_date",
+          "end_date"
+        ],
+        "title": "LeaveRange",
+        "type": "object"
+      },
+      "LeaveRequest": {
+        "description": "A leave request.\n\nAttributes:\n    id: Its id.\n    code: Its readable code, such as `LV-0042`.\n    employee: Who is off.\n    leave_type: Which leave.\n    start_date: The first date.\n    end_date: The last date (earlier than asked after a withdrawal).\n    start_half: The half the leave starts with.\n    end_half: The half the leave ends with.\n    days: Working days taken.\n    reason: Why.\n    status: Where it stands.\n    decided_at: When it was approved or rejected.\n    approval_id: Its latest approval.\n    created_at: When it was asked for.\n    version: For `If-Match`.",
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeCard"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "end_half": {
+            "$ref": "#/components/schemas/Half"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leave_type": {
+            "$ref": "#/components/schemas/LeaveTypeRef"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "start_half": {
+            "$ref": "#/components/schemas/Half"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "employee",
+          "leave_type",
+          "start_date",
+          "end_date",
+          "start_half",
+          "end_half",
+          "days",
+          "reason",
+          "status",
+          "decided_at",
+          "approval_id",
+          "created_at",
+          "version"
+        ],
+        "title": "LeaveRequest",
+        "type": "object"
+      },
+      "LeaveSubject": {
+        "description": "The leave request an approval decides.\n\nAttributes:\n    code: Its code, such as `LV-0042`.\n    leave_type_code: The leave type's code.\n    leave_type_name: The leave type's name.\n    start_date: The first date.\n    end_date: The last date.\n    start_half: The half the leave starts with.\n    end_half: The half the leave ends with.\n    days: Working days.\n    reason: Why.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "end_half": {
+            "$ref": "#/components/schemas/Half"
+          },
+          "leave_type_code": {
+            "title": "Leave Type Code",
+            "type": "string"
+          },
+          "leave_type_name": {
+            "title": "Leave Type Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "start_half": {
+            "$ref": "#/components/schemas/Half"
+          }
+        },
+        "required": [
+          "code",
+          "leave_type_code",
+          "leave_type_name",
+          "start_date",
+          "end_date",
+          "start_half",
+          "end_half",
+          "days",
+          "reason"
+        ],
+        "title": "LeaveSubject",
+        "type": "object"
+      },
+      "LeaveType": {
+        "description": "A kind of leave and its policy.\n\nAttributes:\n    id: Its id.\n    code: Short code, such as `EL`.\n    name: Its name.\n    annual_quota: Days credited per year.\n    accrual: `monthly` (a twelfth each month) or `upfront` (the year's quota at once).\n    carry_forward_cap: The most days that survive the end of a year; the rest expire.\n    encashable: Whether unused days can be paid out.\n    half_day_allowed: Whether half days may be taken.\n    max_consecutive: The longest leave, in working days, before it is flagged.\n    doc_after_days: Leave longer than this needs a document.\n    paid: Whether it is paid.\n    allow_negative: Whether the balance may go below zero.\n    active: Whether people may apply for it.\n    version: For `If-Match`.",
+        "properties": {
+          "accrual": {
+            "$ref": "#/components/schemas/AccrualKind"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "allow_negative": {
+            "title": "Allow Negative",
+            "type": "boolean"
+          },
+          "annual_quota": {
+            "title": "Annual Quota",
+            "type": "string"
+          },
+          "carry_forward_cap": {
+            "title": "Carry Forward Cap",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "doc_after_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc After Days"
+          },
+          "encashable": {
+            "title": "Encashable",
+            "type": "boolean"
+          },
+          "half_day_allowed": {
+            "title": "Half Day Allowed",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "max_consecutive": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Consecutive"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "paid": {
+            "title": "Paid",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "annual_quota",
+          "accrual",
+          "carry_forward_cap",
+          "encashable",
+          "half_day_allowed",
+          "max_consecutive",
+          "doc_after_days",
+          "paid",
+          "allow_negative",
+          "active",
+          "version"
+        ],
+        "title": "LeaveType",
+        "type": "object"
+      },
+      "LeaveTypeCreate": {
+        "description": "A new leave type (HR).",
+        "properties": {
+          "accrual": {
+            "$ref": "#/components/schemas/AccrualKind"
+          },
+          "allow_negative": {
+            "default": false,
+            "title": "Allow Negative",
+            "type": "boolean"
+          },
+          "annual_quota": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 0.0,
+                "multipleOf": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Annual Quota"
+          },
+          "carry_forward_cap": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 0.0,
+                "multipleOf": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Carry Forward Cap"
+          },
+          "code": {
+            "pattern": "^[A-Z]{2,5}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "doc_after_days": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc After Days"
+          },
+          "encashable": {
+            "default": false,
+            "title": "Encashable",
+            "type": "boolean"
+          },
+          "half_day_allowed": {
+            "default": true,
+            "title": "Half Day Allowed",
+            "type": "boolean"
+          },
+          "max_consecutive": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Consecutive"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "paid": {
+            "default": true,
+            "title": "Paid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "annual_quota",
+          "accrual"
+        ],
+        "title": "LeaveTypeCreate",
+        "type": "object"
+      },
+      "LeaveTypeRef": {
+        "description": "A leave type named on a request.\n\nAttributes:\n    id: Its id.\n    code: Its code.\n    name: Its name.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "LeaveTypeRef",
+        "type": "object"
+      },
+      "LeaveTypeUpdate": {
+        "description": "Changes to a leave type (HR); only the fields sent change. The code never changes.",
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "allow_negative": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Negative"
+          },
+          "annual_quota": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 0.0,
+                "multipleOf": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Quota"
+          },
+          "carry_forward_cap": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 0.0,
+                "multipleOf": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carry Forward Cap"
+          },
+          "doc_after_days": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc After Days"
+          },
+          "encashable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encashable"
+          },
+          "half_day_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Half Day Allowed"
+          },
+          "max_consecutive": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Consecutive"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "paid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid"
+          }
+        },
+        "title": "LeaveTypeUpdate",
+        "type": "object"
+      },
+      "LedgerItem": {
+        "description": "One ledger entry.\n\nAttributes:\n    id: Its id.\n    employee_id: Whose balance it changes.\n    leave_type_id: Which leave type.\n    entry_type: What it records.\n    days: Signed days: credits positive, debits negative.\n    period: The month (`2026-11`) or year (`2026`) it belongs to.\n    ref_type: The kind of record behind it, such as `leave_request`.\n    ref_id: That record's id.\n    note: Why, for adjustments.\n    created_at: When it was written.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "string"
+          },
+          "employee_id": {
+            "format": "uuid",
+            "title": "Employee Id",
+            "type": "string"
+          },
+          "entry_type": {
+            "$ref": "#/components/schemas/EntryType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leave_type_id": {
+            "format": "uuid",
+            "title": "Leave Type Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "ref_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
+          "ref_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Type"
+          }
+        },
+        "required": [
+          "id",
+          "employee_id",
+          "leave_type_id",
+          "entry_type",
+          "days",
+          "period",
+          "ref_type",
+          "ref_id",
+          "note",
+          "created_at"
+        ],
+        "title": "LedgerItem",
         "type": "object"
       },
       "LiveResponse": {
@@ -1659,6 +3560,125 @@
         "title": "MigrationCheckResult",
         "type": "object"
       },
+      "NotificationItem": {
+        "description": "A notification in the inbox.\n\nAttributes:\n    id: Its id.\n    kind: What it is about.\n    title: One line.\n    body: More detail.\n    link: Where in the app it leads.\n    created_at: When it arrived.\n    read_at: When it was marked read, or `null` while unread.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "link",
+          "created_at",
+          "read_at"
+        ],
+        "title": "NotificationItem",
+        "type": "object"
+      },
+      "NotificationPage": {
+        "description": "One page of the inbox, newest first, with the unread count for the badge.\n\nAttributes:\n    items: The notifications.\n    next_cursor: Pass it as `cursor` for the next page; `null` on the last page.\n    unread: How many notifications are unread in total.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "unread"
+        ],
+        "title": "NotificationPage",
+        "type": "object"
+      },
+      "NotificationPreferences": {
+        "description": "Which kinds of notification also arrive by (mock) email. In-app is always on.\n\nAttributes:\n    email_kinds: The kinds that are also emailed.\n    available_kinds: Every kind there is.",
+        "properties": {
+          "available_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            },
+            "title": "Available Kinds",
+            "type": "array"
+          },
+          "email_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            },
+            "title": "Email Kinds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "email_kinds",
+          "available_kinds"
+        ],
+        "title": "NotificationPreferences",
+        "type": "object"
+      },
       "OrgNode": {
         "description": "One person in the org chart, with the people who report to them.\n\nAttributes:\n    employee: The person.\n    children: Their direct reports, down to the requested depth.\n    has_more: Whether they have direct reports that were left out (below the depth).",
         "properties": {
@@ -1683,6 +3703,42 @@
           "has_more"
         ],
         "title": "OrgNode",
+        "type": "object"
+      },
+      "OwnLeave": {
+        "description": "One of your own requests that a new request would overlap.\n\nAttributes:\n    id: The request.\n    code: Its code.\n    start_date: Its first date.\n    end_date: Its last date.\n    status: Pending or approved.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "start_date",
+          "end_date",
+          "status"
+        ],
+        "title": "OwnLeave",
         "type": "object"
       },
       "Page_AdminUser_": {
@@ -1713,6 +3769,34 @@
         "title": "Page[AdminUser]",
         "type": "object"
       },
+      "Page_Approval_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[Approval]",
+        "type": "object"
+      },
       "Page_AuditEvent_": {
         "properties": {
           "items": {
@@ -1741,6 +3825,34 @@
         "title": "Page[AuditEvent]",
         "type": "object"
       },
+      "Page_Email_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Email"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[Email]",
+        "type": "object"
+      },
       "Page_EmployeeCard_": {
         "properties": {
           "items": {
@@ -1767,6 +3879,90 @@
           "next_cursor"
         ],
         "title": "Page[EmployeeCard]",
+        "type": "object"
+      },
+      "Page_Job_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[Job]",
+        "type": "object"
+      },
+      "Page_LeaveRequest_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LeaveRequest"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[LeaveRequest]",
+        "type": "object"
+      },
+      "Page_LedgerItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[LedgerItem]",
         "type": "object"
       },
       "PasswordChange": {
@@ -1818,6 +4014,7 @@
           "attendance.mark",
           "leave.apply",
           "leave.approve",
+          "leave.manage",
           "payroll.run",
           "payroll.finalize",
           "recruiting.read",
@@ -1827,6 +4024,8 @@
           "audit.read",
           "admin.users",
           "admin.settings",
+          "admin.jobs",
+          "admin.emails",
           "ai.quality.read",
           "mcp.token.manage"
         ],
@@ -1894,6 +4093,135 @@
         ],
         "title": "PersonaLoginRequest",
         "type": "object"
+      },
+      "PreferencesUpdate": {
+        "description": "New email preferences.\n\nAttributes:\n    email_kinds: The kinds to receive by email; the rest arrive in the app only.",
+        "properties": {
+          "email_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            },
+            "maxItems": 8,
+            "title": "Email Kinds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "email_kinds"
+        ],
+        "title": "PreferencesUpdate",
+        "type": "object"
+      },
+      "Preview": {
+        "description": "What a leave request would cost and whom it would affect; nothing is written.\n\nAttributes:\n    days: Working days the request takes.\n    working_dates: The working dates it takes.\n    half_dates: The dates of which only one half is taken.\n    holidays_skipped: Holidays in the range, not counted.\n    weekends_skipped: Weekend dates in the range, not counted.\n    balance_before: The balance now.\n    pending_days: Days of other requests of this type still waiting for a decision.\n    balance_after: What would be left: balance minus pending minus this request.\n    overlaps_own: Your requests that overlap this one.\n    team_out: Teammates who are out on any of these dates.\n    flags: What to know; see `PreviewFlag`.\n    can_apply: Whether the request may be sent as it is.",
+        "properties": {
+          "balance_after": {
+            "title": "Balance After",
+            "type": "string"
+          },
+          "balance_before": {
+            "title": "Balance Before",
+            "type": "string"
+          },
+          "can_apply": {
+            "title": "Can Apply",
+            "type": "boolean"
+          },
+          "days": {
+            "title": "Days",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "half_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Half Dates",
+            "type": "array"
+          },
+          "holidays_skipped": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Holidays Skipped",
+            "type": "array"
+          },
+          "overlaps_own": {
+            "items": {
+              "$ref": "#/components/schemas/OwnLeave"
+            },
+            "title": "Overlaps Own",
+            "type": "array"
+          },
+          "pending_days": {
+            "title": "Pending Days",
+            "type": "string"
+          },
+          "team_out": {
+            "items": {
+              "$ref": "#/components/schemas/Absence"
+            },
+            "title": "Team Out",
+            "type": "array"
+          },
+          "weekends_skipped": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Weekends Skipped",
+            "type": "array"
+          },
+          "working_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Working Dates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "working_dates",
+          "half_dates",
+          "holidays_skipped",
+          "weekends_skipped",
+          "balance_before",
+          "pending_days",
+          "balance_after",
+          "overlaps_own",
+          "team_out",
+          "flags",
+          "can_apply"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
+      "PreviewFlag": {
+        "description": "Something about a leave request the applicant or the approver should know.\n\n`half_day_not_allowed`, `no_working_days`, `overlaps_own`, `insufficient_balance`,\n`type_inactive` and `out_of_range` stop the request; the others are warnings.",
+        "enum": [
+          "half_day_not_allowed",
+          "no_working_days",
+          "overlaps_own",
+          "insufficient_balance",
+          "type_inactive",
+          "out_of_range",
+          "over_max_consecutive",
+          "document_needed",
+          "negative_balance",
+          "starts_in_past"
+        ],
+        "title": "PreviewFlag",
+        "type": "string"
       },
       "PrivateSelfUpdate": {
         "description": "What people may change in their own private record; `null` clears a field.\n\nAttributes:\n    phone: Phone number.\n    address: Postal address.\n    emergency: Emergency contact.",
@@ -2028,11 +4356,28 @@
         "title": "ProblemFieldError",
         "type": "object"
       },
+      "ReadAllResult": {
+        "description": "The result of marking everything read.\n\nAttributes:\n    marked: How many notifications were unread and are now read.",
+        "properties": {
+          "marked": {
+            "title": "Marked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marked"
+        ],
+        "title": "ReadAllResult",
+        "type": "object"
+      },
       "ReadyChecks": {
         "description": "The individual readiness checks.",
         "properties": {
           "database": {
             "$ref": "#/components/schemas/CheckResult"
+          },
+          "jobs": {
+            "$ref": "#/components/schemas/JobsCheckResult"
           },
           "migrations": {
             "$ref": "#/components/schemas/MigrationCheckResult"
@@ -2044,13 +4389,14 @@
         "required": [
           "database",
           "migrations",
-          "redis"
+          "redis",
+          "jobs"
         ],
         "title": "ReadyChecks",
         "type": "object"
       },
       "ReadyResponse": {
-        "description": "Readiness of the API and its dependencies.\n\nAttributes:\n    status: `ready`, `degraded` (Redis is down) or `not_ready`.\n    checked_at: When the checks ran, from the application clock.\n    checks: The individual checks.",
+        "description": "Readiness of the API and its dependencies.\n\nAttributes:\n    status: `ready`, `degraded` (Redis is down or no worker is running) or `not_ready`.\n    checked_at: When the checks ran, from the application clock.\n    checks: The individual checks.",
         "properties": {
           "checked_at": {
             "format": "date-time",
@@ -2098,6 +4444,174 @@
         "title": "RefreshRequest",
         "type": "object"
       },
+      "Regularisation": {
+        "description": "A correction request.\n\nAttributes:\n    id: Its id.\n    employee_id: Whose day.\n    work_date: The day.\n    check_in: The requested clock-in time, local.\n    check_out: The requested clock-out time, local.\n    mode: The requested mode.\n    reason: Why.\n    status: Where it stands.\n    approval_id: The approval deciding it, while one is open or after it closed.\n    created_at: When it was asked for.\n    version: For `If-Match`.",
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "check_in": {
+            "title": "Check In",
+            "type": "string"
+          },
+          "check_out": {
+            "title": "Check Out",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "employee_id": {
+            "format": "uuid",
+            "title": "Employee Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/WorkMode"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RegularisationStatus"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "employee_id",
+          "work_date",
+          "check_in",
+          "check_out",
+          "mode",
+          "reason",
+          "status",
+          "approval_id",
+          "created_at",
+          "version"
+        ],
+        "title": "Regularisation",
+        "type": "object"
+      },
+      "RegularisationCreate": {
+        "description": "A correction of a day's attendance.\n\nAttributes:\n    work_date: The day to correct (today or earlier).\n    check_in: The real clock-in time, local.\n    check_out: The real clock-out time, local.\n    mode: Where you worked.\n    reason: Why the record is wrong.",
+        "properties": {
+          "check_in": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Check In",
+            "type": "string"
+          },
+          "check_out": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Check Out",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/WorkMode",
+            "default": "office"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_date",
+          "check_in",
+          "check_out",
+          "reason"
+        ],
+        "title": "RegularisationCreate",
+        "type": "object"
+      },
+      "RegularisationStatus": {
+        "description": "Where a correction of attendance stands.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled"
+        ],
+        "title": "RegularisationStatus",
+        "type": "string"
+      },
+      "RegularisationSubject": {
+        "description": "The attendance correction an approval decides.\n\nAttributes:\n    work_date: The day.\n    check_in: The asked-for clock-in time, local `HH:MM`.\n    check_out: The asked-for clock-out time, local `HH:MM`.\n    mode: Office or home.\n    reason: Why.",
+        "properties": {
+          "check_in": {
+            "title": "Check In",
+            "type": "string"
+          },
+          "check_out": {
+            "title": "Check Out",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/WorkMode"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_date",
+          "check_in",
+          "check_out",
+          "mode",
+          "reason"
+        ],
+        "title": "RegularisationSubject",
+        "type": "object"
+      },
+      "RequestStatus": {
+        "description": "Where a leave request stands. A partial withdrawal keeps it `approved`.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled"
+        ],
+        "title": "RequestStatus",
+        "type": "string"
+      },
       "Role": {
         "description": "What a user may do; each role maps to a set of permissions.",
         "enum": [
@@ -2108,6 +4622,120 @@
         ],
         "title": "Role",
         "type": "string"
+      },
+      "SubjectType": {
+        "description": "What an approval decides.",
+        "enum": [
+          "leave_request",
+          "regularisation"
+        ],
+        "title": "SubjectType",
+        "type": "string"
+      },
+      "TeamBoard": {
+        "description": "A manager's team on one day.\n\nAttributes:\n    date: The day.\n    manager_id: Whose direct reports.\n    members: Each report and their day.\n    totals: How many members had each status (`null` statuses are not counted).",
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "manager_id": {
+            "format": "uuid",
+            "title": "Manager Id",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberDay"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "totals": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AttendanceStatus"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "date",
+          "manager_id",
+          "members",
+          "totals"
+        ],
+        "title": "TeamBoard",
+        "type": "object"
+      },
+      "TeamCalendar": {
+        "description": "A team's leave between two dates, from the public availability.\n\nAttributes:\n    manager_id: The manager whose team it is.\n    start: The first date.\n    end: The last date.\n    members: The manager and their direct reports.\n    absences: Their absences that touch the range.",
+        "properties": {
+          "absences": {
+            "items": {
+              "$ref": "#/components/schemas/Absence"
+            },
+            "title": "Absences",
+            "type": "array"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "manager_id": {
+            "format": "uuid",
+            "title": "Manager Id",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/EmployeeCard"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manager_id",
+          "start",
+          "end",
+          "members",
+          "absences"
+        ],
+        "title": "TeamCalendar",
+        "type": "object"
+      },
+      "TeamMemberDay": {
+        "description": "One team member on the team board.\n\nAttributes:\n    employee: Who.\n    day: Their attendance that day.\n    on_leave: Whether approved leave covers the day (from the public availability).",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/AttendanceDay"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeCard"
+          },
+          "on_leave": {
+            "title": "On Leave",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "employee",
+          "day",
+          "on_leave"
+        ],
+        "title": "TeamMemberDay",
+        "type": "object"
       },
       "TokenPair": {
         "description": "A new session's tokens.\n\nAttributes:\n    access_token: Send it as `Authorization: Bearer <token>`; valid for 15 minutes.\n    access_expires_at: When the access token expires.\n    refresh_token: Exchange it at `/auth/refresh` for new tokens; it rotates on every use.\n    refresh_expires_at: When the refresh token expires.\n    user: The signed-in user.",
@@ -2143,6 +4771,21 @@
         ],
         "title": "TokenPair",
         "type": "object"
+      },
+      "Topic": {
+        "description": "What happened. A topic is also the kind of the notifications and emails it leads to.",
+        "enum": [
+          "leave.requested",
+          "leave.decided",
+          "leave.cancelled",
+          "leave.withdrawn",
+          "regularisation.requested",
+          "regularisation.decided",
+          "approval.reminder",
+          "employee.exited"
+        ],
+        "title": "Topic",
+        "type": "string"
       },
       "Transfer": {
         "description": "A job change: new department, manager, office, title or grade, from a date.\n\nAttributes:\n    effective_from: The first day of the new job; today or earlier.\n    department_id: The new department.\n    manager_id: The new manager.\n    location_id: The new office.\n    title: The new title.\n    grade: The new grade; a change of grade is recorded as a promotion.\n    reason: Why the job changes, kept in the audit log.",
@@ -2227,6 +4870,15 @@
         ],
         "title": "Transfer",
         "type": "object"
+      },
+      "WorkMode": {
+        "description": "Where a person worked.",
+        "enum": [
+          "office",
+          "wfh"
+        ],
+        "title": "WorkMode",
+        "type": "string"
       }
     },
     "securitySchemes": {
@@ -2240,10 +4892,248 @@
   },
   "info": {
     "title": "Verve API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/emails": {
+      "get": {
+        "description": "List the (mock) emails the system \"sent\", newest first; nothing ever leaves.",
+        "operationId": "list_admin_emails",
+        "parameters": [
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Email_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Admin Emails",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/jobs": {
+      "get": {
+        "description": "List background jobs, newest first; `status=failed` shows the dead letters.",
+        "operationId": "list_admin_jobs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/JobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Job_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Admin Jobs",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/jobs/{job_id}/retry": {
+      "post": {
+        "description": "Queue a failed job to run again now (audited).",
+        "operationId": "retry_admin_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retry Admin Job",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/users": {
       "get": {
         "description": "List users by email, with their employee cards.",
@@ -2499,6 +5389,793 @@
         "summary": "Revoke User Sessions",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/approvals": {
+      "get": {
+        "description": "List the approvals you may see: pending ones oldest first, others newest first.",
+        "operationId": "list_approvals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ApprovalStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Only those waiting for your decision (HR: also HR's).",
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only those waiting for your decision (HR: also HR's).",
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Approval_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Approvals",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/approvals/decide": {
+      "post": {
+        "description": "Take one decision on several approvals; each is decided, or fails, on its own.",
+        "operationId": "decide_approvals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkDecisionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide Approvals",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/approvals/{approval_id}": {
+      "get": {
+        "description": "Return one approval, with the impact brief when you may decide it.",
+        "operationId": "get_approval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Approval",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/approvals/{approval_id}/decide": {
+      "post": {
+        "description": "Approve or reject; needs `If-Match` with the version you read.",
+        "operationId": "decide_approval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the version being changed, such as \"3\". Required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag of the version being changed, such as \"3\". Required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide Approval",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/attendance": {
+      "get": {
+        "description": "Return someone's attendance day by day, with days without a record derived.",
+        "operationId": "get_attendance",
+        "parameters": [
+          {
+            "description": "Whose attendance; yours when left out.",
+            "in": "query",
+            "name": "employee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Whose attendance; yours when left out.",
+              "title": "Employee"
+            }
+          },
+          {
+            "description": "The first day; this month's first.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first day; this month's first.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last day; the first day's month end.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last day; the first day's month end.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceMonth"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Attendance",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/attendance/clock": {
+      "post": {
+        "description": "Clock in or out for today; a second clock-in or a clock-out without one is a conflict.",
+        "operationId": "clock_attendance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceDay"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clock Attendance",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/attendance/regularisations": {
+      "get": {
+        "description": "List someone's corrections, newest first (the latest 100).",
+        "operationId": "list_regularisations",
+        "parameters": [
+          {
+            "description": "Whose; yours when left out.",
+            "in": "query",
+            "name": "employee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Whose; yours when left out.",
+              "title": "Employee"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RegularisationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Regularisation"
+                  },
+                  "title": "Response List Regularisations",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Regularisations",
+        "tags": [
+          "attendance"
+        ]
+      },
+      "post": {
+        "description": "Ask for a correction of one of your days; your approver decides it.",
+        "operationId": "create_regularisation",
+        "parameters": [
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegularisationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Regularisation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Regularisation",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/attendance/regularisations/{regularisation_id}/cancel": {
+      "post": {
+        "description": "Withdraw your correction while it still waits for a decision.",
+        "operationId": "cancel_regularisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "regularisation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Regularisation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Regularisation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Regularisation",
+        "tags": [
+          "attendance"
+        ]
+      }
+    },
+    "/attendance/team": {
+      "get": {
+        "description": "Return a manager's direct reports and their attendance on one day.",
+        "operationId": "get_team_attendance",
+        "parameters": [
+          {
+            "description": "The day; today by default.",
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The day; today by default.",
+              "title": "Date"
+            }
+          },
+          {
+            "description": "Whose team; yours when left out.",
+            "in": "query",
+            "name": "manager",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Whose team; yours when left out.",
+              "title": "Manager"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamBoard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Team Attendance",
+        "tags": [
+          "attendance"
         ]
       }
     },
@@ -3013,6 +6690,116 @@
         ]
       }
     },
+    "/availability": {
+      "get": {
+        "description": "Return who is out between two dates (today by default; at most 31 days).",
+        "operationId": "list_availability",
+        "parameters": [
+          {
+            "description": "The first date.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first date.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last date.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last date.",
+              "title": "To"
+            }
+          },
+          {
+            "description": "Only this department.",
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this department.",
+              "title": "Department"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Absence"
+                  },
+                  "title": "Response List Availability",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Availability",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
     "/dashboard/summary": {
       "get": {
         "description": "Return headcount, the last 30 days' joiners, and people per department and office.",
@@ -3289,7 +7076,7 @@
     },
     "/health/ready": {
       "get": {
-        "description": "Report whether the API can serve requests: database, migrations and Redis.",
+        "description": "Report whether the API can serve requests: database, migrations, Redis and jobs.",
         "operationId": "health_ready",
         "responses": {
           "200": {
@@ -3326,6 +7113,1112 @@
         "summary": "Health Ready",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/holidays": {
+      "get": {
+        "description": "List an office's holidays for a year, optional ones flagged.",
+        "operationId": "list_holidays",
+        "parameters": [
+          {
+            "description": "The office; yours when left out.",
+            "in": "query",
+            "name": "location",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The office; yours when left out.",
+              "title": "Location"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Holiday"
+                  },
+                  "title": "Response List Holidays",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Holidays",
+        "tags": [
+          "holidays"
+        ]
+      }
+    },
+    "/leave/adjustments": {
+      "post": {
+        "description": "Correct someone's balance, with the reason (HR; audited).",
+        "operationId": "adjust_leave_balance",
+        "parameters": [
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Adjustment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Adjust Leave Balance",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/balances": {
+      "get": {
+        "description": "Return someone's balance, pending days and this year's figures for each leave type.",
+        "operationId": "get_leave_balances",
+        "parameters": [
+          {
+            "description": "Whose; yours when left out.",
+            "in": "query",
+            "name": "employee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Whose; yours when left out.",
+              "title": "Employee"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Balances"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Leave Balances",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/calendar": {
+      "get": {
+        "description": "Return a team's absences between two dates (this month by default; at most 92 days).",
+        "operationId": "get_leave_calendar",
+        "parameters": [
+          {
+            "description": "The manager whose team; yours when left out.",
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The manager whose team; yours when left out.",
+              "title": "Team"
+            }
+          },
+          {
+            "description": "The first date.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first date.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last date.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last date.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamCalendar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Leave Calendar",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/ledger": {
+      "get": {
+        "description": "List someone's ledger entries, newest first.",
+        "operationId": "list_leave_ledger",
+        "parameters": [
+          {
+            "description": "Whose; yours when left out.",
+            "in": "query",
+            "name": "employee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Whose; yours when left out.",
+              "title": "Employee"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_LedgerItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Leave Ledger",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/requests": {
+      "get": {
+        "description": "List the requests you may see, newest first: yours, your team's, or (HR) everyone's.",
+        "operationId": "list_leave_requests",
+        "parameters": [
+          {
+            "description": "Only this person's.",
+            "in": "query",
+            "name": "employee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this person's.",
+              "title": "Employee"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RequestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Only your own.",
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only your own.",
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_LeaveRequest_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Leave Requests",
+        "tags": [
+          "leave"
+        ]
+      },
+      "post": {
+        "description": "Apply for leave; the approver is told at once.",
+        "operationId": "create_leave_request",
+        "parameters": [
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveApplication"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Leave Request",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/requests/preview": {
+      "post": {
+        "description": "Work out what a request would cost and whom it would affect; nothing is written.",
+        "operationId": "preview_leave_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveRange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Leave Request",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/requests/{request_id}": {
+      "get": {
+        "description": "Return one request, with its `ETag`.",
+        "operationId": "get_leave_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Leave Request",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/requests/{request_id}/cancel": {
+      "post": {
+        "description": "Cancel a pending request, or approved leave that has not started.",
+        "operationId": "cancel_leave_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Leave Request",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/requests/{request_id}/withdraw": {
+      "post": {
+        "description": "End approved leave early: the half-days not yet taken go back to the balance.",
+        "operationId": "withdraw_leave_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Leave Request",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/types": {
+      "get": {
+        "description": "List every leave type and its policy, by code.",
+        "operationId": "list_leave_types",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeaveType"
+                  },
+                  "title": "Response List Leave Types",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Leave Types",
+        "tags": [
+          "leave"
+        ]
+      },
+      "post": {
+        "description": "Add a leave type (HR).",
+        "operationId": "create_leave_type",
+        "parameters": [
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveTypeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Leave Type",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/leave/types/{leave_type_id}": {
+      "patch": {
+        "description": "Change a leave type's policy (HR); needs `If-Match`.",
+        "operationId": "update_leave_type",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "leave_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Leave Type Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the version being changed, such as \"3\". Required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag of the version being changed, such as \"3\". Required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveTypeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Leave Type",
+        "tags": [
+          "leave"
         ]
       }
     },
@@ -3553,6 +8446,288 @@
         "summary": "Get Meta",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/notifications": {
+      "get": {
+        "description": "Return your notifications, newest first, with the unread count.",
+        "operationId": "list_notifications",
+        "parameters": [
+          {
+            "description": "Only unread notifications.",
+            "in": "query",
+            "name": "unread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only unread notifications.",
+              "title": "Unread",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/preferences": {
+      "get": {
+        "description": "Return which kinds of notification you also receive by email.",
+        "operationId": "get_notification_preferences",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Notification Preferences",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "description": "Choose which kinds of notification you also receive by email.",
+        "operationId": "update_notification_preferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Notification Preferences",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "description": "Mark all your notifications read.",
+        "operationId": "read_all_notifications",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAllResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read All Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/{notification_id}/read": {
+      "post": {
+        "description": "Mark one of your notifications read; marking it again changes nothing.",
+        "operationId": "read_notification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Notification",
+        "tags": [
+          "notifications"
         ]
       }
     },
@@ -4427,6 +9602,39 @@
         "summary": "Transfer Employee",
         "tags": [
           "people"
+        ]
+      }
+    },
+    "/stream": {
+      "get": {
+        "description": "Stream your new notifications as server-sent events, for up to ten minutes.",
+        "operationId": "stream_events",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {}
+            },
+            "description": "The event stream."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stream Events",
+        "tags": [
+          "notifications"
         ]
       }
     }

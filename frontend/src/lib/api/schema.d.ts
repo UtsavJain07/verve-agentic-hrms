@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/admin/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Admin Emails
+         * @description List the (mock) emails the system "sent", newest first; nothing ever leaves.
+         */
+        get: operations["list_admin_emails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Admin Jobs
+         * @description List background jobs, newest first; `status=failed` shows the dead letters.
+         */
+        get: operations["list_admin_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Admin Job
+         * @description Queue a failed job to run again now (audited).
+         */
+        post: operations["retry_admin_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users": {
         parameters: {
             query?: never;
@@ -64,6 +124,190 @@ export interface paths {
          *     An admin who has been demoted or deactivated since their token was issued gets 403.
          */
         post: operations["revoke_user_sessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Approvals
+         * @description List the approvals you may see: pending ones oldest first, others newest first.
+         */
+        get: operations["list_approvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Approvals
+         * @description Take one decision on several approvals; each is decided, or fails, on its own.
+         */
+        post: operations["decide_approvals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{approval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Approval
+         * @description Return one approval, with the impact brief when you may decide it.
+         */
+        get: operations["get_approval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{approval_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Approval
+         * @description Approve or reject; needs `If-Match` with the version you read.
+         */
+        post: operations["decide_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attendance
+         * @description Return someone's attendance day by day, with days without a record derived.
+         */
+        get: operations["get_attendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/clock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clock Attendance
+         * @description Clock in or out for today; a second clock-in or a clock-out without one is a conflict.
+         */
+        post: operations["clock_attendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/regularisations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Regularisations
+         * @description List someone's corrections, newest first (the latest 100).
+         */
+        get: operations["list_regularisations"];
+        put?: never;
+        /**
+         * Create Regularisation
+         * @description Ask for a correction of one of your days; your approver decides it.
+         */
+        post: operations["create_regularisation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/regularisations/{regularisation_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Regularisation
+         * @description Withdraw your correction while it still waits for a decision.
+         */
+        post: operations["cancel_regularisation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Team Attendance
+         * @description Return a manager's direct reports and their attendance on one day.
+         */
+        get: operations["get_team_attendance"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -258,6 +502,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Availability
+         * @description Return who is out between two dates (today by default; at most 31 days).
+         */
+        get: operations["list_availability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/summary": {
         parameters: {
             query?: never;
@@ -351,7 +615,7 @@ export interface paths {
         };
         /**
          * Health Ready
-         * @description Report whether the API can serve requests: database, migrations and Redis.
+         * @description Report whether the API can serve requests: database, migrations, Redis and jobs.
          */
         get: operations["health_ready"];
         put?: never;
@@ -360,6 +624,254 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Holidays
+         * @description List an office's holidays for a year, optional ones flagged.
+         */
+        get: operations["list_holidays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adjust Leave Balance
+         * @description Correct someone's balance, with the reason (HR; audited).
+         */
+        post: operations["adjust_leave_balance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Leave Balances
+         * @description Return someone's balance, pending days and this year's figures for each leave type.
+         */
+        get: operations["get_leave_balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Leave Calendar
+         * @description Return a team's absences between two dates (this month by default; at most 92 days).
+         */
+        get: operations["get_leave_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Leave Ledger
+         * @description List someone's ledger entries, newest first.
+         */
+        get: operations["list_leave_ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Leave Requests
+         * @description List the requests you may see, newest first: yours, your team's, or (HR) everyone's.
+         */
+        get: operations["list_leave_requests"];
+        put?: never;
+        /**
+         * Create Leave Request
+         * @description Apply for leave; the approver is told at once.
+         */
+        post: operations["create_leave_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/requests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Leave Request
+         * @description Work out what a request would cost and whom it would affect; nothing is written.
+         */
+        post: operations["preview_leave_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Leave Request
+         * @description Return one request, with its `ETag`.
+         */
+        get: operations["get_leave_request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/requests/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Leave Request
+         * @description Cancel a pending request, or approved leave that has not started.
+         */
+        post: operations["cancel_leave_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/requests/{request_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Leave Request
+         * @description End approved leave early: the half-days not yet taken go back to the balance.
+         */
+        post: operations["withdraw_leave_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Leave Types
+         * @description List every leave type and its policy, by code.
+         */
+        get: operations["list_leave_types"];
+        put?: never;
+        /**
+         * Create Leave Type
+         * @description Add a leave type (HR).
+         */
+        post: operations["create_leave_type"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave/types/{leave_type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Leave Type
+         * @description Change a leave type's policy (HR); needs `If-Match`.
+         */
+        patch: operations["update_leave_type"];
         trace?: never;
     };
     "/locations": {
@@ -420,6 +932,90 @@ export interface paths {
         get: operations["get_meta"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notifications
+         * @description Return your notifications, newest first, with the unread count.
+         */
+        get: operations["list_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Notification Preferences
+         * @description Return which kinds of notification you also receive by email.
+         */
+        get: operations["get_notification_preferences"];
+        /**
+         * Update Notification Preferences
+         * @description Choose which kinds of notification you also receive by email.
+         */
+        put: operations["update_notification_preferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read All Notifications
+         * @description Mark all your notifications read.
+         */
+        post: operations["read_all_notifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{notification_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Notification
+         * @description Mark one of your notifications read; marking it again changes nothing.
+         */
+        post: operations["read_notification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -599,10 +1195,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Events
+         * @description Stream your new notifications as server-sent events, for up to ten minutes.
+         */
+        get: operations["stream_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Absence
+         * @description Someone who is out, from the public availability: dates and status, nothing else.
+         *
+         *     Attributes:
+         *         employee: Who.
+         *         starts_on: The first date.
+         *         ends_on: The last date.
+         *         half_day_start: Whether only the second half of the first date is off.
+         *         half_day_end: Whether only the first half of the last date is off.
+         *         status: `pending` (asked for) or `approved`.
+         */
+        Absence: {
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Half Day End */
+            half_day_end: boolean;
+            /** Half Day Start */
+            half_day_start: boolean;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            status: components["schemas"]["AvailabilityStatus"];
+        };
+        /**
+         * AccrualKind
+         * @description How a leave type's yearly quota is credited.
+         * @enum {string}
+         */
+        AccrualKind: "monthly" | "upfront";
         /**
          * Address
          * @description A postal address.
@@ -628,6 +1280,32 @@ export interface components {
             postal_code: string;
             /** State */
             state: string;
+        };
+        /**
+         * Adjustment
+         * @description HR's correction of a balance, with the reason (audited).
+         *
+         *     Attributes:
+         *         employee_id: Whose balance.
+         *         leave_type_id: Which leave type.
+         *         days: Days to add (positive) or take away (negative).
+         *         note: Why.
+         */
+        Adjustment: {
+            /** Days */
+            days: number | string;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /**
+             * Leave Type Id
+             * Format: uuid
+             */
+            leave_type_id: string;
+            /** Note */
+            note: string;
         };
         /**
          * AdminUser
@@ -678,6 +1356,215 @@ export interface components {
          * @enum {string}
          */
         AppProfile: "dev" | "test" | "demo" | "prod";
+        /**
+         * Approval
+         * @description One approval in the inbox.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         subject_type: What is decided.
+         *         subject_id: The request's id.
+         *         kind: Whose request it is.
+         *         requested_by: The person the request is for.
+         *         approver_rule: How the approver was chosen: `manager`, `skip_level` or `hr`.
+         *         approver: The approver; `null` when HR decides as a group.
+         *         status: Where it stands.
+         *         decision_note: The decider's note.
+         *         decided_by: The user who decided.
+         *         decided_at: When.
+         *         due_at: When a decision is expected.
+         *         created_at: When it was opened.
+         *         leave: The leave request, for leave approvals.
+         *         regularisation: The correction, for attendance corrections.
+         *         version: For `If-Match`.
+         */
+        Approval: {
+            approver: components["schemas"]["EmployeeCard"] | null;
+            approver_rule: components["schemas"]["ApproverRule"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ApprovalKind"];
+            leave?: components["schemas"]["LeaveSubject"] | null;
+            regularisation?: components["schemas"]["RegularisationSubject"] | null;
+            requested_by: components["schemas"]["EmployeeCard"];
+            status: components["schemas"]["ApprovalStatus"];
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            subject_type: components["schemas"]["SubjectType"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * ApprovalDetail
+         * @description One approval with its impact brief (leave approvals only).
+         *
+         *     Attributes:
+         *         impact: The impact brief; `null` for attendance corrections.
+         */
+        ApprovalDetail: {
+            approver: components["schemas"]["EmployeeCard"] | null;
+            approver_rule: components["schemas"]["ApproverRule"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            impact?: components["schemas"]["ImpactBrief"] | null;
+            kind: components["schemas"]["ApprovalKind"];
+            leave?: components["schemas"]["LeaveSubject"] | null;
+            regularisation?: components["schemas"]["RegularisationSubject"] | null;
+            requested_by: components["schemas"]["EmployeeCard"];
+            status: components["schemas"]["ApprovalStatus"];
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            subject_type: components["schemas"]["SubjectType"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * ApprovalKind
+         * @description Who asked: a person's business request (later, also actions proposed by the assistant).
+         * @enum {string}
+         */
+        ApprovalKind: "business";
+        /**
+         * ApprovalStatus
+         * @description Where an approval stands.
+         * @enum {string}
+         */
+        ApprovalStatus: "pending" | "approved" | "rejected" | "cancelled" | "expired";
+        /**
+         * ApproverRule
+         * @description How the approver was chosen.
+         * @enum {string}
+         */
+        ApproverRule: "manager" | "skip_level" | "hr";
+        /**
+         * AttendanceDay
+         * @description One day of someone's attendance; days without a row are derived.
+         *
+         *     Attributes:
+         *         date: The day.
+         *         status: What the day was; `null` for days still to come, today before clocking in, and
+         *             days before joining or after leaving.
+         *         check_in: When they clocked in.
+         *         check_out: When they clocked out.
+         *         minutes: Minutes worked.
+         *         mode: Office or home.
+         *         source: What recorded it; `null` for derived days.
+         *         note: Why the system recorded it, if it did.
+         *         holiday: The holiday's name, on holidays (optional ones included).
+         *         version: The row's version, `null` for derived days.
+         */
+        AttendanceDay: {
+            /** Check In */
+            check_in?: string | null;
+            /** Check Out */
+            check_out?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Holiday */
+            holiday?: string | null;
+            /** Minutes */
+            minutes?: number | null;
+            mode?: components["schemas"]["WorkMode"] | null;
+            /** Note */
+            note?: string | null;
+            source?: components["schemas"]["AttendanceSource"] | null;
+            status: components["schemas"]["AttendanceStatus"] | null;
+            /** Version */
+            version?: number | null;
+        };
+        /**
+         * AttendanceMonth
+         * @description Someone's attendance over a range of days, with a count per status.
+         *
+         *     Attributes:
+         *         employee_id: Whose attendance.
+         *         start: The first day.
+         *         end: The last day.
+         *         days: Every day of the range, in order.
+         *         totals: How many days had each status.
+         */
+        AttendanceMonth: {
+            /** Days */
+            days: components["schemas"]["AttendanceDay"][];
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Totals */
+            totals: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * AttendanceSource
+         * @description What wrote an attendance row.
+         * @enum {string}
+         */
+        AttendanceSource: "web" | "regularisation" | "system" | "seed";
+        /**
+         * AttendanceStatus
+         * @description What a person's day was.
+         * @enum {string}
+         */
+        AttendanceStatus: "present" | "wfh" | "half_day" | "absent" | "on_leave" | "holiday" | "weekend" | "needs_regularisation";
         /**
          * AuditActor
          * @description Who made a change.
@@ -770,6 +1657,149 @@ export interface components {
             verified_at: string;
         };
         /**
+         * AvailabilityStatus
+         * @description Whether someone's absence is still asked for or agreed.
+         * @enum {string}
+         */
+        AvailabilityStatus: "pending" | "approved";
+        /**
+         * Balance
+         * @description Someone's balance of one leave type.
+         *
+         *     Attributes:
+         *         leave_type_id: The leave type.
+         *         code: Its code.
+         *         name: Its name.
+         *         annual_quota: Its yearly quota, for drawing the balance against.
+         *         paid: Whether it is paid.
+         *         balance: The sum of the ledger.
+         *         pending: Days asked for and not yet decided.
+         *         available: What a new request may still use: balance minus pending.
+         *         accrued_this_year: Accruals credited for this year.
+         *         used_this_year: Days consumed this year, less what came back.
+         */
+        Balance: {
+            /** Accrued This Year */
+            accrued_this_year: string;
+            /** Annual Quota */
+            annual_quota: string;
+            /** Available */
+            available: string;
+            /** Balance */
+            balance: string;
+            /** Code */
+            code: string;
+            /**
+             * Leave Type Id
+             * Format: uuid
+             */
+            leave_type_id: string;
+            /** Name */
+            name: string;
+            /** Paid */
+            paid: boolean;
+            /** Pending */
+            pending: string;
+            /** Used This Year */
+            used_this_year: string;
+        };
+        /**
+         * Balances
+         * @description Someone's balances, one per leave type.
+         *
+         *     Attributes:
+         *         employee_id: Whose balances.
+         *         year: The year the yearly figures are for.
+         *         items: One balance per leave type, by code.
+         */
+        Balances: {
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /** Items */
+            items: components["schemas"]["Balance"][];
+            /** Year */
+            year: number;
+        };
+        /**
+         * BulkDecisionRequest
+         * @description The same decision on several approvals; each is decided on its own.
+         *
+         *     Attributes:
+         *         items: The approvals, with the versions the decider saw.
+         *         decision: `approve` or `reject`.
+         *         note: A note for every requester.
+         */
+        BulkDecisionRequest: {
+            decision: components["schemas"]["Decision"];
+            /** Items */
+            items: components["schemas"]["BulkItem"][];
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * BulkDecisionResult
+         * @description The results of a bulk decision, in the order of the request.
+         *
+         *     Attributes:
+         *         results: One result per item.
+         *         succeeded: How many items were decided.
+         *         failed: How many were not.
+         */
+        BulkDecisionResult: {
+            /** Failed */
+            failed: number;
+            /** Results */
+            results: components["schemas"]["BulkItemResult"][];
+            /** Succeeded */
+            succeeded: number;
+        };
+        /**
+         * BulkItem
+         * @description One approval of a bulk decision, with the version the decider saw.
+         *
+         *     Attributes:
+         *         id: The approval.
+         *         version: Its version when it was read (its `ETag`).
+         */
+        BulkItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * BulkItemResult
+         * @description What happened to one approval of a bulk decision.
+         *
+         *     Attributes:
+         *         id: The approval.
+         *         status: The HTTP status the same decision alone would have had.
+         *         approval: The decided approval, when it succeeded.
+         *         problem_type: The problem type, when it failed, such as
+         *             `urn:verve:problem:approval-decided`.
+         *         detail: What went wrong, when it failed.
+         */
+        BulkItemResult: {
+            approval?: components["schemas"]["Approval"] | null;
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Problem Type */
+            problem_type?: string | null;
+            /** Status */
+            status: number;
+        };
+        /**
          * Channel
          * @description Where a change came from: the web app, the AI agent, an MCP client or the system.
          * @enum {string}
@@ -796,7 +1826,13 @@ export interface components {
          * @description Outcome of one readiness check.
          * @enum {string}
          */
-        CheckStatus: "ok" | "error" | "disabled" | "pending" | "unknown";
+        CheckStatus: "ok" | "error" | "disabled" | "pending" | "unknown" | "degraded";
+        /**
+         * ClockAction
+         * @description Clock in or clock out.
+         * @enum {string}
+         */
+        ClockAction: "in" | "out";
         /**
          * ClockInfo
          * @description The application clock as the API sees it.
@@ -822,6 +1858,19 @@ export interface components {
              * Format: date
              */
             today: string;
+        };
+        /**
+         * ClockRequest
+         * @description A punch.
+         *
+         *     Attributes:
+         *         action: In or out.
+         *         mode: Where you work today; only read when clocking in.
+         */
+        ClockRequest: {
+            action: components["schemas"]["ClockAction"];
+            /** @default office */
+            mode: components["schemas"]["WorkMode"];
         };
         /**
          * Compensation
@@ -880,6 +1929,48 @@ export interface components {
             headcount: number;
             /** Joiners Last 30 Days */
             joiners_last_30_days: components["schemas"]["EmployeeCard"][];
+        };
+        /**
+         * DayCoverage
+         * @description How much of the team is in on one working day of the leave.
+         *
+         *     Attributes:
+         *         date: The day.
+         *         out: Team members out that day, the requester included.
+         *         present: Team members in.
+         *         coverage: The share of the team in, as a whole percentage.
+         */
+        DayCoverage: {
+            /** Coverage */
+            coverage: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Out */
+            out: number;
+            /** Present */
+            present: number;
+        };
+        /**
+         * Decision
+         * @description What an approver decides.
+         * @enum {string}
+         */
+        Decision: "approve" | "reject";
+        /**
+         * DecisionRequest
+         * @description A decision on one approval.
+         *
+         *     Attributes:
+         *         decision: `approve` or `reject`.
+         *         note: A note for the requester.
+         */
+        DecisionRequest: {
+            decision: components["schemas"]["Decision"];
+            /** Note */
+            note?: string | null;
         };
         /**
          * Department
@@ -993,6 +2084,40 @@ export interface components {
             name?: string | null;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /**
+         * Email
+         * @description A (mock) email: stored for admins to read; nothing is ever sent.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         to_address: The recipient.
+         *         subject: The subject line.
+         *         body_text: The plain-text body.
+         *         kind: The event topic it came from.
+         *         event_id: The event it came from.
+         *         created_at: When it was "sent".
+         */
+        Email: {
+            /** Body Text */
+            body_text: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Event Id */
+            event_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["Topic"];
+            /** Subject */
+            subject: string;
+            /** To Address */
+            to_address: string;
         };
         /**
          * EmergencyContact
@@ -1251,6 +2376,12 @@ export interface components {
          */
         EmploymentType: "full_time" | "part_time" | "contract" | "intern";
         /**
+         * EntryType
+         * @description What a ledger entry records. Credits are positive, debits negative.
+         * @enum {string}
+         */
+        EntryType: "accrual" | "consume" | "reverse" | "adjust" | "carry_forward" | "expire";
+        /**
          * ExitRequest
          * @description Someone is leaving.
          *
@@ -1266,6 +2397,499 @@ export interface components {
             exit_date: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * Half
+         * @description A half of a working day.
+         * @enum {string}
+         */
+        Half: "first" | "second";
+        /**
+         * Holiday
+         * @description A public holiday at an office.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         location_id: The office.
+         *         date: The day.
+         *         name: What it celebrates.
+         *         optional: Whether it is optional (still a working day for leave).
+         */
+        Holiday: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Location Id
+             * Format: uuid
+             */
+            location_id: string;
+            /** Name */
+            name: string;
+            /** Optional */
+            optional: boolean;
+        };
+        /**
+         * ImpactBrief
+         * @description What approving a leave request would mean for the team; the same data gives the same brief.
+         *
+         *     Attributes:
+         *         team_size: The requester's team: their manager's direct reports, the requester included.
+         *         team_out: Teammates who are out (pending or approved) on any of the dates.
+         *         days: Coverage on each working day of the leave.
+         *         coverage: The lowest coverage over those days, as a whole percentage.
+         *         balance_before: The requester's balance of the leave type now.
+         *         pending_days: Days of their other requests of the type waiting for a decision.
+         *         balance_after: What would be left after this and their other pending requests.
+         *         flags: Policy points to weigh.
+         */
+        ImpactBrief: {
+            /** Balance After */
+            balance_after: string;
+            /** Balance Before */
+            balance_before: string;
+            /** Coverage */
+            coverage: number;
+            /** Days */
+            days: components["schemas"]["DayCoverage"][];
+            /** Flags */
+            flags: components["schemas"]["ImpactFlag"][];
+            /** Pending Days */
+            pending_days: string;
+            /** Team Out */
+            team_out: components["schemas"]["Absence"][];
+            /** Team Size */
+            team_size: number;
+        };
+        /**
+         * ImpactFlag
+         * @description A policy point an approver should weigh.
+         * @enum {string}
+         */
+        ImpactFlag: "over_max_consecutive" | "document_needed" | "negative_balance";
+        /**
+         * Job
+         * @description A background job.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         queue: The queue it runs on.
+         *         task: The task it runs.
+         *         status: Where it stands; `failed` jobs are the dead letters an admin may retry.
+         *         args: Its arguments.
+         *         attempts: How many times it was retried.
+         *         scheduled_at: When it may run, if it waits for a time.
+         *         last_event_at: When it last changed state.
+         */
+        Job: {
+            /** Args */
+            args: {
+                [key: string]: unknown;
+            };
+            /** Attempts */
+            attempts: number;
+            /** Id */
+            id: number;
+            /** Last Event At */
+            last_event_at: string | null;
+            /** Queue */
+            queue: string;
+            /** Scheduled At */
+            scheduled_at: string | null;
+            status: components["schemas"]["JobStatus"];
+            /** Task */
+            task: string;
+        };
+        /**
+         * JobStatus
+         * @description Where a background job stands.
+         * @enum {string}
+         */
+        JobStatus: "todo" | "doing" | "succeeded" | "failed" | "cancelled" | "aborting" | "aborted";
+        /**
+         * JobsCheckResult
+         * @description Outcome of the background jobs check: is a worker running?
+         *
+         *     `ok` when a worker sent a heartbeat within the last minute, `degraded` when none did (jobs
+         *     then wait in the database until a worker runs), `unknown` when the database could not say.
+         *
+         *     Attributes:
+         *         last_heartbeat_at: The latest heartbeat of any worker, or `null` if none is registered.
+         *         workers: How many workers sent a heartbeat within the last minute.
+         */
+        JobsCheckResult: {
+            /** Detail */
+            detail: string | null;
+            /** Last Heartbeat At */
+            last_heartbeat_at: string | null;
+            /** Latency Ms */
+            latency_ms: number | null;
+            status: components["schemas"]["CheckStatus"];
+            /** Workers */
+            workers: number;
+        };
+        /**
+         * LeaveApplication
+         * @description A request for leave.
+         *
+         *     Attributes:
+         *         reason: Why, for the approver.
+         */
+        LeaveApplication: {
+            /** Employee Id */
+            employee_id?: string | null;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** @default second */
+            end_half: components["schemas"]["Half"];
+            /**
+             * Leave Type Id
+             * Format: uuid
+             */
+            leave_type_id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** @default first */
+            start_half: components["schemas"]["Half"];
+        };
+        /**
+         * LeaveRange
+         * @description Which leave, and from which half-day to which half-day.
+         *
+         *     Attributes:
+         *         leave_type_id: The leave type.
+         *         start_date: The first date.
+         *         end_date: The last date.
+         *         start_half: `second` to start after lunch on the first date.
+         *         end_half: `first` to end at lunch on the last date.
+         *         employee_id: Who is off: yourself when left out; a manager may name someone in their
+         *             reporting line, HR and admins anyone.
+         */
+        LeaveRange: {
+            /** Employee Id */
+            employee_id?: string | null;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** @default second */
+            end_half: components["schemas"]["Half"];
+            /**
+             * Leave Type Id
+             * Format: uuid
+             */
+            leave_type_id: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** @default first */
+            start_half: components["schemas"]["Half"];
+        };
+        /**
+         * LeaveRequest
+         * @description A leave request.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         code: Its readable code, such as `LV-0042`.
+         *         employee: Who is off.
+         *         leave_type: Which leave.
+         *         start_date: The first date.
+         *         end_date: The last date (earlier than asked after a withdrawal).
+         *         start_half: The half the leave starts with.
+         *         end_half: The half the leave ends with.
+         *         days: Working days taken.
+         *         reason: Why.
+         *         status: Where it stands.
+         *         decided_at: When it was approved or rejected.
+         *         approval_id: Its latest approval.
+         *         created_at: When it was asked for.
+         *         version: For `If-Match`.
+         */
+        LeaveRequest: {
+            /** Approval Id */
+            approval_id: string | null;
+            /** Code */
+            code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Days */
+            days: string;
+            /** Decided At */
+            decided_at: string | null;
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            end_half: components["schemas"]["Half"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            leave_type: components["schemas"]["LeaveTypeRef"];
+            /** Reason */
+            reason: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            start_half: components["schemas"]["Half"];
+            status: components["schemas"]["RequestStatus"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * LeaveSubject
+         * @description The leave request an approval decides.
+         *
+         *     Attributes:
+         *         code: Its code, such as `LV-0042`.
+         *         leave_type_code: The leave type's code.
+         *         leave_type_name: The leave type's name.
+         *         start_date: The first date.
+         *         end_date: The last date.
+         *         start_half: The half the leave starts with.
+         *         end_half: The half the leave ends with.
+         *         days: Working days.
+         *         reason: Why.
+         */
+        LeaveSubject: {
+            /** Code */
+            code: string;
+            /** Days */
+            days: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            end_half: components["schemas"]["Half"];
+            /** Leave Type Code */
+            leave_type_code: string;
+            /** Leave Type Name */
+            leave_type_name: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            start_half: components["schemas"]["Half"];
+        };
+        /**
+         * LeaveType
+         * @description A kind of leave and its policy.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         code: Short code, such as `EL`.
+         *         name: Its name.
+         *         annual_quota: Days credited per year.
+         *         accrual: `monthly` (a twelfth each month) or `upfront` (the year's quota at once).
+         *         carry_forward_cap: The most days that survive the end of a year; the rest expire.
+         *         encashable: Whether unused days can be paid out.
+         *         half_day_allowed: Whether half days may be taken.
+         *         max_consecutive: The longest leave, in working days, before it is flagged.
+         *         doc_after_days: Leave longer than this needs a document.
+         *         paid: Whether it is paid.
+         *         allow_negative: Whether the balance may go below zero.
+         *         active: Whether people may apply for it.
+         *         version: For `If-Match`.
+         */
+        LeaveType: {
+            accrual: components["schemas"]["AccrualKind"];
+            /** Active */
+            active: boolean;
+            /** Allow Negative */
+            allow_negative: boolean;
+            /** Annual Quota */
+            annual_quota: string;
+            /** Carry Forward Cap */
+            carry_forward_cap: string;
+            /** Code */
+            code: string;
+            /** Doc After Days */
+            doc_after_days: number | null;
+            /** Encashable */
+            encashable: boolean;
+            /** Half Day Allowed */
+            half_day_allowed: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Max Consecutive */
+            max_consecutive: number | null;
+            /** Name */
+            name: string;
+            /** Paid */
+            paid: boolean;
+            /** Version */
+            version: number;
+        };
+        /**
+         * LeaveTypeCreate
+         * @description A new leave type (HR).
+         */
+        LeaveTypeCreate: {
+            accrual: components["schemas"]["AccrualKind"];
+            /**
+             * Allow Negative
+             * @default false
+             */
+            allow_negative: boolean;
+            /** Annual Quota */
+            annual_quota: number | string;
+            /**
+             * Carry Forward Cap
+             * @default 0
+             */
+            carry_forward_cap: number | string;
+            /** Code */
+            code: string;
+            /** Doc After Days */
+            doc_after_days?: number | null;
+            /**
+             * Encashable
+             * @default false
+             */
+            encashable: boolean;
+            /**
+             * Half Day Allowed
+             * @default true
+             */
+            half_day_allowed: boolean;
+            /** Max Consecutive */
+            max_consecutive?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Paid
+             * @default true
+             */
+            paid: boolean;
+        };
+        /**
+         * LeaveTypeRef
+         * @description A leave type named on a request.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         code: Its code.
+         *         name: Its name.
+         */
+        LeaveTypeRef: {
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * LeaveTypeUpdate
+         * @description Changes to a leave type (HR); only the fields sent change. The code never changes.
+         */
+        LeaveTypeUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Allow Negative */
+            allow_negative?: boolean | null;
+            /** Annual Quota */
+            annual_quota?: number | string | null;
+            /** Carry Forward Cap */
+            carry_forward_cap?: number | string | null;
+            /** Doc After Days */
+            doc_after_days?: number | null;
+            /** Encashable */
+            encashable?: boolean | null;
+            /** Half Day Allowed */
+            half_day_allowed?: boolean | null;
+            /** Max Consecutive */
+            max_consecutive?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Paid */
+            paid?: boolean | null;
+        };
+        /**
+         * LedgerItem
+         * @description One ledger entry.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         employee_id: Whose balance it changes.
+         *         leave_type_id: Which leave type.
+         *         entry_type: What it records.
+         *         days: Signed days: credits positive, debits negative.
+         *         period: The month (`2026-11`) or year (`2026`) it belongs to.
+         *         ref_type: The kind of record behind it, such as `leave_request`.
+         *         ref_id: That record's id.
+         *         note: Why, for adjustments.
+         *         created_at: When it was written.
+         */
+        LedgerItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Days */
+            days: string;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            entry_type: components["schemas"]["EntryType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Leave Type Id
+             * Format: uuid
+             */
+            leave_type_id: string;
+            /** Note */
+            note: string | null;
+            /** Period */
+            period: string;
+            /** Ref Id */
+            ref_id: string | null;
+            /** Ref Type */
+            ref_type: string | null;
         };
         /**
          * LiveResponse
@@ -1471,6 +3095,71 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
         };
         /**
+         * NotificationItem
+         * @description A notification in the inbox.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         kind: What it is about.
+         *         title: One line.
+         *         body: More detail.
+         *         link: Where in the app it leads.
+         *         created_at: When it arrived.
+         *         read_at: When it was marked read, or `null` while unread.
+         */
+        NotificationItem: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["Topic"];
+            /** Link */
+            link: string | null;
+            /** Read At */
+            read_at: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * NotificationPage
+         * @description One page of the inbox, newest first, with the unread count for the badge.
+         *
+         *     Attributes:
+         *         items: The notifications.
+         *         next_cursor: Pass it as `cursor` for the next page; `null` on the last page.
+         *         unread: How many notifications are unread in total.
+         */
+        NotificationPage: {
+            /** Items */
+            items: components["schemas"]["NotificationItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Unread */
+            unread: number;
+        };
+        /**
+         * NotificationPreferences
+         * @description Which kinds of notification also arrive by (mock) email. In-app is always on.
+         *
+         *     Attributes:
+         *         email_kinds: The kinds that are also emailed.
+         *         available_kinds: Every kind there is.
+         */
+        NotificationPreferences: {
+            /** Available Kinds */
+            available_kinds: components["schemas"]["Topic"][];
+            /** Email Kinds */
+            email_kinds: components["schemas"]["Topic"][];
+        };
+        /**
          * OrgNode
          * @description One person in the org chart, with the people who report to them.
          *
@@ -1486,10 +3175,48 @@ export interface components {
             /** Has More */
             has_more: boolean;
         };
+        /**
+         * OwnLeave
+         * @description One of your own requests that a new request would overlap.
+         *
+         *     Attributes:
+         *         id: The request.
+         *         code: Its code.
+         *         start_date: Its first date.
+         *         end_date: Its last date.
+         *         status: Pending or approved.
+         */
+        OwnLeave: {
+            /** Code */
+            code: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            status: components["schemas"]["RequestStatus"];
+        };
         /** Page[AdminUser] */
         Page_AdminUser_: {
             /** Items */
             items: components["schemas"]["AdminUser"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[Approval] */
+        Page_Approval_: {
+            /** Items */
+            items: components["schemas"]["Approval"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -1500,10 +3227,38 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[Email] */
+        Page_Email_: {
+            /** Items */
+            items: components["schemas"]["Email"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[EmployeeCard] */
         Page_EmployeeCard_: {
             /** Items */
             items: components["schemas"]["EmployeeCard"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[Job] */
+        Page_Job_: {
+            /** Items */
+            items: components["schemas"]["Job"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[LeaveRequest] */
+        Page_LeaveRequest_: {
+            /** Items */
+            items: components["schemas"]["LeaveRequest"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[LedgerItem] */
+        Page_LedgerItem_: {
+            /** Items */
+            items: components["schemas"]["LedgerItem"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -1532,7 +3287,7 @@ export interface components {
          * @description A feature a role may use.
          * @enum {string}
          */
-        Permission: "directory.read" | "employee.private.read" | "employee.write" | "compensation.read" | "attendance.mark" | "leave.apply" | "leave.approve" | "payroll.run" | "payroll.finalize" | "recruiting.read" | "recruiting.write" | "knowledge.manage" | "analytics.query" | "audit.read" | "admin.users" | "admin.settings" | "ai.quality.read" | "mcp.token.manage";
+        Permission: "directory.read" | "employee.private.read" | "employee.write" | "compensation.read" | "attendance.mark" | "leave.apply" | "leave.approve" | "leave.manage" | "payroll.run" | "payroll.finalize" | "recruiting.read" | "recruiting.write" | "knowledge.manage" | "analytics.query" | "audit.read" | "admin.users" | "admin.settings" | "admin.jobs" | "admin.emails" | "ai.quality.read" | "mcp.token.manage";
         /**
          * Persona
          * @description A demo persona the role picker signs in as.
@@ -1573,6 +3328,70 @@ export interface components {
         PersonaLoginRequest: {
             persona: components["schemas"]["Persona"];
         };
+        /**
+         * PreferencesUpdate
+         * @description New email preferences.
+         *
+         *     Attributes:
+         *         email_kinds: The kinds to receive by email; the rest arrive in the app only.
+         */
+        PreferencesUpdate: {
+            /** Email Kinds */
+            email_kinds: components["schemas"]["Topic"][];
+        };
+        /**
+         * Preview
+         * @description What a leave request would cost and whom it would affect; nothing is written.
+         *
+         *     Attributes:
+         *         days: Working days the request takes.
+         *         working_dates: The working dates it takes.
+         *         half_dates: The dates of which only one half is taken.
+         *         holidays_skipped: Holidays in the range, not counted.
+         *         weekends_skipped: Weekend dates in the range, not counted.
+         *         balance_before: The balance now.
+         *         pending_days: Days of other requests of this type still waiting for a decision.
+         *         balance_after: What would be left: balance minus pending minus this request.
+         *         overlaps_own: Your requests that overlap this one.
+         *         team_out: Teammates who are out on any of these dates.
+         *         flags: What to know; see `PreviewFlag`.
+         *         can_apply: Whether the request may be sent as it is.
+         */
+        Preview: {
+            /** Balance After */
+            balance_after: string;
+            /** Balance Before */
+            balance_before: string;
+            /** Can Apply */
+            can_apply: boolean;
+            /** Days */
+            days: string;
+            /** Flags */
+            flags: components["schemas"]["PreviewFlag"][];
+            /** Half Dates */
+            half_dates: string[];
+            /** Holidays Skipped */
+            holidays_skipped: string[];
+            /** Overlaps Own */
+            overlaps_own: components["schemas"]["OwnLeave"][];
+            /** Pending Days */
+            pending_days: string;
+            /** Team Out */
+            team_out: components["schemas"]["Absence"][];
+            /** Weekends Skipped */
+            weekends_skipped: string[];
+            /** Working Dates */
+            working_dates: string[];
+        };
+        /**
+         * PreviewFlag
+         * @description Something about a leave request the applicant or the approver should know.
+         *
+         *     `half_day_not_allowed`, `no_working_days`, `overlaps_own`, `insufficient_balance`,
+         *     `type_inactive` and `out_of_range` stop the request; the others are warnings.
+         * @enum {string}
+         */
+        PreviewFlag: "half_day_not_allowed" | "no_working_days" | "overlaps_own" | "insufficient_balance" | "type_inactive" | "out_of_range" | "over_max_consecutive" | "document_needed" | "negative_balance" | "starts_in_past";
         /**
          * PrivateSelfUpdate
          * @description What people may change in their own private record; `null` clears a field.
@@ -1644,11 +3463,23 @@ export interface components {
             pointer: string;
         };
         /**
+         * ReadAllResult
+         * @description The result of marking everything read.
+         *
+         *     Attributes:
+         *         marked: How many notifications were unread and are now read.
+         */
+        ReadAllResult: {
+            /** Marked */
+            marked: number;
+        };
+        /**
          * ReadyChecks
          * @description The individual readiness checks.
          */
         ReadyChecks: {
             database: components["schemas"]["CheckResult"];
+            jobs: components["schemas"]["JobsCheckResult"];
             migrations: components["schemas"]["MigrationCheckResult"];
             redis: components["schemas"]["CheckResult"];
         };
@@ -1657,7 +3488,7 @@ export interface components {
          * @description Readiness of the API and its dependencies.
          *
          *     Attributes:
-         *         status: `ready`, `degraded` (Redis is down) or `not_ready`.
+         *         status: `ready`, `degraded` (Redis is down or no worker is running) or `not_ready`.
          *         checked_at: When the checks ran, from the application clock.
          *         checks: The individual checks.
          */
@@ -1688,11 +3519,206 @@ export interface components {
             refresh_token: string;
         };
         /**
+         * Regularisation
+         * @description A correction request.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         employee_id: Whose day.
+         *         work_date: The day.
+         *         check_in: The requested clock-in time, local.
+         *         check_out: The requested clock-out time, local.
+         *         mode: The requested mode.
+         *         reason: Why.
+         *         status: Where it stands.
+         *         approval_id: The approval deciding it, while one is open or after it closed.
+         *         created_at: When it was asked for.
+         *         version: For `If-Match`.
+         */
+        Regularisation: {
+            /** Approval Id */
+            approval_id: string | null;
+            /** Check In */
+            check_in: string;
+            /** Check Out */
+            check_out: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            mode: components["schemas"]["WorkMode"];
+            /** Reason */
+            reason: string;
+            status: components["schemas"]["RegularisationStatus"];
+            /** Version */
+            version: number;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /**
+         * RegularisationCreate
+         * @description A correction of a day's attendance.
+         *
+         *     Attributes:
+         *         work_date: The day to correct (today or earlier).
+         *         check_in: The real clock-in time, local.
+         *         check_out: The real clock-out time, local.
+         *         mode: Where you worked.
+         *         reason: Why the record is wrong.
+         */
+        RegularisationCreate: {
+            /** Check In */
+            check_in: string;
+            /** Check Out */
+            check_out: string;
+            /** @default office */
+            mode: components["schemas"]["WorkMode"];
+            /** Reason */
+            reason: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /**
+         * RegularisationStatus
+         * @description Where a correction of attendance stands.
+         * @enum {string}
+         */
+        RegularisationStatus: "pending" | "approved" | "rejected" | "cancelled";
+        /**
+         * RegularisationSubject
+         * @description The attendance correction an approval decides.
+         *
+         *     Attributes:
+         *         work_date: The day.
+         *         check_in: The asked-for clock-in time, local `HH:MM`.
+         *         check_out: The asked-for clock-out time, local `HH:MM`.
+         *         mode: Office or home.
+         *         reason: Why.
+         */
+        RegularisationSubject: {
+            /** Check In */
+            check_in: string;
+            /** Check Out */
+            check_out: string;
+            mode: components["schemas"]["WorkMode"];
+            /** Reason */
+            reason: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /**
+         * RequestStatus
+         * @description Where a leave request stands. A partial withdrawal keeps it `approved`.
+         * @enum {string}
+         */
+        RequestStatus: "pending" | "approved" | "rejected" | "cancelled";
+        /**
          * Role
          * @description What a user may do; each role maps to a set of permissions.
          * @enum {string}
          */
         Role: "employee" | "manager" | "hr" | "admin";
+        /**
+         * SubjectType
+         * @description What an approval decides.
+         * @enum {string}
+         */
+        SubjectType: "leave_request" | "regularisation";
+        /**
+         * TeamBoard
+         * @description A manager's team on one day.
+         *
+         *     Attributes:
+         *         date: The day.
+         *         manager_id: Whose direct reports.
+         *         members: Each report and their day.
+         *         totals: How many members had each status (`null` statuses are not counted).
+         */
+        TeamBoard: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Manager Id
+             * Format: uuid
+             */
+            manager_id: string;
+            /** Members */
+            members: components["schemas"]["TeamMemberDay"][];
+            /** Totals */
+            totals: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * TeamCalendar
+         * @description A team's leave between two dates, from the public availability.
+         *
+         *     Attributes:
+         *         manager_id: The manager whose team it is.
+         *         start: The first date.
+         *         end: The last date.
+         *         members: The manager and their direct reports.
+         *         absences: Their absences that touch the range.
+         */
+        TeamCalendar: {
+            /** Absences */
+            absences: components["schemas"]["Absence"][];
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Manager Id
+             * Format: uuid
+             */
+            manager_id: string;
+            /** Members */
+            members: components["schemas"]["EmployeeCard"][];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
+        /**
+         * TeamMemberDay
+         * @description One team member on the team board.
+         *
+         *     Attributes:
+         *         employee: Who.
+         *         day: Their attendance that day.
+         *         on_leave: Whether approved leave covers the day (from the public availability).
+         */
+        TeamMemberDay: {
+            day: components["schemas"]["AttendanceDay"];
+            employee: components["schemas"]["EmployeeCard"];
+            /** On Leave */
+            on_leave: boolean;
+        };
         /**
          * TokenPair
          * @description A new session's tokens.
@@ -1721,6 +3747,12 @@ export interface components {
             refresh_token: string;
             user: components["schemas"]["Me"];
         };
+        /**
+         * Topic
+         * @description What happened. A topic is also the kind of the notifications and emails it leads to.
+         * @enum {string}
+         */
+        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited";
         /**
          * Transfer
          * @description A job change: new department, manager, office, title or grade, from a date.
@@ -1753,6 +3785,12 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /**
+         * WorkMode
+         * @description Where a person worked.
+         * @enum {string}
+         */
+        WorkMode: "office" | "wfh";
     };
     responses: never;
     parameters: never;
@@ -1762,6 +3800,133 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_admin_emails: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Email_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_admin_jobs: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["JobStatus"] | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Job_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retry_admin_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_admin_users: {
         parameters: {
             query?: {
@@ -1873,6 +4038,438 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_approvals: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ApprovalStatus"] | null;
+                /** @description Only those waiting for your decision (HR: also HR's). */
+                mine?: boolean;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Approval_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decide_approvals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDecisionResult"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDetail"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decide_approval: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_attendance: {
+        parameters: {
+            query?: {
+                /** @description Whose attendance; yours when left out. */
+                employee?: string | null;
+                /** @description The first day; this month's first. */
+                from?: string | null;
+                /** @description The last day; the first day's month end. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonth"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clock_attendance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceDay"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_regularisations: {
+        parameters: {
+            query?: {
+                /** @description Whose; yours when left out. */
+                employee?: string | null;
+                status?: components["schemas"]["RegularisationStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Regularisation"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_regularisation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegularisationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Regularisation"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_regularisation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regularisation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Regularisation"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_team_attendance: {
+        parameters: {
+            query?: {
+                /** @description The day; today by default. */
+                date?: string | null;
+                /** @description Whose team; yours when left out. */
+                manager?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamBoard"];
+                };
             };
             /** @description Validation failed */
             422: {
@@ -2234,6 +4831,51 @@ export interface operations {
             };
         };
     };
+    list_availability: {
+        parameters: {
+            query?: {
+                /** @description The first date. */
+                from?: string | null;
+                /** @description The last date. */
+                to?: string | null;
+                /** @description Only this department. */
+                department?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Absence"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_dashboard_summary: {
         parameters: {
             query?: never;
@@ -2451,6 +5093,601 @@ export interface operations {
             };
         };
     };
+    list_holidays: {
+        parameters: {
+            query?: {
+                /** @description The office; yours when left out. */
+                location?: string | null;
+                year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Holiday"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adjust_leave_balance: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Adjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerItem"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_leave_balances: {
+        parameters: {
+            query?: {
+                /** @description Whose; yours when left out. */
+                employee?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Balances"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_leave_calendar: {
+        parameters: {
+            query?: {
+                /** @description The manager whose team; yours when left out. */
+                team?: string | null;
+                /** @description The first date. */
+                from?: string | null;
+                /** @description The last date. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamCalendar"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_leave_ledger: {
+        parameters: {
+            query?: {
+                /** @description Whose; yours when left out. */
+                employee?: string | null;
+                type?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_LedgerItem_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_leave_requests: {
+        parameters: {
+            query?: {
+                /** @description Only this person's. */
+                employee?: string | null;
+                status?: components["schemas"]["RequestStatus"] | null;
+                /** @description Only your own. */
+                mine?: boolean;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_LeaveRequest_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_leave_request: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveApplication"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveRequest"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_leave_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveRange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_leave_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveRequest"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_leave_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveRequest"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw_leave_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveRequest"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_leave_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveType"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_leave_type: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveType"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_leave_type: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                leave_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveTypeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveType"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_locations: {
         parameters: {
             query?: never;
@@ -2586,6 +5823,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetaResponse"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_notifications: {
+        parameters: {
+            query?: {
+                /** @description Only unread notifications. */
+                unread?: boolean;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_notification_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_notification_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_all_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadAllResult"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_notification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationItem"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Problem details */
@@ -3031,6 +6453,35 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stream_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Problem details */

@@ -521,6 +521,37 @@
   }
 }
 
+/*
+ * Drawers slide in from the edge they sit on: from below on phones, where
+ * they are bottom sheets, and from the right on wider screens.
+ */
+@keyframes drawer-up {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+@keyframes drawer-left {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@utility enter-drawer {
+  animation: drawer-up var(--transition-duration-enter) var(--ease-snappy) both;
+
+  @media (width >= 48rem) {
+    animation-name: drawer-left;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: fade-in;
+    animation-duration: var(--transition-duration-ui);
+  }
+}
+
 /* Bars in charts grow out of their baseline, one after another (set --stagger). */
 @utility grow-bar {
   transform-origin: left center;
