@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewerProvider } from "@/components/session/viewer-provider";
-import { ADMIN_NAV, breadcrumbFor, isActiveLink, visibleTo } from "@/components/shell/navigation";
+import { ADMIN_NAV, TIME_NAV, UPCOMING_AREAS, breadcrumbFor, isActiveLink, visibleTo } from "@/components/shell/navigation";
 import { Sidebar } from "@/components/shell/sidebar";
 import type { Permission, Role } from "@/lib/api/types";
 import type { Viewer } from "@/lib/session/viewer";
@@ -16,8 +16,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
 const PERMISSIONS: Record<Role, Permission[]> = {
   employee: ["directory.read", "leave.apply"],
   manager: ["directory.read", "leave.apply", "leave.approve", "employee.private.read"],
-  hr: ["directory.read", "employee.write", "employee.private.read", "compensation.read", "audit.read"],
-  admin: ["directory.read", "employee.write", "audit.read", "admin.users", "admin.settings"],
+  hr: ["directory.read", "leave.approve", "leave.manage", "employee.write", "employee.private.read", "compensation.read", "audit.read"],
+  admin: ["directory.read", "leave.approve", "employee.write", "audit.read", "admin.users", "admin.settings", "admin.jobs", "admin.emails"],
 };
 
 function viewer(role: Role): Viewer {
@@ -30,7 +30,7 @@ async function renderSidebar(role: Role) {
     render(
       <ViewerProvider viewer={Promise.resolve(viewer(role))}>
         <Suspense>
-          <Sidebar version="0.2.0" release="Identity and Org" />
+          <Sidebar version="0.3.0" release="Time, Leave and Approvals" />
         </Suspense>
       </ViewerProvider>,
     );
@@ -47,7 +47,19 @@ describe("visibleTo", () => {
     expect(labels("employee")).toEqual([]);
     expect(labels("manager")).toEqual([]);
     expect(labels("hr")).toEqual(["Audit log"]);
-    expect(labels("admin")).toEqual(["Audit log", "Users and roles"]);
+    expect(labels("admin")).toEqual(["Audit log", "Users and roles", "Email outbox", "Background jobs"]);
+  });
+
+  it("offers attendance and leave to everyone, and the approvals inbox to the roles that decide", () => {
+    const labels = (role: Role) => visibleTo(viewer(role), TIME_NAV).map((link) => link.label);
+    expect(labels("employee")).toEqual(["Attendance", "Leave"]);
+    expect(labels("manager")).toEqual(["Attendance", "Leave", "Approvals"]);
+    expect(labels("hr")).toEqual(["Attendance", "Leave", "Approvals"]);
+    expect(labels("admin")).toEqual(["Attendance", "Leave", "Approvals"]);
+  });
+
+  it("no longer lists time, leave or approvals as arriving next", () => {
+    expect(UPCOMING_AREAS.map((area) => area.label)).toEqual(["Payroll", "Recruiting", "Vera"]);
   });
 });
 
@@ -56,7 +68,7 @@ describe("the sidebar", () => {
     ["employee", []],
     ["manager", []],
     ["hr", ["Audit log"]],
-    ["admin", ["Audit log", "Users and roles"]],
+    ["admin", ["Audit log", "Users and roles", "Email outbox", "Background jobs"]],
   ] as const)("shows a %s the admin links %j", async (role, expected) => {
     await renderSidebar(role);
     const main = screen.getByRole("navigation", { name: "Main" });
@@ -71,6 +83,15 @@ describe("the sidebar", () => {
     const admin = within(main).queryByRole("list", { name: "Admin" });
     const adminLabels = admin ? within(admin).getAllByRole("link").map((link) => link.textContent) : [];
     expect(adminLabels).toEqual(expected);
+  });
+
+  it.each([
+    ["employee", ["Attendance", "Leave"]],
+    ["manager", ["Attendance", "Leave", "Approvals"]],
+  ] as const)("shows a %s the time and leave links %j", async (role, expected) => {
+    await renderSidebar(role);
+    const time = within(screen.getByRole("navigation", { name: "Main" })).getByRole("list", { name: "Time and leave" });
+    expect(within(time).getAllByRole("link").map((link) => link.textContent)).toEqual(expected);
   });
 
   it("marks the page being shown, and only that one", async () => {
@@ -97,5 +118,9 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(breadcrumbFor("/app/people/mosaic")).toEqual(["People", "Mosaic"]);
     expect(breadcrumbFor("/app/people/0193a7c2-0000-7000-8000-000000000001")).toEqual(["People", "Profile"]);
     expect(breadcrumbFor("/app/admin/audit")).toEqual(["Audit log"]);
+    expect(breadcrumbFor("/app/attendance/team")).toEqual(["Attendance", "Team board"]);
+    expect(breadcrumbFor("/app/leave/calendar")).toEqual(["Leave", "Team calendar"]);
+    expect(breadcrumbFor("/app/approvals")).toEqual(["Approvals"]);
+    expect(breadcrumbFor("/app/admin/jobs")).toEqual(["Background jobs"]);
   });
 });

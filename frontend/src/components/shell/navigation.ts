@@ -4,7 +4,10 @@ import {
   Briefcase,
   Building2,
   CalendarDays,
+  Clock,
   LayoutGrid,
+  ListChecks,
+  Mail,
   Network,
   ScrollText,
   Stamp,
@@ -26,29 +29,52 @@ export interface NavLink {
   exact?: boolean;
 }
 
+const HOME: NavLink = { href: "/app", label: "Command Center", icon: LayoutGrid, exact: true };
+const PEOPLE: NavLink = { href: "/app/people", label: "People", icon: Users };
+const ATTENDANCE: NavLink = { href: "/app/attendance", label: "Attendance", icon: Clock };
+const LEAVE: NavLink = { href: "/app/leave", label: "Leave", icon: CalendarDays };
+
 /** The pages everyone signed in can use, in sidebar order. */
 export const WORKSPACE_NAV: readonly NavLink[] = [
-  { href: "/app", label: "Command Center", icon: LayoutGrid, exact: true },
-  { href: "/app/people", label: "People", icon: Users },
+  HOME,
+  PEOPLE,
   { href: "/app/org", label: "Org chart", icon: Network },
   { href: "/app/departments", label: "Departments", icon: Building2 },
 ];
 
+/** Attendance and leave are everyone's; the approvals inbox belongs to the people who decide. */
+export const TIME_NAV: readonly NavLink[] = [
+  ATTENDANCE,
+  LEAVE,
+  { href: "/app/approvals", label: "Approvals", icon: Stamp, requires: "leave.approve" },
+];
+
 /**
  * Pages for some roles only: the audit log for HR and admins, user
- * management for admins. Hiding a link is a courtesy, not the protection:
- * the API refuses these requests from anyone else, and the pages say so.
+ * management, the email outbox and the background jobs for admins. Hiding a
+ * link is a courtesy, not the protection: the API refuses these requests
+ * from anyone else, and the pages say so.
  */
 export const ADMIN_NAV: readonly NavLink[] = [
   { href: "/app/admin/audit", label: "Audit log", icon: ScrollText, requires: "audit.read" },
   { href: "/app/admin/users", label: "Users and roles", icon: UserCog, requires: "admin.users" },
+  { href: "/app/admin/emails", label: "Email outbox", icon: Mail, requires: "admin.emails" },
+  { href: "/app/admin/jobs", label: "Background jobs", icon: ListChecks, requires: "admin.jobs" },
 ];
 
 export const SYSTEM_NAV: readonly NavLink[] = [{ href: "/status", label: "System status", icon: Activity }];
 
+/** The four pages on the phone's bottom bar; the rest are in the account menu there. */
+export const BOTTOM_NAV: readonly NavLink[] = [HOME, PEOPLE, ATTENDANCE, LEAVE];
+
 /** The links in `links` that `viewer` may use. */
 export function visibleTo(viewer: Viewer, links: readonly NavLink[]): NavLink[] {
   return links.filter((link) => link.requires === undefined || can(viewer, link.requires));
+}
+
+/** The links of `links` that need no permission, for the first paint before the viewer is known. */
+export function openToAll(links: readonly NavLink[]): NavLink[] {
+  return links.filter((link) => link.requires === undefined);
 }
 
 export interface UpcomingArea {
@@ -61,8 +87,6 @@ export interface UpcomingArea {
 
 /** Areas still being built. They are listed as text, never as links. */
 export const UPCOMING_AREAS: readonly UpcomingArea[] = [
-  { label: "Time and leave", summary: "Attendance, leave balances and requests.", icon: CalendarDays },
-  { label: "Approvals", summary: "One inbox for every decision that needs a person.", icon: Stamp },
   { label: "Payroll", summary: "Rule-driven pay runs that a second person signs off.", icon: Banknote },
   { label: "Recruiting", summary: "Openings, a hiring pipeline, interviews and offers.", icon: Briefcase },
   { label: "Vera", summary: "The AI copilot: it proposes, explains its reasons and waits for approval." },
@@ -76,11 +100,13 @@ export function isActiveLink(pathname: string, link: Pick<NavLink, "href" | "exa
 const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/app/people/mosaic", label: "Mosaic" },
   { prefix: "/app/people/", label: "Profile" },
+  { prefix: "/app/attendance/team", label: "Team board" },
+  { prefix: "/app/leave/calendar", label: "Team calendar" },
 ];
 
 /** The breadcrumb trail for the page at `pathname`, for the topbar. */
 export function breadcrumbFor(pathname: string): string[] {
-  const links = [...WORKSPACE_NAV, ...ADMIN_NAV, ...SYSTEM_NAV];
+  const links = [...WORKSPACE_NAV, ...TIME_NAV, ...ADMIN_NAV, ...SYSTEM_NAV];
   const section = links.find((link) => isActiveLink(pathname, link));
   const subpage = SUBPAGE_LABELS.find(({ prefix }) => pathname.startsWith(prefix));
   return [section?.label, subpage?.label].filter((label): label is string => label !== undefined);

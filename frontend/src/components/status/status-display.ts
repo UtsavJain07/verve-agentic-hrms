@@ -7,6 +7,7 @@ import {
   GitCommitHorizontal,
   Globe,
   Hourglass,
+  ListChecks,
   LoaderCircle,
   Server,
   TriangleAlert,
@@ -38,6 +39,8 @@ export const CHECK_STATUS_DISPLAY: Record<CheckStatus, Display> = {
   pending: { icon: Hourglass, iconClass: "text-marigold", accent: "marigold" },
   disabled: { icon: CircleMinus, iconClass: "text-fg-muted" },
   unknown: { icon: CircleHelp, iconClass: "text-fg-muted" },
+  // Degraded is not down: Verve keeps serving, so it gets a warning, never the failure colour.
+  degraded: { icon: TriangleAlert, iconClass: "text-marigold", accent: "marigold" },
 };
 
 export const OVERALL_DISPLAY: Record<OverallState, Display> = {
@@ -56,22 +59,21 @@ export const COMPONENT_DISPLAY: Record<ComponentId, { icon: LucideIcon; role: st
   database: { icon: Database, role: "PostgreSQL, where every record lives." },
   migrations: { icon: GitCommitHorizontal, role: "Keeps the database schema in step with the code." },
   redis: { icon: Zap, role: "An optional cache. Verve keeps working without it." },
+  jobs: { icon: ListChecks, role: "The background worker that sends notifications and emails. Work waits safely until it runs." },
 };
 
-/**
- * Where each tile sits in the status grid: two columns on small screens, and
- * on large ones three across the top with the two wider tiles below.
- */
+/** Where each tile sits in the status grid: two columns on small screens, and three across on large ones. */
 export const TILE_SPAN: Record<ComponentId, string> = {
   web: "lg:col-span-2",
   api: "lg:col-span-2",
   database: "lg:col-span-2",
-  migrations: "lg:col-span-3",
-  redis: "sm:col-span-2 lg:col-span-3",
+  migrations: "lg:col-span-2",
+  redis: "lg:col-span-2",
+  jobs: "lg:col-span-2",
 };
 
 /** The tiles in display order, for skeletons drawn before the first answer. */
-export const COMPONENT_ORDER: readonly ComponentId[] = ["web", "api", "database", "migrations", "redis"];
+export const COMPONENT_ORDER: readonly ComponentId[] = ["web", "api", "database", "migrations", "redis", "jobs"];
 
 /** A check counts as settled when it passes, or is switched off on purpose. */
 export function isSettled(status: CheckStatus): boolean {

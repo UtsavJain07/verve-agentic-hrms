@@ -21,7 +21,7 @@ export type ReadinessResult =
 /** The one-word verdict for the whole system, shown in the status banner. */
 export type OverallState = "checking" | "operational" | "degraded" | "not_ready" | "unreachable" | "offline";
 
-export type ComponentId = "web" | "api" | "database" | "migrations" | "redis";
+export type ComponentId = "web" | "api" | "database" | "migrations" | "redis" | "jobs";
 
 /** One tile on the status page. */
 export interface ComponentStatus {
@@ -34,4 +34,6 @@ export interface ComponentStatus {
   latencyMs: number | null;
   /** Schema revisions, for the migrations check only: where the database is, and the newest this build knows. */
   revision?: { current: string | null; head: string };
+  /** For the jobs check only: how many workers are alive, and when one last checked in. */
+  workers?: { count: number; lastHeartbeatAt: string | null };
 }

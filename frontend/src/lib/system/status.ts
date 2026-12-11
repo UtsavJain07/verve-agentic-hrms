@@ -20,6 +20,7 @@ export const COMPONENT_NAMES: Record<ComponentId, string> = {
   database: "Database",
   migrations: "Migrations",
   redis: "Redis",
+  jobs: "Jobs",
 };
 
 export const CHECK_STATUS_LABELS: Record<CheckStatus, string> = {
@@ -28,6 +29,7 @@ export const CHECK_STATUS_LABELS: Record<CheckStatus, string> = {
   disabled: "Disabled",
   pending: "Pending",
   unknown: "Unknown",
+  degraded: "Degraded",
 };
 
 const OVERALL_FROM_REPORT: Record<ReadyStatus, OverallState> = {
@@ -70,14 +72,15 @@ function awaitingApi(detail: string): ComponentStatus[] {
     component("database", "unknown", detail),
     component("migrations", "unknown", detail),
     component("redis", "unknown", detail),
+    component("jobs", "unknown", detail),
   ];
 }
 
-/** One entry per tile, always in the same order: Web, API, Database, Migrations, Redis. */
+/** One entry per tile, always in the same order: Web, API, Database, Migrations, Redis, Jobs. */
 export function deriveComponents(result: ReadinessResult): ComponentStatus[] {
   switch (result.kind) {
     case "report": {
-      const { database, migrations, redis } = result.report.checks;
+      const { database, migrations, redis, jobs } = result.report.checks;
       return [
         component("web", "ok"),
         component("api", "ok", null, result.roundTripMs),
@@ -87,6 +90,10 @@ export function deriveComponents(result: ReadinessResult): ComponentStatus[] {
           revision: { current: migrations.current, head: migrations.head },
         },
         component("redis", redis.status, redis.detail, redis.latency_ms),
+        {
+          ...component("jobs", jobs.status, jobs.detail, jobs.latency_ms),
+          workers: { count: jobs.workers, lastHeartbeatAt: jobs.last_heartbeat_at },
+        },
       ];
     }
     case "problem":
@@ -104,9 +111,14 @@ export function deriveComponents(result: ReadinessResult): ComponentStatus[] {
   }
 }
 
-function listFailing(components: readonly ComponentStatus[]): string {
+/** Checks that stop Verve serving requests. */
+const BLOCKING: readonly CheckStatus[] = ["error", "pending"];
+/** Checks that need attention while Verve keeps serving: a degraded check is not a failed one. */
+const NEEDS_ATTENTION: readonly CheckStatus[] = [...BLOCKING, "degraded"];
+
+function listFailing(components: readonly ComponentStatus[], statuses: readonly CheckStatus[]): string {
   return components
-    .filter((item) => item.status === "error" || item.status === "pending")
+    .filter((item) => statuses.includes(item.status))
     .map((item) => `${item.name} (${item.detail ?? CHECK_STATUS_LABELS[item.status].toLowerCase()})`)
     .join(", ");
 }
@@ -124,12 +136,12 @@ export function describeOverall(
     case "degraded":
       return {
         title: "Degraded",
-        description: `Verve is serving requests, but some checks are failing: ${listFailing(components)}.`,
+        description: `Verve is serving requests, but some checks need attention: ${listFailing(components, NEEDS_ATTENTION)}.`,
       };
     case "not_ready":
       return {
         title: "Not ready",
-        description: `Verve cannot serve requests until these pass: ${listFailing(components)}.`,
+        description: `Verve cannot serve requests until these pass: ${listFailing(components, BLOCKING)}.`,
       };
     case "unreachable":
       return { title: "API unreachable", description: "This web app is running, but it cannot reach the API." };

@@ -9,6 +9,7 @@ export function readyReport(overrides: Partial<ReadyResponse> = {}): ReadyRespon
       database: { status: "ok", latency_ms: 1.8, detail: null },
       migrations: { status: "ok", latency_ms: 0.9, detail: null, current: "0001", head: "0001" },
       redis: { status: "ok", latency_ms: 0.4, detail: null },
+      jobs: { status: "ok", latency_ms: 1.1, detail: null, last_heartbeat_at: "2026-12-10T04:29:55Z", workers: 1 },
     },
     ...overrides,
   };

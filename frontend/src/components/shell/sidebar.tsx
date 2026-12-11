@@ -8,7 +8,7 @@ import { AgentMark } from "@/components/verve/agent-mark";
 import { BrandLink } from "@/components/verve/brand-link";
 
 import { LiveNavList } from "./nav-list";
-import { ADMIN_NAV, SYSTEM_NAV, UPCOMING_AREAS, WORKSPACE_NAV, visibleTo } from "./navigation";
+import { ADMIN_NAV, SYSTEM_NAV, TIME_NAV, UPCOMING_AREAS, WORKSPACE_NAV, openToAll, visibleTo } from "./navigation";
 
 /** The admin links this viewer may use; nothing at all for roles without any. */
 function AdminLinks() {
@@ -16,12 +16,17 @@ function AdminLinks() {
   return links.length > 0 ? <LiveNavList title="Admin" links={links} /> : null;
 }
 
+/** Attendance and leave, plus the approvals inbox for the roles that decide. */
+function TimeLinks() {
+  return <LiveNavList title="Time and leave" links={visibleTo(useViewer(), TIME_NAV)} />;
+}
+
 /**
  * The desktop sidebar (768 px and wider). Below that, BottomNav takes over.
  * The workspace links are the same for everyone and arrive with the first
- * paint; the admin links depend on the viewer's role and appear a moment
- * later. The lower block is pinned to the bottom, so it never moves when
- * they do.
+ * paint; the approvals and admin links depend on the viewer's role and
+ * appear a moment later. The lower block is pinned to the bottom, so it
+ * never moves when they do.
  */
 export function Sidebar({ version, release }: { version: string; release: string }) {
   return (
@@ -30,6 +35,9 @@ export function Sidebar({ version, release }: { version: string; release: string
 
       <nav aria-label="Main" className="flex flex-col gap-6">
         <LiveNavList title="Workspace" links={WORKSPACE_NAV} />
+        <Suspense fallback={<LiveNavList title="Time and leave" links={openToAll(TIME_NAV)} />}>
+          <TimeLinks />
+        </Suspense>
         <Suspense fallback={null}>
           <AdminLinks />
         </Suspense>

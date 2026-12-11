@@ -5,7 +5,7 @@ import { m } from "motion/react";
 import { lockInVariants } from "@/components/motion/presets";
 import { useReducedMotion } from "@/components/motion/reduced-motion";
 import { Tile } from "@/components/verve/tile";
-import { formatLatency } from "@/lib/system/format";
+import { formatClockTime, formatLatency } from "@/lib/system/format";
 import { CHECK_STATUS_LABELS } from "@/lib/system/status";
 import type { ComponentStatus } from "@/lib/system/types";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,7 @@ interface Fact {
   mono: boolean;
 }
 
-/** The label/value pairs at the foot of a tile: why it is not healthy, how long it took, which schema revision. */
+/** The label/value pairs at the foot of a tile: why it is not healthy, how long it took, which schema revision, which workers. */
 function factsFor(component: ComponentStatus): Fact[] {
   const facts: Fact[] = [];
   if (component.detail) {
@@ -41,6 +41,11 @@ function factsFor(component: ComponentStatus): Fact[] {
   if (component.revision) {
     facts.push({ label: "Current", value: component.revision.current ?? "none", mono: true });
     facts.push({ label: "Head", value: component.revision.head, mono: true });
+  }
+  if (component.workers) {
+    facts.push({ label: "Workers", value: String(component.workers.count), mono: true });
+    const { lastHeartbeatAt } = component.workers;
+    facts.push({ label: "Last heartbeat", value: lastHeartbeatAt ? formatClockTime(lastHeartbeatAt) : "never", mono: true });
   }
   return facts;
 }

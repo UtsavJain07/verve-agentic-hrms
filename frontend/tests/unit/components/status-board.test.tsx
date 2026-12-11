@@ -66,9 +66,10 @@ describe("StatusBoard", () => {
     const banner = await bannerInState("operational");
     const liveRegion = banner.querySelector("[aria-live='polite']");
     expect(liveRegion?.textContent).toContain("All systems operational");
-    for (const id of ["web", "api", "database", "migrations", "redis"]) {
+    for (const id of ["web", "api", "database", "migrations", "redis", "jobs"]) {
       expect(checkTile(id).getByText("Operational")).toBeTruthy();
     }
+    expect(checkTile("jobs").getByText("Workers")).toBeTruthy();
     expect(checkTile("migrations").getAllByText("0001")).toHaveLength(2);
     expect(await screen.findByText("Thursday, 10 December 2026")).toBeTruthy();
     expect(screen.getByText("0123456")).toBeTruthy();
@@ -86,7 +87,7 @@ describe("StatusBoard", () => {
     expect(checkTile("web").getByText("Operational")).toBeTruthy();
     expect(checkTile("api").getByText("Failing")).toBeTruthy();
     expect(checkTile("api").getByText("unreachable")).toBeTruthy();
-    for (const id of ["database", "migrations", "redis"]) {
+    for (const id of ["database", "migrations", "redis", "jobs"]) {
       expect(checkTile(id).getByText("Unknown")).toBeTruthy();
     }
     expect(await screen.findByTestId("meta-unavailable")).toBeTruthy();
@@ -110,6 +111,27 @@ describe("StatusBoard", () => {
     expect(within(banner).getByText(/Migrations \(migrations pending\)/)).toBeTruthy();
     expect(checkTile("migrations").getByText("Pending")).toBeTruthy();
     expect(checkTile("migrations").getByText("none")).toBeTruthy();
+  });
+
+  it("shows a missing worker as degraded, not down", async () => {
+    const report = readyReport({
+      status: "degraded",
+      checks: {
+        ...readyReport().checks,
+        jobs: { status: "degraded", latency_ms: 2.4, detail: "no worker running", last_heartbeat_at: null, workers: 0 },
+      },
+    });
+    network.answers.set("/api/proxy/health/ready", json(report));
+    network.answers.set("/api/proxy/meta", json(META));
+
+    renderWithQueries(<StatusBoard webVersion="0.1.0" />);
+
+    const banner = await bannerInState("degraded");
+    expect(within(banner).getByText(/Jobs \(no worker running\)/)).toBeTruthy();
+    expect(checkTile("jobs").getByText("Degraded")).toBeTruthy();
+    expect(checkTile("jobs").queryByText("Failing")).toBeNull();
+    expect(checkTile("jobs").getByText("never")).toBeTruthy();
+    expect(checkTile("api").getByText("Operational")).toBeTruthy();
   });
 
   it("says so when the browser gets no answer at all", async () => {
@@ -141,7 +163,7 @@ describe("CompactHealth", () => {
 
     const summary = within(screen.getByTestId("compact-health"));
     expect(summary.getByText("Checking systems")).toBeTruthy();
-    for (const name of ["Web", "API", "Database", "Migrations", "Redis"]) {
+    for (const name of ["Web", "API", "Database", "Migrations", "Redis", "Jobs"]) {
       expect(summary.getByText(name)).toBeTruthy();
     }
   });

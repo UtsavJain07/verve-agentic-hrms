@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 
 import { CommandLauncher } from "@/components/command/command-launcher";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { BrandLink } from "@/components/verve/brand-link";
 
@@ -31,7 +32,7 @@ function CurrentBreadcrumb() {
   return <Breadcrumb trail={breadcrumbFor(usePathname())} />;
 }
 
-/** The bar above every app page: where you are, search (⌘K), the theme switch and the account menu. */
+/** The bar above every app page: where you are, search (⌘K), the theme switch, notifications and the account menu. */
 export function Topbar() {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-grout bg-bg/85 px-4 backdrop-blur-md sm:px-6 lg:px-10">
@@ -43,6 +44,7 @@ export function Topbar() {
       <div className="flex items-center gap-2">
         <CommandLauncher />
         <ThemeToggle />
+        <NotificationBell />
         {/* The avatar needs the viewer; a same-size placeholder keeps the bar still meanwhile. */}
         <Suspense fallback={<span aria-hidden className="size-9 rounded-tile bg-surface-2" />}>
           <UserMenu />

@@ -25,6 +25,17 @@ const notReady: ReadinessResult = {
     },
   }),
 };
+const noWorker: ReadinessResult = {
+  kind: "report",
+  roundTripMs: 11,
+  report: readyReport({
+    status: "degraded",
+    checks: {
+      ...readyReport().checks,
+      jobs: { status: "degraded", latency_ms: 2.2, detail: "no worker running", last_heartbeat_at: null, workers: 0 },
+    },
+  }),
+};
 const unreachable: ReadinessResult = { kind: "problem", problem: UPSTREAM_DOWN, roundTripMs: 4 };
 const apiFailed: ReadinessResult = {
   kind: "problem",
@@ -47,7 +58,7 @@ describe("deriveOverallState", () => {
 });
 
 describe("deriveComponents", () => {
-  it("always lists the same five checks in order", () => {
+  it("always lists the same six checks in order", () => {
     for (const result of [ready, degraded, notReady, unreachable, apiFailed, { kind: "offline" } as const]) {
       expect(deriveComponents(result).map((component) => component.name)).toEqual([
         "Web",
@@ -55,6 +66,7 @@ describe("deriveComponents", () => {
         "Database",
         "Migrations",
         "Redis",
+        "Jobs",
       ]);
     }
   });
@@ -70,6 +82,19 @@ describe("deriveComponents", () => {
       revision: { current: null, head: "0001" },
     });
     expect(redis).toMatchObject({ status: "ok" });
+  });
+
+  it("reports how many workers are alive and when one last checked in", () => {
+    expect(deriveComponents(ready)[5]).toMatchObject({
+      id: "jobs",
+      status: "ok",
+      workers: { count: 1, lastHeartbeatAt: "2026-12-10T04:29:55Z" },
+    });
+    expect(deriveComponents(noWorker)[5]).toMatchObject({
+      status: "degraded",
+      detail: "no worker running",
+      workers: { count: 0, lastHeartbeatAt: null },
+    });
   });
 
   it("marks the API as failing and the rest unknown when the API is unreachable", () => {
@@ -95,6 +120,24 @@ describe("describeOverall", () => {
     const { title, description } = describeOverall("degraded", deriveComponents(degraded));
     expect(title).toBe("Degraded");
     expect(description).toContain("Redis (timed out)");
+  });
+
+  it("treats a missing worker as degraded, never as down", () => {
+    expect(deriveOverallState(noWorker)).toBe("degraded");
+    const { title, description } = describeOverall("degraded", deriveComponents(noWorker));
+    expect(title).toBe("Degraded");
+    expect(description).toContain("Verve is serving requests");
+    expect(description).toContain("Jobs (no worker running)");
+  });
+
+  it("lists only blocking checks when Verve is not ready", () => {
+    const components = deriveComponents({
+      ...notReady,
+      report: { ...notReady.report, checks: { ...notReady.report.checks, jobs: noWorker.report.checks.jobs } },
+    } as ReadinessResult);
+    const { description } = describeOverall("not_ready", components);
+    expect(description).toContain("Migrations (migrations pending)");
+    expect(description).not.toContain("Jobs");
   });
 
   it("lists pending checks as blocking readiness", () => {

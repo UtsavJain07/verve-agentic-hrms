@@ -12,7 +12,7 @@ import { initialsOf } from "@/lib/people/names";
 import { ROLE_LABELS } from "@/lib/session/viewer";
 import { cn } from "@/lib/utils";
 
-import { ADMIN_NAV, SYSTEM_NAV, visibleTo } from "./navigation";
+import { ADMIN_NAV, BOTTOM_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo } from "./navigation";
 
 const ITEM =
   "flex h-10 w-full items-center gap-3 rounded-tile px-3 text-md text-fg-muted transition-colors duration-hover hover:bg-surface-3 hover:text-fg";
@@ -30,7 +30,10 @@ export function UserMenu() {
   const [signingOut, setSigningOut] = useState(false);
   const name = viewer.employee?.name ?? viewer.email;
   const color = viewer.employee?.tileColor ?? "#8c9bb0";
-  const extraLinks = [...visibleTo(viewer, ADMIN_NAV), ...SYSTEM_NAV];
+  // On phones, every page the bottom bar has no room for.
+  const extraLinks = [...WORKSPACE_NAV, ...visibleTo(viewer, TIME_NAV), ...visibleTo(viewer, ADMIN_NAV), ...SYSTEM_NAV].filter(
+    (link) => !BOTTOM_NAV.includes(link),
+  );
 
   /** Links navigate inside the app, so the open menu is closed by hand. */
   const close = () => menuRef.current?.hidePopover();
@@ -56,7 +59,7 @@ export function UserMenu() {
         ref={menuRef}
         id={menuId}
         popover="auto"
-        className="popover-pop fixed inset-auto top-[4.25rem] right-4 m-0 w-72 rounded-card border border-grout-strong bg-surface-2 p-2 text-fg shadow-glaze"
+        className="popover-pop fixed inset-auto top-[4.25rem] right-4 m-0 max-h-[calc(100dvh-5.5rem)] w-72 overflow-y-auto overscroll-contain rounded-card border border-grout-strong bg-surface-2 p-2 text-fg shadow-glaze"
       >
         <div className="flex items-center gap-3 p-3">
           <TileAvatar name={name} color={color} size="md" />

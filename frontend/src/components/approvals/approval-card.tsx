@@ -1,0 +1,141 @@
+"use client";
+
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { m, type Variants } from "motion/react";
+import { Check, Clock3, LoaderCircle, X } from "lucide-react";
+
+import { InlineProblem } from "@/components/feedback/inline-problem";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TextAreaField } from "@/components/ui/text-area-field";
+import { Stamp } from "@/components/verve/stamp";
+import { TileAvatar } from "@/components/verve/tile-avatar";
+import type { Approval, ApprovalDetail, Decision } from "@/lib/api/types";
+import { dueText, reasonOf, subjectOf } from "@/lib/approvals/format";
+import { approvalDetailOptions } from "@/lib/approvals/queries";
+import { useMinuteClock } from "@/lib/browser/use-minute-clock";
+import { firstNameOf } from "@/lib/people/names";
+
+import { ImpactBrief } from "./impact-brief";
+
+/** How the card on top leaves: thrown off the stack once decided, or put back when moving on. */
+export type ExitWay = "decided" | "moved";
+
+/*
+ * A new card rises from the stack behind it. A decided card is thrown off to
+ * the side (above the next one, so the throw stays visible); a card you move
+ * past sinks back. With reduced motion only the fades remain.
+ */
+const CARD_VARIANTS: Variants = {
+  waiting: { opacity: 0, y: 18, scale: 0.96 },
+  shown: { opacity: 1, y: 0, scale: 1, x: 0, rotate: 0 },
+  gone: (way: ExitWay) =>
+    way === "decided"
+      ? { opacity: 0, x: "110%", rotate: 7, zIndex: 20, transition: { duration: 0.34, ease: [0.55, 0, 1, 0.45] } }
+      : { opacity: 0, y: 18, scale: 0.96, transition: { duration: 0.16 } },
+};
+
+/** Room for a note: the API's limit. */
+const NOTE_MAX = 500;
+
+interface ApprovalCardProps {
+  approval: Approval;
+  /** "Request 1 of 3". */
+  position: string;
+  note: string;
+  onNoteChange: (note: string) => void;
+  onDecide: (decision: Decision) => void;
+  /** The decision on its way to the API for this card, if any. */
+  pending: Decision | null;
+  /** The decision the API accepted: the stamp lands on the card. */
+  stamp: Decision | null;
+}
+
+/** The request on top of the stack: who asks for what, what it would mean, and the decision. */
+export function ApprovalCard({ approval, position, note, onNoteChange, onDecide, pending, stamp }: ApprovalCardProps) {
+  const detail = useQuery(approvalDetailOptions(approval.id));
+  const due = dueText(approval.due_at, useMinuteClock());
+  const requester = approval.requested_by;
+  const reason = reasonOf(approval);
+  const locked = pending !== null || stamp !== null;
+  const headingId = `approval-${approval.id}`;
+
+  return (
+    <m.article
+      tabIndex={-1}
+      aria-labelledby={headingId}
+      data-testid="approval-card"
+      data-approval-id={approval.id}
+      variants={CARD_VARIANTS}
+      initial="waiting"
+      animate="shown"
+      exit="gone"
+      className="glaze relative z-10 flex flex-col gap-5 rounded-card p-5 sm:p-6"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <TileAvatar name={requester.name} color={requester.tile_color} />
+          <div className="flex min-w-0 flex-col">
+            <h2 id={headingId} className="text-lg text-fg">
+              {requester.name}
+            </h2>
+            <p className="text-sm text-fg-muted">
+              {requester.title}, {requester.department.name}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-fg-muted">{position}</span>
+          <Badge tone={due.overdue ? "danger" : "neutral"}>
+            <Clock3 aria-hidden />
+            {due.text}
+          </Badge>
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-xl text-fg" data-testid="approval-subject">
+          {subjectOf(approval)}
+        </p>
+        {reason && <p className="border-l-2 border-grout-strong pl-3 text-md text-fg-muted">“{reason}”</p>}
+      </div>
+
+      <BriefOf detail={detail} />
+
+      <TextAreaField
+        label={`Note to ${firstNameOf(requester.name, requester.preferred_name)} (optional)`}
+        hint="Sent with your decision."
+        rows={2}
+        maxLength={NOTE_MAX}
+        value={note}
+        onChange={(event) => onNoteChange(event.target.value)}
+        disabled={locked}
+      />
+
+      <div className="flex flex-wrap justify-end gap-3">
+        <Button type="button" variant="secondary" aria-keyshortcuts="R" disabled={locked} onClick={() => onDecide("reject")}>
+          {pending === "reject" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden />}
+          Reject
+        </Button>
+        <Button type="button" aria-keyshortcuts="A" disabled={locked} onClick={() => onDecide("approve")}>
+          {pending === "approve" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden />}
+          Approve
+        </Button>
+      </div>
+
+      {stamp && <Stamp decision={stamp} />}
+    </m.article>
+  );
+}
+
+/** The impact brief once it has loaded. Corrections to attendance have none. */
+function BriefOf({ detail }: { detail: UseQueryResult<ApprovalDetail> }) {
+  if (detail.isPending) {
+    return <Skeleton className="h-64" />;
+  }
+  if (detail.isError) {
+    return <InlineProblem error={detail.error} onRetry={() => void detail.refetch()} />;
+  }
+  return detail.data.impact ? <ImpactBrief impact={detail.data.impact} /> : null;
+}

@@ -6,12 +6,12 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-import { WORKSPACE_NAV, isActiveLink } from "./navigation";
+import { BOTTOM_NAV, isActiveLink } from "./navigation";
 
 function BottomNavLinks({ pathname }: { pathname: string | null }) {
   return (
     <ul className="mx-auto flex max-w-md items-stretch justify-around">
-      {WORKSPACE_NAV.map((link) => {
+      {BOTTOM_NAV.map((link) => {
         const { href, label, icon: Icon } = link;
         const active = pathname !== null && isActiveLink(pathname, link);
         return (
@@ -41,8 +41,8 @@ function CurrentBottomNavLinks() {
 
 /**
  * Bottom navigation for screens narrower than 768 px, where the sidebar is
- * hidden. It holds the four workspace pages; the admin pages and the status
- * page are in the account menu there. On pages whose address holds an id,
+ * hidden. It holds the four pages used most; the others are in the account
+ * menu there. On pages whose address holds an id,
  * the plain links come first and the current one is marked a moment later.
  */
 export function BottomNav() {

@@ -1,0 +1,88 @@
+import type { Approval, ApprovalsPage, BulkDecisionResult, BulkItemResult } from "@/lib/api/types";
+import { describeFailure, describeProblem, isProblemOf } from "@/lib/problem-messages";
+
+/*
+ * What happens to the inbox around a decision: which card shows next, how a
+ * decided card stays in place until its stamp has been seen, and what a
+ * failure means for the card.
+ */
+
+/** A card that was just decided: it keeps its place until its stamp has been seen. */
+export interface LeavingCard {
+  approval: Approval;
+  index: number;
+}
+
+/** The inbox page without one approval, once its card has left. */
+export function withoutApproval(page: ApprovalsPage | undefined, id: string): ApprovalsPage | undefined {
+  return page && { ...page, items: page.items.filter((item) => item.id !== id) };
+}
+
+/**
+ * The cards as shown: the server's list, with a just-decided card kept where
+ * it was. A refetch may already have dropped it, and the card must not vanish
+ * before its stamp has landed.
+ */
+export function withLeaving(items: Approval[], leaving: LeavingCard | null): Approval[] {
+  if (leaving === null || items.some((item) => item.id === leaving.approval.id)) {
+    return items;
+  }
+  const index = Math.min(leaving.index, items.length);
+  return [...items.slice(0, index), leaving.approval, ...items.slice(index)];
+}
+
+/** The card to show once `leavingId` has left: the one that takes its place, else the one before it. */
+export function nextAfter(items: Approval[], leavingId: string): string | null {
+  const index = items.findIndex((item) => item.id === leavingId);
+  const rest = items.filter((item) => item.id !== leavingId);
+  if (rest.length === 0) {
+    return null;
+  }
+  return rest[Math.min(Math.max(index, 0), rest.length - 1)]!.id;
+}
+
+/**
+ * What a failed decision means. "stale": the request changed, so the card is
+ * reloaded and decided again. "gone": it is no longer this person's to
+ * decide, so it leaves the inbox. "failed": anything else; nothing changed.
+ */
+export interface DecisionFailure {
+  kind: "stale" | "gone" | "failed";
+  message: string;
+}
+
+export function decisionFailure(error: unknown, requester: string): DecisionFailure {
+  if (isProblemOf(error, "precondition-failed")) {
+    return {
+      kind: "stale",
+      message: `${requester}'s request changed while you were reading it. The card now shows the latest version: check it and decide again.`,
+    };
+  }
+  if (isProblemOf(error, "approval-decided") || isProblemOf(error, "not-found")) {
+    return { kind: "gone", message: `${requester}'s request was already decided or withdrawn, so it has left your inbox.` };
+  }
+  if (isProblemOf(error, "approval-not-yours")) {
+    return { kind: "gone", message: `${requester}'s request is no longer yours to decide, so it has left your inbox.` };
+  }
+  const { title, detail } = describeFailure(error);
+  return { kind: "failed", message: `${title}. ${detail}` };
+}
+
+function requests(count: number): string {
+  return `${count} ${count === 1 ? "request" : "requests"}`;
+}
+
+/** Why one item of a bulk decision failed, in plain words. */
+function itemFailure(item: BulkItemResult): string {
+  return describeProblem({ type: item.problem_type ?? "about:blank", title: "Not approved", status: item.status, detail: item.detail }).title;
+}
+
+/** "Approved 2 requests." and, when some failed, which reasons stopped them. */
+export function bulkSummary(result: BulkDecisionResult): string {
+  const approved = result.succeeded > 0 ? `Approved ${requests(result.succeeded)}.` : "";
+  if (result.failed === 0) {
+    return approved;
+  }
+  const reasons = [...new Set(result.results.filter((item) => item.approval == null).map(itemFailure))];
+  return `${approved} ${requests(result.failed)} could not be approved: ${reasons.join("; ")}.`.trim();
+}
