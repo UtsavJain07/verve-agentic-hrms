@@ -4,6 +4,7 @@ import pytest
 from alembic.util import CommandError
 from typer.testing import CliRunner
 
+from testkit.cli import plain
 from testkit.databases import Database
 from verve import cli
 from verve.ops import preflight
@@ -77,7 +78,7 @@ def test_cli_preflight(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    lines = result.stdout.splitlines()
+    lines = plain(result.stdout).splitlines()
     assert len(lines) == 7
     assert all(line.startswith("ok  ") for line in lines)
-    assert fresh_database.admin_url not in result.output
+    assert fresh_database.admin_url not in plain(result.output)

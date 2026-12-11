@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from typer.testing import CliRunner
 
+from testkit.cli import plain
 from testkit.databases import Database, Roles, execute, fetch_all
 from verve import cli
 from verve.core.db import libpq_url
@@ -122,5 +123,5 @@ def test_cli_bootstrap(database: Database, roles: Roles) -> None:
     result = CliRunner().invoke(cli.app, ["db", "bootstrap"], env=env)
 
     assert result.exit_code == 0, result.output
-    assert "Roles, extensions and grants are in place." in result.stdout
+    assert "Roles, extensions and grants are in place." in plain(result.stdout)
     assert fetch_all(database.owner_url, "SELECT current_user") == [("verve_owner",)]
