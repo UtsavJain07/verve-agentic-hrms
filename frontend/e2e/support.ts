@@ -37,6 +37,26 @@ export async function expectAccessible(page: Page) {
 }
 
 /**
+ * Audits the page in the dark theme and then the light one, with motion
+ * reduced first, so nothing is caught halfway through an animation. The
+ * theme is switched on the page itself (the stylesheet keys every colour on
+ * it). Afterwards the page is dark again and moves as it normally would.
+ */
+export async function expectAccessibleInBothThemes(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["dark", "light"] as const) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    await expectAccessible(page);
+  }
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await page.emulateMedia({ reducedMotion: null });
+}
+
+/**
  * Signs in by choosing `persona` in the role picker on the sign-in page the
  * browser is on (or opens it first), and waits to arrive in the app.
  * Returns the person's name as the card shows it.

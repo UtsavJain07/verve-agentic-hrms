@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./support";
 
 const HEADLINE = "Every person, one piece of the whole.";
-const CHECK_NAMES = ["Web", "API", "Database", "Migrations", "Redis"];
+const CHECK_NAMES = ["Web", "API", "Database", "Migrations", "Redis", "Jobs"];
 
 /** What the web app's proxy answers when the API is down. */
 const UPSTREAM_DOWN = {
