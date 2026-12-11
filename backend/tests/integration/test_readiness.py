@@ -1,14 +1,17 @@
 """`/health/ready` against real servers: ready, degraded, not ready; and the startup role check."""
 
 import secrets
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 
+import psycopg
 import pytest
 
 from testkit import AppRunner, LogCapture, SettingsMaker
 from testkit.databases import Database
 from verve.core.clock import FrozenClock
-from verve.core.db import make_engine
+from verve.core.db import libpq_url, make_engine
 from verve.core.redis import RedisConnector
 from verve.main import create_app
 from verve.modules.system.schemas import ReadyStatus
@@ -16,6 +19,29 @@ from verve.modules.system.service import EngineDatabase, UnsafeDatabaseRoleError
 from verve.ops.migrations import head_revision, known_revisions
 
 UNREACHABLE_REDIS = "redis://127.0.0.1:1/0"
+NO_WORKER = {
+    "status": "degraded",
+    "latency_ms": None,
+    "detail": "no worker running",
+    "last_heartbeat_at": None,
+    "workers": 0,
+}
+
+
+@contextmanager
+def worker_heartbeat(database: Database, age: str = "0 seconds") -> Iterator[None]:
+    """Register a job worker whose last heartbeat is `age` old, as a running worker does."""
+    with psycopg.connect(libpq_url(database.owner_url), autocommit=True) as conn:
+        row = conn.execute(
+            "INSERT INTO procrastinate.procrastinate_workers (last_heartbeat) "
+            "VALUES (now() - %s::interval) RETURNING id",
+            (age,),
+        ).fetchone()
+        assert row is not None
+        try:
+            yield
+        finally:
+            conn.execute("DELETE FROM procrastinate.procrastinate_workers WHERE id = %s", row)
 
 
 def unreachable_database() -> str:
@@ -34,9 +60,10 @@ async def ready(
 async def test_ready_with_the_app_role_and_redis(
     make_settings: SettingsMaker, run_app: AppRunner, database: Database, redis_url: str
 ) -> None:
-    status, body = await ready(
-        make_settings, run_app, database_url=database.app_url, redis_url=redis_url
-    )
+    with worker_heartbeat(database):
+        status, body = await ready(
+            make_settings, run_app, database_url=database.app_url, redis_url=redis_url
+        )
 
     assert status == 200
     assert body["status"] == "ready"
@@ -47,16 +74,20 @@ async def test_ready_with_the_app_role_and_redis(
         "status": "ok",
         "latency_ms": None,
         "detail": None,
-        "current": "0005",
-        "head": "0005",
+        "current": "0009",
+        "head": "0009",
     }
     assert checks["redis"]["status"] == "ok"
+    jobs = checks["jobs"]
+    assert (jobs["status"], jobs["detail"], jobs["workers"]) == ("ok", None, 1)
+    assert jobs["last_heartbeat_at"].endswith("Z")
 
 
 async def test_ready_without_redis(
     make_settings: SettingsMaker, run_app: AppRunner, database: Database
 ) -> None:
-    status, body = await ready(make_settings, run_app, database_url=database.app_url)
+    with worker_heartbeat(database):
+        status, body = await ready(make_settings, run_app, database_url=database.app_url)
 
     assert (status, body["status"]) == (200, "ready")
 
@@ -64,11 +95,42 @@ async def test_ready_without_redis(
 async def test_degraded_when_redis_is_down(
     make_settings: SettingsMaker, run_app: AppRunner, database: Database
 ) -> None:
-    status, body = await ready(
-        make_settings, run_app, database_url=database.app_url, redis_url=UNREACHABLE_REDIS
-    )
+    with worker_heartbeat(database):
+        status, body = await ready(
+            make_settings, run_app, database_url=database.app_url, redis_url=UNREACHABLE_REDIS
+        )
 
     assert (status, body["status"]) == (200, "degraded")
+
+
+async def test_a_stopped_worker_only_degrades_readiness(
+    make_settings: SettingsMaker, run_app: AppRunner, database: Database
+) -> None:
+    status, body = await ready(make_settings, run_app, database_url=database.app_url)
+
+    assert (status, body["status"]) == (200, "degraded")
+    checks = body["checks"]
+    assert isinstance(checks, dict)
+    assert checks["database"]["status"] == checks["migrations"]["status"] == "ok"
+    assert checks["jobs"] | {"latency_ms": None} == NO_WORKER
+
+
+async def test_a_silent_worker_is_reported_as_stale(
+    make_settings: SettingsMaker, run_app: AppRunner, database: Database
+) -> None:
+    with worker_heartbeat(database, age="5 minutes"):
+        status, body = await ready(make_settings, run_app, database_url=database.app_url)
+
+    assert (status, body["status"]) == (200, "degraded")
+    checks = body["checks"]
+    assert isinstance(checks, dict)
+    jobs = checks["jobs"]
+    assert (jobs["status"], jobs["detail"], jobs["workers"]) == (
+        "degraded",
+        "worker heartbeat stale",
+        0,
+    )
+    assert jobs["last_heartbeat_at"] is not None
 
 
 async def test_not_ready_when_the_database_is_down(
@@ -81,6 +143,10 @@ async def test_not_ready_when_the_database_is_down(
     assert isinstance(checks, dict)
     assert checks["database"]["detail"] == "unreachable"
     assert checks["migrations"]["status"] == "unknown"
+    assert (checks["jobs"]["status"], checks["jobs"]["detail"]) == (
+        "unknown",
+        "database unavailable",
+    )
 
 
 @pytest.mark.parametrize(

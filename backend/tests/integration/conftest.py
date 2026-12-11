@@ -12,7 +12,7 @@ copy (`company`), so tests may change data without affecting each other.
 import asyncio
 import os
 import secrets
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from typing import Final
 
@@ -22,7 +22,7 @@ from fastapi import FastAPI
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
-from testkit import AppRunner, LogCapture, SettingsMaker
+from testkit import AppRunner, LogCapture, SettingsMaker, bearer
 from testkit.databases import (
     Database,
     Roles,
@@ -31,9 +31,13 @@ from testkit.databases import (
     drop_database,
     set_role_passwords,
 )
+from testkit.jobs import Jobs, company_jobs
+from testkit.rls import persona_principals
 from verve.core.clock import load_anchor_date
 from verve.core.config import AppProfile
+from verve.core.security import Principal
 from verve.main import create_app
+from verve.modules.identity.schemas import Persona
 from verve.ops.migrations import run_migrations
 from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE
 from verve.seed.store import seed_database
@@ -147,3 +151,28 @@ async def api(company_app: FastAPI, run_app: AppRunner) -> AsyncIterator[httpx.A
     """An HTTP client for `company_app`, with its lifespan running."""
     async with run_app(company_app) as client:
         yield client
+
+
+@pytest.fixture
+def people(company: Database) -> dict[Persona, Principal]:
+    """The demo personas, signed in, in the copy of the company."""
+    return persona_principals(company.owner_url)
+
+
+@pytest.fixture
+def as_(
+    company_app: FastAPI, people: dict[Persona, Principal]
+) -> Callable[[Persona], dict[str, str]]:
+    """Headers that sign in to `company_app` as a persona: `as_(Persona.PRIYA)`."""
+
+    def headers(persona: Persona) -> dict[str, str]:
+        return bearer(company_app, people[persona])
+
+    return headers
+
+
+@pytest.fixture
+async def jobs(company: Database) -> AsyncIterator[Jobs]:
+    """The worker's side of the company copy: job dependencies and the queue, as `verve_app`."""
+    async with company_jobs(company.app_url) as opened:
+        yield opened

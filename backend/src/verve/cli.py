@@ -1,4 +1,4 @@
-"""The `verve` command line: serve the API, migrate, seed, manage users, export the client schema.
+"""The `verve` command line: the API, the worker, migrations, the seed, users, the client schema.
 
 Commands that change data (`seed`, `users set-password`) connect with `DATABASE_URL_DIRECT` and
 run in an explicit `system` context, and what they change is recorded in the audit log.
@@ -26,10 +26,12 @@ from verve.core.config import (
     MaintenanceSettings,
     OwnerSettings,
     Settings,
+    WorkerSettings,
     read_secret,
 )
 from verve.core.ids import ids_from_settings
 from verve.core.logging import configure_logging
+from verve.jobs.worker import WorkerStartupError, run_worker
 from verve.main import client_openapi, create_app
 from verve.modules.identity.schemas import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from verve.ops.bootstrap import bootstrap
@@ -37,7 +39,7 @@ from verve.ops.migrations import head_revision, run_migrations
 from verve.ops.preflight import run_preflight
 from verve.ops.users import set_user_password
 from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE, MAX_SIZE, MIN_SIZE
-from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, seed_database
+from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, SeedPart, seed_database
 
 DEFAULT_CLIENT_SCHEMA: Final = Path("frontend/src/lib/api/openapi.json")
 # The database checked before the first deploy is the managed one, not the local admin database.
@@ -95,6 +97,18 @@ def serve(
 
 
 @app.command()
+def worker() -> None:
+    """Run background jobs and the outbox relay until stopped (WORKER_CONCURRENCY at a time)."""
+    settings = _load(WorkerSettings)
+    configure_logging(settings.app_profile)
+    try:
+        asyncio.run(run_worker(settings))
+    except WorkerStartupError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command()
 def migrate() -> None:
     """Upgrade the database to the latest migration as the schema owner (DATABASE_URL_DIRECT)."""
     settings = _load(OwnerSettings)
@@ -120,7 +134,12 @@ def seed_command(
         ),
     ] = None,
     if_empty: Annotated[
-        bool, typer.Option("--if-empty", help="Do nothing if the database already has data.")
+        bool,
+        typer.Option(
+            "--if-empty",
+            help="Add only the parts of the demo data the database lacks (time and leave, for a "
+            "company seeded by an older version); do nothing if it has them all.",
+        ),
     ] = False,
     reset: Annotated[
         bool,
@@ -156,8 +175,11 @@ def seed_command(
         raise typer.Exit(code=1) from exc
     if result.outcome is SeedOutcome.SKIPPED:
         typer.echo("The database already has data; nothing was seeded.")
-    else:
+    elif SeedPart.COMPANY in result.parts or not result.parts:
         typer.echo(f"Seeded {result.people} people (seed {seed}, anchor date {anchor}).")
+    else:
+        added = ", ".join(part.value for part in result.parts)
+        typer.echo(f"Added {added} for {result.people} people (seed {seed}, anchor date {anchor}).")
 
 
 def seed_anchor(settings: MaintenanceSettings) -> date:

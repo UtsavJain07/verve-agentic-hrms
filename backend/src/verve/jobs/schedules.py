@@ -1,0 +1,103 @@
+"""The periodic jobs, each a function of the time it was scheduled for.
+
+Every job runs in one transaction as the system and is safe to run late, twice, or on two
+workers at once: the ledger's unique indexes make accrual and expiry write each entry once,
+rows being closed or exited are claimed with `SKIP LOCKED`, and reminders are marked per day.
+Local dates are taken in the company time zone, where every office is.
+"""
+
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Final
+
+from sqlalchemy import delete, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from verve.core.clock import COMPANY_TZ
+from verve.core.context import system_context
+from verve.core.db import rows_changed, transaction
+from verve.core.idempotency import IDEMPOTENCY_TTL, IdempotencyRecord
+from verve.jobs.deps import JobDeps
+from verve.modules.approvals.service import remind_approvals
+from verve.modules.events.service import PUBLISHED_EVENTS_KEPT, prune_published
+from verve.modules.leave.periodic import accrue_month, close_year
+from verve.modules.org.service import apply_exits
+from verve.modules.time.service import auto_close
+
+# Finished jobs are kept a week for the admin view, like published events.
+SUCCEEDED_JOBS_KEPT: Final = timedelta(days=7)
+_DELETE_OLD_JOBS: Final = text(
+    "DELETE FROM procrastinate.procrastinate_jobs job "
+    "WHERE job.status = 'succeeded' "
+    "AND EXISTS (SELECT 1 FROM procrastinate.procrastinate_events e WHERE e.job_id = job.id) "
+    "AND NOT EXISTS (SELECT 1 FROM procrastinate.procrastinate_events e "
+    "WHERE e.job_id = job.id AND e.at >= :cutoff)"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Pruned:
+    """What the nightly pruning removed.
+
+    Attributes:
+        idempotency_keys: Keys older than a day.
+        events: Events published more than a week ago.
+        jobs: Jobs that succeeded more than a week ago.
+    """
+
+    idempotency_keys: int
+    events: int
+    jobs: int
+
+
+def local_date(when: datetime) -> date:
+    """Return the company-time date of an instant."""
+    return when.astimezone(COMPANY_TZ).date()
+
+
+async def accrue(deps: JobDeps, when: datetime) -> int:
+    """Accrue leave for the month of `when` (it runs daily, so joiners are credited promptly)."""
+    async with _system(deps, "accrue_leave") as session:
+        return await accrue_month(session, local_date(when))
+
+
+async def close_leave_year(deps: JobDeps, when: datetime) -> int:
+    """Expire what is above the carry-forward cap for the year that ended before `when`."""
+    async with _system(deps, "close_leave_year") as session:
+        return await close_year(session, local_date(when).year - 1)
+
+
+async def close_attendance(deps: JobDeps, when: datetime) -> int:
+    """Close the punches still open from the days before `when` as needing a correction."""
+    async with _system(deps, "close_attendance") as session:
+        return await auto_close(session, local_date(when) - timedelta(days=1))
+
+
+async def remind(deps: JobDeps, when: datetime) -> int:
+    """Remind approvers of decisions due within a day or overdue."""
+    async with _system(deps, "remind_approvals") as session:
+        return await remind_approvals(session, when)
+
+
+async def exits(deps: JobDeps, when: datetime) -> int:
+    """Make the exits dated on or before the day of `when` take effect."""
+    async with _system(deps, "apply_exits") as session:
+        return await apply_exits(session, local_date(when))
+
+
+async def prune(deps: JobDeps, when: datetime) -> Pruned:
+    """Delete idempotency keys older than a day, and events and jobs finished over a week ago."""
+    async with _system(deps, "prune") as session:
+        keys = await session.execute(
+            delete(IdempotencyRecord).where(IdempotencyRecord.created_at < when - IDEMPOTENCY_TTL),
+            execution_options={"synchronize_session": False},
+        )
+        events = await prune_published(session, when - PUBLISHED_EVENTS_KEPT)
+        jobs = await session.execute(_DELETE_OLD_JOBS, {"cutoff": when - SUCCEEDED_JOBS_KEPT})
+        return Pruned(idempotency_keys=rows_changed(keys), events=events, jobs=rows_changed(jobs))
+
+
+def _system(deps: JobDeps, reason: str) -> AbstractAsyncContextManager[AsyncSession]:
+    """Open a transaction as the system, for one job."""
+    return transaction(deps.sessions, system_context(reason))

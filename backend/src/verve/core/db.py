@@ -12,10 +12,10 @@ endpoints, opens one with `transaction(sessions, context)`.
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Final, cast
+from typing import Annotated, Any, Final, cast
 
 from fastapi import Depends, Request
-from sqlalchemy import event
+from sqlalchemy import CursorResult, Result, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
@@ -146,6 +146,12 @@ def session_ids(session: AsyncSession) -> IdFactory:
     """Return the id factory the session keys rows with."""
     ids: IdFactory = session.info["ids"]
     return ids
+
+
+def rows_changed(result: Result[Any]) -> int:
+    """Return how many rows an INSERT, UPDATE or DELETE changed."""
+    # A statement that changes data returns a cursor result, which counts its rows.
+    return cast("CursorResult[Any]", result).rowcount
 
 
 def violated_constraint(exc: IntegrityError) -> str | None:

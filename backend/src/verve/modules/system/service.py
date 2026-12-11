@@ -1,9 +1,10 @@
 """Liveness, readiness and build metadata.
 
 Readiness answers "can this process serve requests?": it needs a database connection under a
-safe role and a schema at the latest migration. Redis is optional: when it is down the API is
-`degraded` but still serves. Every check has a timeout and reports a short generic reason, never
-an exception message, because the endpoint is public.
+safe role and a schema at the latest migration. Redis and the background worker are optional:
+when Redis is down, or no worker has sent a heartbeat for a minute, the API is `degraded` but
+still serves (jobs wait in the database until a worker runs). Every check has a timeout and
+reports a short generic reason, never an exception message, because the endpoint is public.
 
 A safe role is what row-level security relies on: not a superuser, without BYPASSRLS, and owning
 no table in the protected schemas (an owner is not subject to its tables' policies). The API
@@ -14,6 +15,7 @@ readiness keeps reporting the role's safety.
 import asyncio
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Final, Protocol
 
 import structlog
@@ -29,6 +31,7 @@ from verve.modules.system.schemas import (
     CheckResult,
     CheckStatus,
     ClockInfo,
+    JobsCheckResult,
     LiveResponse,
     MetaResponse,
     MigrationCheckResult,
@@ -50,6 +53,10 @@ DATABASE_UNAVAILABLE: Final = "database unavailable"
 MIGRATIONS_PENDING: Final = "migrations pending"
 UNKNOWN_REVISION: Final = "unknown revision"
 CHECK_FAILED: Final = "check failed"
+NO_WORKER: Final = "no worker running"
+STALE_HEARTBEAT: Final = "worker heartbeat stale"
+# A worker sends a heartbeat every 10 seconds; a minute without one means it has stopped.
+HEARTBEAT_FRESH_FOR: Final = timedelta(seconds=60)
 
 # Membership counts as ownership: a member of the owner role gets the owner's rights.
 _ROLE_QUERY: Final = text(
@@ -59,6 +66,13 @@ _ROLE_QUERY: Final = text(
     "WHERE n.nspname = ANY(:schemas) AND c.relkind IN ('r', 'p') "
     "AND pg_catalog.pg_has_role(current_user, c.relowner, 'MEMBER')) AS owns_protected_tables "
     "FROM pg_catalog.pg_roles r WHERE r.rolname = current_user"
+)
+# The worker records its heartbeats in the job queue's own table. "Recent" is decided against
+# the application clock's time, passed in, like every other comparison with now.
+_HEARTBEAT_QUERY: Final = text(
+    "SELECT max(last_heartbeat) AS last_heartbeat, "
+    "count(*) FILTER (WHERE last_heartbeat >= :since) AS live_workers "
+    "FROM procrastinate.procrastinate_workers"
 )
 
 log = structlog.get_logger(__name__)
@@ -90,15 +104,40 @@ class RoleFlags:
         """Whether row-level security would not apply to this role."""
         return self.is_superuser or self.bypasses_rls or self.owns_protected_tables
 
+    def log_fields(self) -> dict[str, str | bool]:
+        """Return the role and its privileges as log fields: nothing from its URL."""
+        return {
+            "role": self.role_name,
+            "superuser": self.is_superuser,
+            "bypasses_rls": self.bypasses_rls,
+            "owns_protected_tables": self.owns_protected_tables,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Heartbeats:
+    """The background workers' heartbeats.
+
+    Attributes:
+        last: The latest heartbeat of any registered worker, or `None` if none is registered.
+        live_workers: How many workers sent a heartbeat since the time asked about.
+    """
+
+    last: datetime | None
+    live_workers: int
+
 
 class ReadinessDatabase(Protocol):
-    """The two database reads readiness needs."""
+    """The database reads readiness needs."""
 
     async def role_flags(self) -> RoleFlags:
         """Connect and read the privileges of the current role."""
 
     async def current_revision(self) -> str | None:
         """Read the migration revision the database is at."""
+
+    async def heartbeats(self, since: datetime) -> Heartbeats:
+        """Read the workers' heartbeats, counting those at or after `since` as live."""
 
 
 class RedisProbe(Protocol):
@@ -129,6 +168,12 @@ class EngineDatabase:
         async with self._engine.connect() as conn:
             return await current_revision(conn)
 
+    async def heartbeats(self, since: datetime) -> Heartbeats:
+        """Read the workers' heartbeats, counting those at or after `since` as live."""
+        async with self._engine.connect() as conn:
+            row = (await conn.execute(_HEARTBEAT_QUERY, {"since": since})).one()
+        return Heartbeats(last=row.last_heartbeat, live_workers=row.live_workers)
+
 
 async def refuse_unsafe_role(database: ReadinessDatabase) -> None:
     """Startup check: raise if the API's database role would bypass row-level security.
@@ -150,13 +195,7 @@ async def refuse_unsafe_role(database: ReadinessDatabase) -> None:
         log.warning("startup_role_check_skipped", reason=UNREACHABLE, error=str(exc))
         return
     if flags.unsafe:
-        log.critical(
-            "unsafe_database_role",
-            role=flags.role_name,
-            superuser=flags.is_superuser,
-            bypasses_rls=flags.bypasses_rls,
-            owns_protected_tables=flags.owns_protected_tables,
-        )
+        log.critical("unsafe_database_role", **flags.log_fields())
         raise UnsafeDatabaseRoleError(
             f"The database role {flags.role_name!r} bypasses row-level security: connect as "
             "a role that is not a superuser, has NOBYPASSRLS and owns no protected table."
@@ -196,12 +235,19 @@ async def check_readiness(
         redis_task = checks.create_task(redis.ping())
     database_result, migrations_result = database_task.result()
     ping = redis_task.result()
+    reachable = database_result.status is CheckStatus.OK or database_result.detail == UNSAFE_ROLE
+    jobs_result = (
+        await check_jobs(database, checked_at)
+        if database is not None and reachable
+        else _jobs(CheckStatus.UNKNOWN, None, DATABASE_UNAVAILABLE)
+    )
     ready_checks = ReadyChecks(
         database=database_result,
         migrations=migrations_result,
         redis=CheckResult(
             status=CheckStatus(ping.status.value), latency_ms=ping.latency_ms, detail=ping.detail
         ),
+        jobs=jobs_result,
     )
     return ReadyResponse(
         status=overall_status(ready_checks), checked_at=checked_at, checks=ready_checks
@@ -209,14 +255,61 @@ async def check_readiness(
 
 
 def overall_status(checks: ReadyChecks) -> ReadyStatus:
-    """Combine the checks: the database and migrations must be ok; Redis only degrades."""
+    """Combine the checks: the database and migrations must be ok; Redis and jobs only degrade."""
     if checks.database.status is not CheckStatus.OK:
         return ReadyStatus.NOT_READY
     if checks.migrations.status is not CheckStatus.OK:
         return ReadyStatus.NOT_READY
     if checks.redis.status is CheckStatus.ERROR:
         return ReadyStatus.DEGRADED
+    if checks.jobs.status is not CheckStatus.OK:
+        return ReadyStatus.DEGRADED
     return ReadyStatus.READY
+
+
+async def check_jobs(database: ReadinessDatabase, now: datetime) -> JobsCheckResult:
+    """Check that a background worker is running: a heartbeat within the last minute.
+
+    A stopped worker only delays jobs, which wait in the database, so this check never makes
+    the API not ready: at worst it is `degraded`, or `unknown` when the database cannot say.
+
+    Args:
+        database: The database to read the heartbeats from.
+        now: The current time, from the application clock.
+
+    Returns:
+        The check's result.
+    """
+    started = time.perf_counter()
+    try:
+        async with asyncio.timeout(DATABASE_TIMEOUT_SECONDS):
+            beats = await database.heartbeats(now - HEARTBEAT_FRESH_FOR)
+    except TimeoutError:
+        log.warning("readiness_check_failed", check="jobs", reason=TIMED_OUT)
+        return _jobs(CheckStatus.UNKNOWN, started, TIMED_OUT)
+    except (SQLAlchemyError, OSError) as exc:
+        log.warning("readiness_check_failed", check="jobs", error=str(exc))
+        return _jobs(CheckStatus.UNKNOWN, started, CHECK_FAILED)
+    if beats.last is None:
+        return _jobs(CheckStatus.DEGRADED, started, NO_WORKER, beats)
+    if beats.live_workers == 0:
+        return _jobs(CheckStatus.DEGRADED, started, STALE_HEARTBEAT, beats)
+    return _jobs(CheckStatus.OK, started, None, beats)
+
+
+def _jobs(
+    status: CheckStatus,
+    started: float | None,
+    detail: str | None,
+    beats: Heartbeats | None = None,
+) -> JobsCheckResult:
+    return JobsCheckResult(
+        status=status,
+        latency_ms=_ms(started) if started is not None else None,
+        detail=detail,
+        last_heartbeat_at=beats.last if beats is not None else None,
+        workers=beats.live_workers if beats is not None else 0,
+    )
 
 
 def build_meta(settings: Settings, clock: Clock) -> MetaResponse:

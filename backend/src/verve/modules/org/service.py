@@ -17,7 +17,19 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, Integer, Text, cast, func, literal_column, or_, select, tuple_
+import structlog
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    Text,
+    cast,
+    func,
+    insert,
+    literal_column,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.dialects.postgresql import REGCONFIG
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,11 +41,20 @@ from verve.core.pagination import decode_cursor, key_date, key_text, key_uuid, p
 from verve.core.search import LIKE_ESCAPE, contains_pattern, prefix_query
 from verve.core.security import Principal, Role
 from verve.modules.audit import service as audit
-from verve.modules.identity.users import change_sign_in_email, create_user, deactivate_leaver
+from verve.modules.events.models import Topic
+from verve.modules.events.service import Aggregate, record_event
+from verve.modules.identity.users import (
+    LastAdmin,
+    change_sign_in_email,
+    create_user,
+    deactivate_leaver,
+)
+from verve.modules.leave.models import LeaveLock
 from verve.modules.org.cards import (
     CURRENT_STATUSES,
     card_from_row,
     card_query,
+    full_name,
     search_name,
     sort_name,
 )
@@ -65,6 +86,8 @@ FIRST_EMPLOYEE_NUMBER: Final = 1001
 CODE_PREFIX: Final = "EMP-"
 # The fields an audit entry shows for a person's job.
 JOB_FIELDS: Final = ("department_id", "location_id", "manager_id", "title", "grade")
+
+log = structlog.get_logger(__name__)
 
 
 class ReportingCycle(ValidationFailed):
@@ -284,6 +307,8 @@ async def create_employee(
     session.add(_empty_private_record(employee.id))
     session.add(_job_history(employee, hire.join_date, JobChange.JOIN))
     await session.flush()
+    # Every change of a person's leave balance locks this row first.
+    await session.execute(insert(LeaveLock).values(employee_id=employee.id))
     if hire.create_user:
         await create_user(session, email=hire.work_email, role=hire.role, employee_id=employee.id)
     await audit.record(
@@ -435,7 +460,74 @@ async def exit_employee(
     )
     if employee.status is EmployeeStatus.EXITED:
         await deactivate_leaver(session, employee.id)
+        await _record_exit(session, employee)
     return await get_employee(session, employee.id)
+
+
+async def apply_exits(session: AsyncSession, day: date) -> int:
+    """Make the exits dated `day` or earlier take effect: the person has left, their user is off.
+
+    Runs as the system from the nightly job. People another run is handling are skipped, so two
+    workers never complete the same exit. Each person is handled on their own: one who cannot
+    leave yet (the last active admin) is logged and stays on notice, and the others still leave.
+
+    Args:
+        session: A session in a `system` context.
+        day: The day whose exits are due, from the job's scheduled time.
+
+    Returns:
+        How many exits took effect.
+    """
+    leavers = (
+        await session.scalars(
+            select(EmployeeRow)
+            .where(EmployeeRow.status == EmployeeStatus.NOTICE, EmployeeRow.exit_date <= day)
+            .order_by(EmployeeRow.id)
+            .with_for_update(skip_locked=True)
+        )
+    ).all()
+    completed = 0
+    for employee in leavers:
+        employee_id = employee.id
+        try:
+            async with session.begin_nested():
+                await _complete_exit(session, employee)
+        except LastAdmin:
+            log.warning("exit_postponed", employee_id=str(employee_id), reason="last admin")
+            continue
+        completed += 1
+    return completed
+
+
+async def _complete_exit(session: AsyncSession, employee: EmployeeRow) -> None:
+    # A real change of the record, so its version moves on.
+    employee.status = EmployeeStatus.EXITED
+    await session.flush()
+    await audit.record(
+        session,
+        action="employee.exit_completed",
+        entity_type="employee",
+        entity_id=employee.id,
+        before={"status": EmployeeStatus.NOTICE},
+        after={"status": employee.status},
+    )
+    await deactivate_leaver(session, employee.id)
+    await _record_exit(session, employee)
+
+
+async def _record_exit(session: AsyncSession, employee: EmployeeRow) -> None:
+    """Tell the person's manager that they have left."""
+    await record_event(
+        session,
+        Topic.EMPLOYEE_EXITED,
+        Aggregate("employee", employee.id),
+        {
+            "employee_id": employee.id,
+            "employee_name": full_name(employee.first_name, employee.last_name),
+            "manager_id": employee.manager_id,
+            "exit_date": employee.exit_date,
+        },
+    )
 
 
 async def in_subtree(session: AsyncSession, ancestor_id: uuid.UUID, person_id: uuid.UUID) -> bool:

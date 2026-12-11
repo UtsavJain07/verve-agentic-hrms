@@ -7,36 +7,63 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-import click
 import pytest
 import typer
+import typer.rich_utils
 from typer.testing import CliRunner
 
+from testkit.cli import plain
 from verve import cli
 from verve.core.clock import FrozenClock
 from verve.core.ids import IdFactory
+from verve.jobs.worker import WorkerStartupError
 from verve.ops.preflight import PreflightCheck, PreflightReport
-from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, SeedResult
+from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, SeedPart, SeedResult
 
 CLIENT_COMPONENTS = {
+    "Absence",
+    "AccrualKind",
     "Address",
+    "Adjustment",
     "AdminUser",
     "AdminUserUpdate",
     "AppProfile",
+    "Approval",
+    "ApprovalDetail",
+    "ApprovalKind",
+    "ApprovalStatus",
+    "ApproverRule",
+    "AttendanceDay",
+    "AttendanceMonth",
+    "AttendanceSource",
+    "AttendanceStatus",
     "AuditActor",
     "AuditEvent",
     "AuditVerifyResult",
+    "AvailabilityStatus",
+    "Balance",
+    "Balances",
+    "BulkDecisionRequest",
+    "BulkDecisionResult",
+    "BulkItem",
+    "BulkItemResult",
     "Channel",
     "CheckResult",
     "CheckStatus",
+    "ClockAction",
     "ClockInfo",
+    "ClockRequest",
     "Compensation",
     "DashboardSummary",
+    "DayCoverage",
+    "Decision",
+    "DecisionRequest",
     "Department",
     "DepartmentCreate",
     "DepartmentHeadcount",
     "DepartmentRef",
     "DepartmentUpdate",
+    "Email",
     "EmergencyContact",
     "Employee",
     "EmployeeCard",
@@ -45,7 +72,24 @@ CLIENT_COMPONENTS = {
     "EmployeeStatus",
     "EmployeeUpdate",
     "EmploymentType",
+    "EntryType",
     "ExitRequest",
+    "Half",
+    "Holiday",
+    "ImpactBrief",
+    "ImpactFlag",
+    "Job",
+    "JobStatus",
+    "JobsCheckResult",
+    "LeaveApplication",
+    "LeaveRange",
+    "LeaveRequest",
+    "LeaveSubject",
+    "LeaveType",
+    "LeaveTypeCreate",
+    "LeaveTypeRef",
+    "LeaveTypeUpdate",
+    "LedgerItem",
     "LiveResponse",
     "LlmMode",
     "Location",
@@ -57,32 +101,69 @@ CLIENT_COMPONENTS = {
     "Me",
     "MetaResponse",
     "MigrationCheckResult",
+    "NotificationItem",
+    "NotificationPage",
+    "NotificationPreferences",
     "OrgNode",
+    "OwnLeave",
     "Page_AdminUser_",
+    "Page_Approval_",
     "Page_AuditEvent_",
+    "Page_Email_",
     "Page_EmployeeCard_",
+    "Page_Job_",
+    "Page_LeaveRequest_",
+    "Page_LedgerItem_",
     "PasswordChange",
     "PeopleSort",
     "Permission",
     "Persona",
     "PersonaCard",
     "PersonaLoginRequest",
+    "PreferencesUpdate",
+    "Preview",
+    "PreviewFlag",
     "PrivateSelfUpdate",
     "Problem",
     "ProblemFieldError",
+    "ReadAllResult",
     "ReadyChecks",
     "ReadyResponse",
     "ReadyStatus",
     "RefreshRequest",
+    "Regularisation",
+    "RegularisationCreate",
+    "RegularisationStatus",
+    "RegularisationSubject",
+    "RequestStatus",
     "Role",
+    "SubjectType",
+    "TeamBoard",
+    "TeamCalendar",
+    "TeamMemberDay",
     "TokenPair",
+    "Topic",
     "Transfer",
+    "WorkMode",
 }
 # (method, path) -> operation id: the web client's function names.
 CLIENT_OPERATIONS = {
+    ("get", "/admin/emails"): "list_admin_emails",
+    ("get", "/admin/jobs"): "list_admin_jobs",
+    ("post", "/admin/jobs/{job_id}/retry"): "retry_admin_job",
     ("get", "/admin/users"): "list_admin_users",
     ("patch", "/admin/users/{user_id}"): "update_admin_user",
     ("post", "/admin/users/{user_id}/revoke-sessions"): "revoke_user_sessions",
+    ("get", "/approvals"): "list_approvals",
+    ("post", "/approvals/decide"): "decide_approvals",
+    ("get", "/approvals/{approval_id}"): "get_approval",
+    ("post", "/approvals/{approval_id}/decide"): "decide_approval",
+    ("get", "/attendance"): "get_attendance",
+    ("post", "/attendance/clock"): "clock_attendance",
+    ("get", "/attendance/regularisations"): "list_regularisations",
+    ("post", "/attendance/regularisations"): "create_regularisation",
+    ("post", "/attendance/regularisations/{regularisation_id}/cancel"): "cancel_regularisation",
+    ("get", "/attendance/team"): "get_team_attendance",
     ("get", "/audit/events"): "list_audit_events",
     ("get", "/audit/verify"): "verify_audit_chain",
     ("post", "/auth/login"): "login",
@@ -92,16 +173,36 @@ CLIENT_OPERATIONS = {
     ("post", "/auth/persona"): "persona_login",
     ("get", "/auth/personas"): "list_personas",
     ("post", "/auth/refresh"): "refresh_tokens",
+    ("get", "/availability"): "list_availability",
     ("get", "/dashboard/summary"): "get_dashboard_summary",
     ("get", "/departments"): "list_departments",
     ("post", "/departments"): "create_department",
     ("patch", "/departments/{department_id}"): "update_department",
     ("get", "/health/live"): "health_live",
     ("get", "/health/ready"): "health_ready",
+    ("get", "/holidays"): "list_holidays",
+    ("post", "/leave/adjustments"): "adjust_leave_balance",
+    ("get", "/leave/balances"): "get_leave_balances",
+    ("get", "/leave/calendar"): "get_leave_calendar",
+    ("get", "/leave/ledger"): "list_leave_ledger",
+    ("get", "/leave/requests"): "list_leave_requests",
+    ("post", "/leave/requests"): "create_leave_request",
+    ("post", "/leave/requests/preview"): "preview_leave_request",
+    ("get", "/leave/requests/{request_id}"): "get_leave_request",
+    ("post", "/leave/requests/{request_id}/cancel"): "cancel_leave_request",
+    ("post", "/leave/requests/{request_id}/withdraw"): "withdraw_leave_request",
+    ("get", "/leave/types"): "list_leave_types",
+    ("post", "/leave/types"): "create_leave_type",
+    ("patch", "/leave/types/{leave_type_id}"): "update_leave_type",
     ("get", "/locations"): "list_locations",
     ("post", "/locations"): "create_location",
     ("patch", "/me/private"): "update_my_private",
     ("get", "/meta"): "get_meta",
+    ("get", "/notifications"): "list_notifications",
+    ("get", "/notifications/preferences"): "get_notification_preferences",
+    ("put", "/notifications/preferences"): "update_notification_preferences",
+    ("post", "/notifications/read-all"): "read_all_notifications",
+    ("post", "/notifications/{notification_id}/read"): "read_notification",
     ("get", "/org/tree"): "get_org_tree",
     ("get", "/people"): "list_people",
     ("post", "/people"): "create_employee",
@@ -112,6 +213,7 @@ CLIENT_OPERATIONS = {
     ("get", "/people/{employee_id}/private"): "get_employee_private",
     ("get", "/people/{employee_id}/timeline"): "get_employee_timeline",
     ("post", "/people/{employee_id}/transfer"): "transfer_employee",
+    ("get", "/stream"): "stream_events",
 }
 # Signing in, refreshing and signing out work without an access token.
 PUBLIC_OPERATIONS = {
@@ -187,7 +289,7 @@ def test_openapi_writes_the_client_schema(runner: CliRunner, tmp_path: Path) -> 
     result = runner.invoke(cli.app, ["openapi", "--output", str(output)])
 
     assert result.exit_code == 0, result.output
-    assert f"Wrote {output}" in result.output
+    assert f"Wrote {output}" in plain(result.output)
     text = output.read_text(encoding="utf-8")
     schema = json.loads(text)
     assert text == json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
@@ -277,8 +379,66 @@ def test_serve_refuses_invalid_settings(
     result = runner.invoke(cli.app, ["serve"], env=env)
 
     assert result.exit_code == 2
-    assert message in result.stderr
+    assert message in plain(result.stderr)
     assert not run.calls
+
+
+def test_worker_runs_the_jobs_with_the_worker_settings(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_worker = AsyncRecorder()
+    monkeypatch.setattr(cli, "run_worker", run_worker)
+    url = postgres_url()
+
+    result = runner.invoke(
+        cli.app, ["worker"], env={"DATABASE_URL": url, "WORKER_CONCURRENCY": "4"}
+    )
+
+    assert result.exit_code == 0, result.output
+    (((settings,), _),) = run_worker.calls
+    assert settings.worker_concurrency == 4
+    assert settings.direct_url == url
+    assert url not in plain(result.output)
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({}, "DATABASE_URL: Field required"),
+        (
+            {
+                "DATABASE_URL": "postgresql://verve:x@db.example.com/verve",
+                "WORKER_CONCURRENCY": "0",
+            },
+            "WORKER_CONCURRENCY: Input should be greater than or equal to 1",
+        ),
+    ],
+)
+def test_worker_refuses_invalid_settings(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], message: str
+) -> None:
+    run_worker = AsyncRecorder()
+    monkeypatch.setattr(cli, "run_worker", run_worker)
+
+    result = runner.invoke(cli.app, ["worker"], env=env)
+
+    assert result.exit_code == 2
+    assert message in plain(result.stderr)
+    assert not run_worker.calls
+
+
+def test_worker_exits_with_an_error_when_it_must_not_start(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    message = "The database of DATABASE_URL cannot be reached."
+    monkeypatch.setattr(cli, "run_worker", Failing(WorkerStartupError(message)))
+    url = postgres_url()
+
+    result = runner.invoke(cli.app, ["worker"], env={"DATABASE_URL": url})
+
+    assert result.exit_code == 1
+    assert message in plain(result.stderr)
+    assert url not in plain(result.output)
 
 
 def test_migrate_upgrades_the_owners_database(
@@ -292,14 +452,14 @@ def test_migrate_upgrades_the_owners_database(
 
     assert result.exit_code == 0, result.output
     assert run_migrations.calls == [((url,), {})]
-    assert "The database is at the latest migration, 0005." in result.stdout
+    assert "The database is at the latest migration, 0009." in plain(result.stdout)
 
 
 def test_migrate_needs_the_owner_url(runner: CliRunner) -> None:
     result = runner.invoke(cli.app, ["migrate"])
 
     assert result.exit_code == 2
-    assert "DATABASE_URL_DIRECT: Field required" in result.stderr
+    assert "DATABASE_URL_DIRECT: Field required" in plain(result.stderr)
 
 
 def test_bootstrap_sets_up_roles_with_the_admin_url(
@@ -318,8 +478,8 @@ def test_bootstrap_sets_up_roles_with_the_admin_url(
     assert result.exit_code == 0, result.output
     expected = (env["DATABASE_ADMIN_URL"], env["VERVE_OWNER_PASSWORD"], env["VERVE_APP_PASSWORD"])
     assert bootstrap.calls == [(expected, {})]
-    assert "Roles, extensions and grants are in place." in result.stdout
-    assert env["VERVE_APP_PASSWORD"] not in result.output
+    assert "Roles, extensions and grants are in place." in plain(result.stdout)
+    assert env["VERVE_APP_PASSWORD"] not in plain(result.output)
 
 
 def test_bootstrap_names_every_missing_variable(runner: CliRunner) -> None:
@@ -327,7 +487,7 @@ def test_bootstrap_names_every_missing_variable(runner: CliRunner) -> None:
 
     assert result.exit_code == 2
     for name in ("DATABASE_ADMIN_URL", "VERVE_OWNER_PASSWORD", "VERVE_APP_PASSWORD"):
-        assert f"{name}: Field required" in result.stderr
+        assert f"{name}: Field required" in plain(result.stderr)
 
 
 @pytest.mark.usefixtures("preflight_forbidden")
@@ -344,7 +504,7 @@ def test_preflight_needs_the_url_variable(
     result = runner.invoke(cli.app, ["db", "preflight", *args])
 
     assert result.exit_code == 2
-    assert f"Set {variable} to the admin URL of the database to check." in result.stderr
+    assert f"Set {variable} to the admin URL of the database to check." in plain(result.stderr)
 
 
 @pytest.mark.parametrize(("ok", "exit_code"), [(True, 0), (False, 1)])
@@ -369,17 +529,17 @@ def test_preflight_prints_each_check(
 
     assert result.exit_code == exit_code
     assert run_preflight.calls == [((url,), {})]
-    lines = result.stdout.splitlines()
+    lines = plain(result.stdout).splitlines()
     assert lines[0] == "ok    server version: PostgreSQL 18.1"
     assert lines[1] == f"{'ok  ' if ok else 'FAIL'}  pgvector: vector 0.8.1"
-    assert url not in result.output
+    assert url not in plain(result.output)
 
 
 def test_no_arguments_shows_help(runner: CliRunner) -> None:
     result = runner.invoke(cli.app, [])
 
-    assert "serve" in result.output
-    assert "openapi" in result.output
+    assert "serve" in plain(result.output)
+    assert "openapi" in plain(result.output)
 
 
 SEEDED = SeedResult(SeedOutcome.SEEDED, 150)
@@ -409,8 +569,8 @@ def test_seed_writes_the_company_as_the_schema_owner(
         "reset": False,
     }
     assert seed_database.calls == [((url,), expected)]
-    assert "Seeded 150 people (seed 42, anchor date 2026-06-01)." in result.stdout
-    assert url not in result.output
+    assert "Seeded 150 people (seed 42, anchor date 2026-06-01)." in plain(result.stdout)
+    assert url not in plain(result.output)
 
 
 def test_seed_takes_its_options(runner: CliRunner, seed_database: AsyncRecorder) -> None:
@@ -457,7 +617,22 @@ def test_seed_if_empty_reports_a_skipped_database(
 
     assert result.exit_code == 0, result.output
     assert seed_database.calls[0][1]["if_empty"] is True
-    assert "The database already has data; nothing was seeded." in result.stdout
+    assert "The database already has data; nothing was seeded." in plain(result.stdout)
+
+
+def test_seed_if_empty_reports_the_parts_it_added(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    added = SeedResult(SeedOutcome.SEEDED, 150, (SeedPart.TIME_AND_LEAVE,))
+    monkeypatch.setattr(cli, "seed_database", AsyncRecorder(added))
+    env = {"DATABASE_URL_DIRECT": postgres_url(), "VERVE_SEED_ANCHOR_DATE": "2026-10-26"}
+
+    result = runner.invoke(cli.app, ["seed", "--if-empty"], env=env)
+
+    assert result.exit_code == 0, result.output
+    assert "Added time-and-leave for 150 people (seed 42, anchor date 2026-10-26)." in plain(
+        result.stdout
+    )
 
 
 def test_seed_refuses_a_database_with_data(
@@ -468,7 +643,7 @@ def test_seed_refuses_a_database_with_data(
     result = runner.invoke(cli.app, ["seed"], env={"DATABASE_URL_DIRECT": postgres_url()})
 
     assert result.exit_code == 1
-    assert "has data" in result.stderr
+    assert "has data" in plain(result.stderr)
 
 
 def test_seed_refuses_to_reset_a_production_database(
@@ -479,7 +654,7 @@ def test_seed_refuses_to_reset_a_production_database(
     result = runner.invoke(cli.app, ["seed", "--reset"], env=env)
 
     assert result.exit_code == 2
-    assert "refused when APP_PROFILE is prod" in result.stderr
+    assert "refused when APP_PROFILE is prod" in plain(result.stderr)
     assert not seed_database.calls
 
 
@@ -509,7 +684,25 @@ def test_seed_refuses_invalid_options(
     result = runner.invoke(cli.app, ["seed", *args], env={"DATABASE_URL_DIRECT": postgres_url()})
 
     assert result.exit_code == 2
-    assert message in click.unstyle(result.stderr)
+    assert message in plain(result.stderr)
+    assert not seed_database.calls
+
+
+def test_option_errors_read_the_same_when_the_terminal_is_coloured(
+    runner: CliRunner, seed_database: AsyncRecorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # GitHub's runners set GITHUB_ACTIONS, which makes Typer colour its messages: the same switch.
+    monkeypatch.setattr(typer.rich_utils, "FORCE_TERMINAL", True)
+    # A terminal with colours, as on a runner, whatever the shell running the tests says.
+    terminal = {"TERM": "xterm-256color", "NO_COLOR": None}
+
+    result = runner.invoke(
+        cli.app, ["seed", "--size", "5"], env={"DATABASE_URL_DIRECT": postgres_url(), **terminal}
+    )
+
+    assert result.exit_code == 2
+    assert "\x1b[" in result.stderr
+    assert "--size" in plain(result.stderr)
     assert not seed_database.calls
 
 
@@ -517,7 +710,7 @@ def test_seed_needs_the_direct_url(runner: CliRunner, seed_database: AsyncRecord
     result = runner.invoke(cli.app, ["seed"])
 
     assert result.exit_code == 2
-    assert "DATABASE_URL_DIRECT: Field required" in result.stderr
+    assert "DATABASE_URL_DIRECT: Field required" in plain(result.stderr)
     assert not seed_database.calls
 
 
@@ -545,8 +738,10 @@ def test_set_password_reads_the_password_from_standard_input(
     ((args, kwargs),) = set_user_password.calls
     assert args == (url, "priya.nair@example.com", password)
     assert isinstance(kwargs["ids"], IdFactory)
-    assert "Password set for priya.nair@example.com; their sessions were ended." in result.stdout
-    assert password not in result.output
+    assert "Password set for priya.nair@example.com; their sessions were ended." in plain(
+        result.stdout
+    )
+    assert password not in plain(result.output)
 
 
 def test_set_password_uses_the_frozen_clock_when_time_is_frozen(
@@ -583,7 +778,7 @@ def test_set_password_refuses_a_password_of_the_wrong_length(
     )
 
     assert result.exit_code == 2
-    assert "The password must be 15 to 128 characters long." in result.stderr
+    assert "The password must be 15 to 128 characters long." in plain(result.stderr)
     assert not set_user_password.calls
 
 
@@ -600,7 +795,7 @@ def test_set_password_fails_for_an_unknown_email(
     )
 
     assert result.exit_code == 1
-    assert "No user has the email nobody@example.com." in result.stderr
+    assert "No user has the email nobody@example.com." in plain(result.stderr)
 
 
 def test_set_password_needs_the_direct_url(
@@ -611,7 +806,7 @@ def test_set_password_needs_the_direct_url(
     )
 
     assert result.exit_code == 2
-    assert "DATABASE_URL_DIRECT: Field required" in result.stderr
+    assert "DATABASE_URL_DIRECT: Field required" in plain(result.stderr)
     assert not set_user_password.calls
 
 

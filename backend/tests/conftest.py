@@ -29,6 +29,7 @@ from verve.core.config import (
     MaintenanceSettings,
     OwnerSettings,
     Settings,
+    WorkerSettings,
 )
 from verve.core.logging import configure_logging
 from verve.main import create_app
@@ -41,6 +42,7 @@ SETTINGS_CLASSES: Final = (
     OwnerSettings,
     MaintenanceSettings,
     AdminSettings,
+    WorkerSettings,
 )
 CONFIGURATION_VARIABLES: Final = frozenset(
     {field.upper() for settings_class in SETTINGS_CLASSES for field in settings_class.model_fields}

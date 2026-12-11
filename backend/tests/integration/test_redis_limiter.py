@@ -111,6 +111,7 @@ async def test_api_workers_share_the_sign_in_limit_through_redis(
     redis_url: str,
     anchor: date,
     ip: str,
+    email: str,
 ) -> None:
     def worker() -> FastAPI:
         return create_app(
@@ -124,7 +125,9 @@ async def test_api_workers_share_the_sign_in_limit_through_redis(
         )
 
     first, second = worker(), worker()
-    body = {"email": "priya.nair@example.com", "password": "not the right passphrase"}
+    # A fresh address: failures of a fixed account would add up over runs against one Redis
+    # server and lock the account (an hour's window), whatever this test's IP limit does.
+    body = {"email": email, "password": "not the right passphrase"}
     statuses = []
     async with run_app(first) as one, run_app(second) as two:
         for index in range(LOGIN_IP_LIMIT + 1):

@@ -35,6 +35,7 @@ class CheckStatus(StrEnum):
     DISABLED = "disabled"
     PENDING = "pending"
     UNKNOWN = "unknown"
+    DEGRADED = "degraded"
 
 
 class CheckResult(BaseModel):
@@ -63,19 +64,35 @@ class MigrationCheckResult(CheckResult):
     head: str
 
 
+class JobsCheckResult(CheckResult):
+    """Outcome of the background jobs check: is a worker running?
+
+    `ok` when a worker sent a heartbeat within the last minute, `degraded` when none did (jobs
+    then wait in the database until a worker runs), `unknown` when the database could not say.
+
+    Attributes:
+        last_heartbeat_at: The latest heartbeat of any worker, or `null` if none is registered.
+        workers: How many workers sent a heartbeat within the last minute.
+    """
+
+    last_heartbeat_at: Instant | None
+    workers: int
+
+
 class ReadyChecks(BaseModel):
     """The individual readiness checks."""
 
     database: CheckResult
     migrations: MigrationCheckResult
     redis: CheckResult
+    jobs: JobsCheckResult
 
 
 class ReadyResponse(BaseModel):
     """Readiness of the API and its dependencies.
 
     Attributes:
-        status: `ready`, `degraded` (Redis is down) or `not_ready`.
+        status: `ready`, `degraded` (Redis is down or no worker is running) or `not_ready`.
         checked_at: When the checks ran, from the application clock.
         checks: The individual checks.
     """

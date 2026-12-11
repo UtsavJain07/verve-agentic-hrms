@@ -35,7 +35,7 @@ async def health_live() -> LiveResponse:
 async def health_ready(
     response: Response, clock: ClockDep, engine: EngineDep, redis: RedisDep
 ) -> ReadyResponse:
-    """Report whether the API can serve requests: database, migrations and Redis."""
+    """Report whether the API can serve requests: database, migrations, Redis and jobs."""
     report = await service.check_readiness(
         database=service.EngineDatabase(engine) if engine is not None else None,
         redis=redis,

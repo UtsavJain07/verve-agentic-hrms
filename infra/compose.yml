@@ -1,5 +1,5 @@
-# The local Verve stack: Postgres with pgvector, Redis, the API and the web app.
-# Start it with `make up`, which creates .env on first use and passes it to compose.
+# The local Verve stack: Postgres with pgvector, Redis, the API, the background worker and the
+# web app. Start it with `make up`, which creates .env on first use and passes it to compose.
 # Host ports listen on 127.0.0.1 only; .env can move them (VERVE_*_PORT).
 name: verve
 
@@ -86,6 +86,30 @@ services:
       timeout: 5s
       retries: 30
       start_period: 10s
+
+  # Background jobs and the outbox relay (`verve worker`), from the API's image. It needs the
+  # API's database and Redis settings but none of its web secrets, and connects as verve_app.
+  worker:
+    build: *api-build
+    image: ${COMPOSE_PROJECT_NAME:-verve}-api:local
+    command: ["worker"]
+    environment:
+      APP_PROFILE: dev
+      DATABASE_URL: postgresql://verve_app:${VERVE_APP_PASSWORD}@db:5432/verve
+      REDIS_URL: redis://redis:6379/0
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    # The image's health check calls the API's port, which the worker does not open. The API's
+    # readiness reports the worker instead: its `jobs` check reads the worker's heartbeat.
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    # On a stop the worker finishes the jobs it is running before it exits.
+    stop_grace_period: 30s
 
   web:
     build:

@@ -3,6 +3,7 @@
 Each process reads only what it needs:
 
 - `Settings` for the API,
+- `WorkerSettings` for `verve worker`, which runs the job queue and the outbox relay,
 - `OwnerSettings` for `verve migrate`, which runs as the schema owner,
 - `MaintenanceSettings` for `verve seed` and `verve users`, which also need the clock settings,
 - `AdminSettings` for `verve db bootstrap`, which creates the database roles.
@@ -69,6 +70,8 @@ REFRESH_TOKEN_TTL: Final = timedelta(days=7)
 # Parallel refreshes from several tabs or BFF instances present the same token within seconds.
 REFRESH_GRACE: Final = timedelta(seconds=30)
 STATEMENT_TIMEOUT_MS: Final = 5000
+# Jobs work on many rows at once (accruing leave for everyone, say), so they may take longer.
+JOB_STATEMENT_TIMEOUT_MS: Final = 60_000
 
 
 def url_scheme(url: str) -> str | None:
@@ -163,6 +166,9 @@ class Settings(ClockSettings):
             in `demo` and `prod`; elsewhere the API makes a random one at startup.
         bff_shared_secret: Key the web app's server signs `X-Verve-Client-IP` with. Unset means
             the header is ignored and the peer address is used.
+        database_url_direct: The app role's direct (not pooled) URL, for `LISTEN` when realtime
+            events go through Postgres (no Redis). Defaults to `database_url`.
+        run_worker_in_process: Reserved for the single-process demo; ignored, with a log line.
     """
 
     app_commit: str = "unknown"
@@ -171,6 +177,8 @@ class Settings(ClockSettings):
     web_concurrency: int = Field(default=1, ge=1)
     jwt_secret: LongSecret | None = None
     bff_shared_secret: LongSecret | None = None
+    database_url_direct: PostgresUrl | None = None
+    run_worker_in_process: bool = False
 
     @property
     def docs_enabled(self) -> bool:
@@ -219,6 +227,35 @@ class Settings(ClockSettings):
         if missing:
             raise ValueError(" ".join(missing))
         return self
+
+
+class WorkerSettings(ClockSettings):
+    """Settings of `verve worker`: the job queue's worker and the outbox relay in one process.
+
+    Attributes:
+        database_url: The app role's database URL, for the services the jobs call.
+        database_url_direct: The app role's direct (not pooled) URL, for the job queue and for
+            `LISTEN`; defaults to `database_url`.
+        redis_url: Optional Redis URL; realtime events go through Redis pub/sub when it is set,
+            else through Postgres `NOTIFY`.
+        worker_concurrency: How many jobs run at the same time.
+    """
+
+    database_url: PostgresUrl
+    database_url_direct: PostgresUrl | None = None
+    redis_url: RedisUrl | None = None
+    worker_concurrency: int = Field(default=2, ge=1, le=32)
+
+    @property
+    def direct_url(self) -> str:
+        """The direct URL, or the regular one when no direct URL is set."""
+        url = self.database_url_direct or self.database_url
+        return url.get_secret_value()
+
+    @property
+    def statement_timeout_ms(self) -> int:
+        """The longest a single SQL statement of a job may run, in milliseconds."""
+        return JOB_STATEMENT_TIMEOUT_MS
 
 
 class OwnerSettings(CommonSettings):

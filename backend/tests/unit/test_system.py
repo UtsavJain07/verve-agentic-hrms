@@ -2,7 +2,7 @@
 
 import asyncio
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -16,12 +16,14 @@ from verve.core.redis import RedisPing, RedisStatus
 from verve.main import create_app
 from verve.modules.system import service
 from verve.modules.system.schemas import CheckStatus, ReadyResponse, ReadyStatus
-from verve.modules.system.service import RoleFlags
+from verve.modules.system.service import Heartbeats, RoleFlags
 
 HEAD = "0002"
 KNOWN = frozenset({"0001", "0002"})
 SAFE_ROLE = RoleFlags("verve_app", is_superuser=False, bypasses_rls=False)
 SLOW_SECONDS = 5.0
+# The frozen clock's start: 10:00 in Kolkata on the anchor date.
+NOW = datetime(2026, 10, 26, 4, 30, tzinfo=UTC)
 
 
 @dataclass
@@ -34,6 +36,9 @@ class FakeDatabase:
     revision_error: Exception | None = None
     role_delay: float = 0.0
     revision_delay: float = 0.0
+    last_heartbeat: datetime | None = NOW - timedelta(seconds=10)
+    heartbeat_error: Exception | None = None
+    heartbeat_delay: float = 0.0
 
     async def role_flags(self) -> RoleFlags:
         await asyncio.sleep(self.role_delay)
@@ -46,6 +51,13 @@ class FakeDatabase:
         if self.revision_error is not None:
             raise self.revision_error
         return self.revision
+
+    async def heartbeats(self, since: datetime) -> Heartbeats:
+        await asyncio.sleep(self.heartbeat_delay)
+        if self.heartbeat_error is not None:
+            raise self.heartbeat_error
+        live = self.last_heartbeat is not None and self.last_heartbeat >= since
+        return Heartbeats(last=self.last_heartbeat, live_workers=int(live))
 
 
 @dataclass
@@ -99,9 +111,16 @@ async def test_ready_without_a_database_is_not_ready(client: httpx.AsyncClient) 
                 "latency_ms": None,
                 "detail": "database unavailable",
                 "current": None,
-                "head": "0005",
+                "head": "0009",
             },
             "redis": {"status": "disabled", "latency_ms": None, "detail": "not configured"},
+            "jobs": {
+                "status": "unknown",
+                "latency_ms": None,
+                "detail": "database unavailable",
+                "last_heartbeat_at": None,
+                "workers": 0,
+            },
         },
     }
 
@@ -158,6 +177,63 @@ async def test_ready_with_a_safe_role_at_the_head_revision() -> None:
     assert report.checks.migrations.status is CheckStatus.OK
     assert report.checks.migrations.current == HEAD
     assert report.checks.migrations.head == HEAD
+    assert report.checks.jobs.status is CheckStatus.OK
+    assert report.checks.jobs.detail is None
+    assert report.checks.jobs.workers == 1
+    assert report.checks.jobs.last_heartbeat_at == NOW - timedelta(seconds=10)
+
+
+@pytest.mark.parametrize(
+    ("last_heartbeat", "detail"),
+    [(None, "no worker running"), (NOW - timedelta(seconds=61), "worker heartbeat stale")],
+    ids=["never", "stale"],
+)
+async def test_a_missing_worker_only_degrades_readiness(
+    last_heartbeat: datetime | None, detail: str
+) -> None:
+    report = await readiness(FakeDatabase(last_heartbeat=last_heartbeat))
+
+    assert report.status is ReadyStatus.DEGRADED
+    assert report.checks.database.status is CheckStatus.OK
+    assert report.checks.jobs.status is CheckStatus.DEGRADED
+    assert report.checks.jobs.detail == detail
+    assert report.checks.jobs.last_heartbeat_at == last_heartbeat
+    assert report.checks.jobs.workers == 0
+
+
+async def test_a_heartbeat_exactly_a_minute_old_still_counts() -> None:
+    report = await readiness(FakeDatabase(last_heartbeat=NOW - timedelta(seconds=60)))
+
+    assert report.status is ReadyStatus.READY
+    assert report.checks.jobs.status is CheckStatus.OK
+
+
+async def test_a_failing_jobs_check_is_unknown_and_only_degrades(logs: LogCapture) -> None:
+    error = OperationalError("SELECT max(last_heartbeat)", {}, OSError("reset by peer"))
+
+    report = await readiness(FakeDatabase(heartbeat_error=error))
+
+    assert report.status is ReadyStatus.DEGRADED
+    assert report.checks.jobs.status is CheckStatus.UNKNOWN
+    assert report.checks.jobs.detail == "check failed"
+    assert "reset by peer" not in report.model_dump_json()
+    assert [record["check"] for record in logs.events("readiness_check_failed")] == ["jobs"]
+
+
+@pytest.mark.usefixtures("short_timeout")
+async def test_a_slow_jobs_check_times_out() -> None:
+    report = await readiness(FakeDatabase(heartbeat_delay=SLOW_SECONDS))
+
+    assert report.status is ReadyStatus.DEGRADED
+    assert report.checks.jobs.status is CheckStatus.UNKNOWN
+    assert report.checks.jobs.detail == "timed out"
+
+
+async def test_a_missing_worker_never_hides_a_database_problem() -> None:
+    report = await readiness(FakeDatabase(revision=None, last_heartbeat=None))
+
+    assert report.status is ReadyStatus.NOT_READY
+    assert report.checks.jobs.status is CheckStatus.DEGRADED
 
 
 @pytest.mark.parametrize(
@@ -205,6 +281,8 @@ async def test_an_unreachable_database_is_not_ready(error: Exception) -> None:
     assert report.checks.database.detail == "unreachable"
     assert report.checks.migrations.status is CheckStatus.UNKNOWN
     assert report.checks.migrations.detail == "database unavailable"
+    assert report.checks.jobs.status is CheckStatus.UNKNOWN
+    assert report.checks.jobs.detail == "database unavailable"
     assert "refused" not in report.model_dump_json()
 
 

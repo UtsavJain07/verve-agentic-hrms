@@ -1,0 +1,169 @@
+"""The job queue: a procrastinate app over the direct database URL, with Verve's tasks.
+
+Two kinds of task run here:
+
+- consumers (`verve.notify`, `verve.email`), one job per event and consumer, deferred by the
+  outbox relay and never from inside a domain transaction;
+- periodic jobs, deferred by the worker on their schedule. Crons are written in UTC for the
+  company's local times (IST is UTC+5:30), and each job works on the period of the time it was
+  scheduled for, so a late or repeated run is harmless.
+
+The connection pool starts empty and stays small, and connections never prepare statements, so
+the queue also works through a connection pooler.
+"""
+
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Final
+
+import procrastinate
+import structlog
+from procrastinate import JobContext, PsycopgConnector, RetryStrategy
+
+from verve.core.db import libpq_url
+from verve.jobs import consumers, schedules
+from verve.jobs.deps import JobDeps, deps_of, scheduled_time
+from verve.modules.events.service import Consumer
+
+EVENTS_QUEUE: Final = "events"
+SCHEDULE_QUEUE: Final = "schedule"
+NOTIFY_TASK: Final = "verve.notify"
+EMAIL_TASK: Final = "verve.email"
+RETRY_STALLED_TASK: Final = "verve.retry_stalled"
+CONSUMER_TASKS: Final = {Consumer.NOTIFY: NOTIFY_TASK, Consumer.EMAIL: EMAIL_TASK}
+# A consumer that keeps failing ends as a failed job, which an admin can retry.
+CONSUMER_RETRY: Final = RetryStrategy(max_attempts=5, exponential_wait=2)
+SCHEDULE_RETRY: Final = RetryStrategy(max_attempts=3, wait=60)
+RETRY_STALLED_CRON: Final = "*/5 * * * *"
+# A job is stalled when its worker has not sent a heartbeat for this long (it sends one every
+# 10 seconds while it runs).
+STALLED_AFTER_SECONDS: Final = 60
+
+log = structlog.get_logger(__name__)
+
+type ScheduledRun = Callable[[JobDeps, datetime], Awaitable[object]]
+
+
+@dataclass(frozen=True, slots=True)
+class Schedule:
+    """A periodic job.
+
+    Attributes:
+        name: The task's name.
+        cron: When it runs, in UTC.
+        run: What it does, given the time it was scheduled for.
+    """
+
+    name: str
+    cron: str
+    run: ScheduledRun
+
+
+SCHEDULES: Final = (
+    # Daily at 00:05 IST: the month's accrual; later days of the month credit new joiners.
+    Schedule("verve.accrue_leave", "35 18 * * *", schedules.accrue),
+    # 1 January at 00:10 IST: the year-end expiry of the year that ended.
+    Schedule("verve.close_leave_year", "40 18 31 12 *", schedules.close_leave_year),
+    # Daily at 00:15 IST: punches left open yesterday.
+    Schedule("verve.close_attendance", "45 18 * * *", schedules.close_attendance),
+    # Daily at 00:20 IST: exits dated today.
+    Schedule("verve.apply_exits", "50 18 * * *", schedules.exits),
+    # Hourly: reminders, at most one per approval per day.
+    Schedule("verve.remind_approvals", "5 * * * *", schedules.remind),
+    # Daily at 03:00 IST: old idempotency keys, events and finished jobs.
+    Schedule("verve.prune", "30 21 * * *", schedules.prune),
+)
+
+
+def make_job_app(url: str, *, max_size: int, scheduled: bool = True) -> procrastinate.App:
+    """Create the job queue's app with every task registered.
+
+    Args:
+        url: The app role's direct database URL.
+        max_size: The most connections the queue may open.
+        scheduled: Whether its workers also defer the periodic jobs on their schedule. A worker
+            that should only run what is already queued (in a test, say) leaves it off.
+
+    Returns:
+        The app; open it with `open_async()` before use.
+    """
+    connector = PsycopgConnector(
+        conninfo=libpq_url(url),
+        min_size=0,
+        max_size=max_size,
+        kwargs={"prepare_threshold": None},
+    )
+    app = procrastinate.App(connector=connector)
+    register_tasks(app)
+    if scheduled:
+        schedule_tasks(app)
+    return app
+
+
+def register_tasks(app: procrastinate.App) -> None:
+    """Register the consumers and the periodic jobs' tasks on `app`."""
+    app.task(name=NOTIFY_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
+        notify_task
+    )
+    app.task(name=EMAIL_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
+        email_task
+    )
+    for schedule in SCHEDULES:
+        app.task(name=schedule.name, queue=SCHEDULE_QUEUE, pass_context=True, retry=SCHEDULE_RETRY)(
+            periodic_task(schedule.run)
+        )
+    app.task(name=RETRY_STALLED_TASK, queue=SCHEDULE_QUEUE, pass_context=True)(retry_stalled_task)
+
+
+def schedule_tasks(app: procrastinate.App) -> None:
+    """Give the periodic jobs their schedules, so the workers of `app` defer them on time."""
+    for schedule in SCHEDULES:
+        app.periodic(cron=schedule.cron, periodic_id=schedule.name)(app.tasks[schedule.name])
+    app.periodic(cron=RETRY_STALLED_CRON, periodic_id=RETRY_STALLED_TASK)(
+        app.tasks[RETRY_STALLED_TASK]
+    )
+
+
+async def notify_task(context: JobContext, event_id: str) -> None:
+    """Consumer task: the in-app notifications of one event."""
+    created = await consumers.notify(deps_of(context), uuid.UUID(event_id))
+    log.info("notifications_created", event_id=event_id, count=created)
+
+
+async def email_task(context: JobContext, event_id: str) -> None:
+    """Consumer task: the (mock) emails of one event."""
+    stored = await consumers.email(deps_of(context), uuid.UUID(event_id))
+    log.info("emails_stored", event_id=event_id, count=stored)
+
+
+def periodic_task(run: ScheduledRun) -> Callable[[JobContext, int], Awaitable[None]]:
+    """Wrap a scheduled job as a task that receives procrastinate's scheduled timestamp."""
+
+    async def task(context: JobContext, timestamp: int) -> None:
+        result = await run(deps_of(context), scheduled_time(timestamp))
+        log.info("periodic_job_done", task=context.job.task_name, result=str(result))
+
+    return task
+
+
+async def retry_stalled_task(context: JobContext, timestamp: int) -> None:  # noqa: ARG001
+    """Periodic task: put jobs whose worker stopped sending heartbeats back in the queue."""
+    retried = await retry_stalled(context.app)
+    if retried:
+        log.warning("stalled_jobs_retried", count=retried)
+
+
+async def retry_stalled(app: procrastinate.App) -> int:
+    """Retry the jobs stuck in `doing` on workers that stopped sending heartbeats.
+
+    Returns:
+        How many jobs were put back in the queue.
+    """
+    stalled = list(
+        await app.job_manager.get_stalled_jobs(seconds_since_heartbeat=STALLED_AFTER_SECONDS)
+    )
+    for job in stalled:
+        await app.job_manager.retry_job(job)
+    return len(stalled)

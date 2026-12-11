@@ -1,7 +1,7 @@
 """Throwaway databases on a test PostgreSQL server, set up the way `verve db bootstrap` does."""
 
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, LiteralString
 
 import psycopg
@@ -16,8 +16,9 @@ from verve.ops.bootstrap import APP_ROLE, OWNER_ROLE, ensure_roles, prepare_data
 class Roles:
     """The passwords the tests gave `verve_owner` and `verve_app`."""
 
-    owner_password: str
-    app_password: str
+    # Kept out of the repr, so a failing test's report never shows them.
+    owner_password: str = field(repr=False)
+    app_password: str = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,9 +26,10 @@ class Database:
     """A database of the test server, with a URL for each role that uses it."""
 
     name: str
-    admin_url: str
-    owner_url: str
-    app_url: str
+    # The URLs carry passwords: kept out of the repr, so a failing test's report never shows them.
+    admin_url: str = field(repr=False)
+    owner_url: str = field(repr=False)
+    app_url: str = field(repr=False)
 
 
 def set_role_passwords(admin_url: str, roles: Roles) -> None:

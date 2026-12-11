@@ -67,10 +67,11 @@ set-password: env ## Set a user's sign-in password (asks for it): make set-passw
 	$(COMPOSE) up --detach --wait db
 	$(COMPOSE) run --rm --build migrate "verve users set-password '$(EMAIL)'"
 
-dev: migrate ## Run the API and web app on the host with live reload (database and Redis in Docker)
+dev: migrate ## Run the API, the worker and the web app on the host (database and Redis in Docker)
 	$(COMPOSE) up --detach --wait redis
 	trap 'kill 0' EXIT; \
 	uv run verve serve --reload --port $(API_PORT) & \
+	uv run verve worker & \
 	API_BASE_URL=http://localhost:$(API_PORT) \
 	  SESSION_SECRET="$(call env_secret,SESSION_SECRET)" \
 	  BFF_SHARED_SECRET="$(call env_secret,BFF_SHARED_SECRET)" \

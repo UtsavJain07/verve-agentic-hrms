@@ -28,6 +28,7 @@ from verve.core.context import SYSTEM_ROLE, RequestContext
 
 CONTEXT_KEY: Final = "context"
 STATEMENT_TIMEOUT_KEY: Final = "statement_timeout_ms"
+SYSTEM_DEPTH_KEY: Final = "system_role_depth"
 BREAK_GLASS_ON: Final = "on"
 
 _SET_CONTEXT: Final = text(
@@ -95,21 +96,35 @@ async def system_role(session: AsyncSession) -> AsyncIterator[None]:
     so the audit log still names them. The previous role is restored when the block ends, also
     when it raises.
 
+    Blocks nest: an inner block (a service that records an event, say, called from a job that
+    already runs as the system) leaves the role alone, and only the outermost block restores it.
+
     Args:
         session: The session whose transaction runs the block.
     """
+    depth: int = session.info.get(SYSTEM_DEPTH_KEY, 0)
+    if depth:
+        session.info[SYSTEM_DEPTH_KEY] = depth + 1
+        try:
+            yield
+        finally:
+            session.info[SYSTEM_DEPTH_KEY] = depth
+        return
     # Changes made so far belong to the caller's role, so they are flushed before the switch.
     await session.flush()
     await session.execute(_SET_ROLE, {"role": SYSTEM_ROLE})
+    session.info[SYSTEM_DEPTH_KEY] = 1
     try:
         yield
         await session.flush()
     except Exception:
         # A caller that handles the error and carries on in this transaction must not keep the
         # system role. A failed transaction cannot run the reset, but it rolls back anyway.
+        session.info[SYSTEM_DEPTH_KEY] = 0
         with suppress(SQLAlchemyError):
             await _restore_role(session)
         raise
+    session.info[SYSTEM_DEPTH_KEY] = 0
     await _restore_role(session)
 
 
