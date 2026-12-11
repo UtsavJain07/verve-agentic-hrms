@@ -499,6 +499,6 @@ def test_people_with_the_same_email_name_get_numbered_emails() -> None:
     assert [person.email for person in people] == [
         "asha.rao@example.com",
         "asha.rao2@example.com",
-        # The persona keeps her address; a namesake gets the next one.
+        # The persona keeps their address; a namesake gets the next one.
         "priya.nair2@example.com",
     ]

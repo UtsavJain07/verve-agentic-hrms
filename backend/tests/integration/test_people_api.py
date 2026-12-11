@@ -61,7 +61,7 @@ def headers_of(app: FastAPI, company: Database, employee_id: str) -> dict[str, s
 
 
 def a_peer_of_priya(company: Database) -> str:
-    """An employee who is neither Priya nor anyone above her in the reporting line."""
+    """An employee who is neither Priya nor anyone above Priya in the reporting line."""
     priya = persona_id(company, Persona.PRIYA)
     return str(
         value(
@@ -956,7 +956,7 @@ async def test_transfers_cannot_be_dated_in_the_future_or_before_the_last_change
 async def test_someone_on_notice_can_move_to_a_new_manager_before_they_leave(
     api: httpx.AsyncClient, company: Database, company_app: FastAPI
 ) -> None:
-    # Priya can only leave once nobody reports to her, including someone serving notice. The
+    # Priya can only leave once nobody reports to Priya, including someone serving notice. The
     # exit dated later must not stop that move.
     hr = await sign_in_as(api, "meera")
     priya, arjun = persona_id(company, Persona.PRIYA), persona_id(company, Persona.ARJUN)

@@ -60,7 +60,7 @@ test("HR adds an employee, finds them in the directory and on the org chart unde
   const newId = /\/app\/people\/([0-9a-f-]{36})$/.exec((await link.getAttribute("href")) ?? "")?.[1];
   expect(newId).toBeTruthy();
 
-  // The org chart shows them under Arjun: their card, and the line from his card to theirs.
+  // The org chart shows them under Arjun: their card, and the line from Arjun's card to theirs.
   const managers = await (await page.request.get(`/api/proxy/people?q=${encodeURIComponent(MANAGER)}&limit=5`)).json();
   const managerId: string | undefined = managers.items.find((person: { name: string }) => person.name === MANAGER)?.id;
   expect(managerId).toBeTruthy();

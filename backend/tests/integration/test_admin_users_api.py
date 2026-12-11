@@ -315,7 +315,8 @@ async def test_two_admins_demoting_each_other_at_once_leave_one_admin(
     api: httpx.AsyncClient, kabir: dict[str, str], company: Database, company_app: FastAPI
 ) -> None:
     # Each demotion is fine on its own; together they would leave nobody to manage users. While
-    # Kabir's demotion of Priya is in progress, hers of him must wait, then find her role gone.
+    # Kabir's demotion of Priya is in progress, Priya's of Kabir must wait, then find Priya's
+    # admin role gone.
     await make_priya_an_admin(api, kabir)
     priya = await sign_in_as(api, "priya")
     priya_user, kabir_user = await find_user(api, kabir, PRIYA), await find_user(api, kabir, KABIR)
