@@ -1,6 +1,6 @@
 # Verve architecture
 
-This is a living overview: each release extends it. It describes what exists in v0.2.0 and the
+This is a living overview: each release extends it. It describes what exists in v0.3.0 and the
 direction the next releases take. Key decisions are recorded as [ADRs](adr/).
 
 ## Principles
@@ -25,29 +25,37 @@ flowchart TB
   end
   subgraph Web["web: Next.js 16"]
     PAGES[App Router pages]
-    BFF["route handlers: /api/auth/*, /api/proxy/*, /api/health"]
+    BFF["route handlers: /api/auth/*, /api/proxy/*, /api/stream, /api/health"]
   end
   subgraph API["api: FastAPI"]
     SYS["system module: /health/live, /health/ready, /api/v1/meta"]
-    MODS["modules: identity, org, audit, dashboard"]
-    CORE["core: settings, logging, errors, middleware, clock, ids, db, redis, security, RLS context"]
+    MODS["modules: identity, org, audit, dashboard, time, leave, approvals, notifications, admin"]
+    CORE["core: settings, logging, errors, middleware, clock, ids, db, redis, broker, security, RLS context"]
+  end
+  subgraph Worker["worker: verve worker"]
+    RELAY[outbox relay]
+    JOBS["job queue: event consumers, periodic jobs"]
   end
   PG[("PostgreSQL 18 + pgvector")]
   RD[("Redis 8, optional")]
   UI --> PAGES
-  UI -->|same-origin fetch| BFF
+  UI -->|same-origin fetch, event stream| BFF
   BFF -->|server-side HTTP| SYS
   BFF -->|server-side HTTP, bearer token| MODS
   SYS --> CORE
   MODS --> CORE
   CORE --> PG
   CORE -.-> RD
+  RELAY --> PG
+  JOBS --> PG
+  JOBS -.->|realtime events| RD
 ```
 
 | Container | Local stack (`make up`) | Notes |
 |---|---|---|
 | web | `web` service, Next.js standalone server, port 3000 | non-root image |
 | api | `api` service, one uvicorn worker, port 8000 | non-root image, `verve` command line |
+| worker | `worker` service, `verve worker` from the API image | the job queue and the outbox relay; no port; the API's readiness reports its heartbeat |
 | migrate | one-shot `verve db bootstrap && verve migrate && verve seed --if-empty` | the only step that holds database admin credentials; seeds the demo company into an empty database |
 | db | `pgvector/pgvector:pg18` | data in a named volume |
 | redis | `redis:8-alpine` | no persistence; optional for the API |
@@ -62,15 +70,22 @@ all call the same services.
 ```
 backend/src/verve/
   main.py          create_app(): middleware, error handlers, routers, lifespan
-  cli.py           verve serve | migrate | openapi | seed | users set-password
+  cli.py           verve serve | worker | migrate | openapi | seed | users set-password
                    | db bootstrap | db preflight
   core/            cross-cutting building blocks (below)
+  jobs/            the job queue's tasks and schedules, the outbox relay and `verve worker`
   modules/
     system/        health and meta endpoints
     identity/      sign-in, sessions, password change, user administration
     org/           people, departments, locations, private records, pay, transfers, exits, org tree
     audit/         the audit log, its verification and per-person timelines
     dashboard/     the Command Center summary
+    time/          attendance, clocking in and out, corrections, holidays
+    leave/         leave types, the ledger, requests, the preview, availability
+    approvals/     the approval engine, the inbox, impact briefs and reminders
+    events/        the transactional outbox
+    notifications/ in-app notifications, email preferences, the mock email outbox, the stream
+    admin/         the jobs and email outbox views for admins
   seed/            the deterministic demo company
   ops/             database bootstrap, migrations, preflight checks, password maintenance
 backend/migrations Alembic (async): tables, hierarchy and audit triggers, RLS policies
@@ -86,6 +101,8 @@ backend/migrations Alembic (async): tables, hierarchy and audit triggers, RLS po
 | Clock and ids | see [Determinism](#determinism) |
 | Database | an async SQLAlchemy engine over psycopg 3 with pre-ping and short timeouts, and one transaction per request |
 | Redis | optional; a connector that reports `ok`, `error` or `disabled`, and counters that fall back to memory when Redis is unreachable |
+| Broker | sends tiny realtime events (such as "notification 42 for user 7") to a user's open streams in whichever API process holds them: Redis pub/sub when Redis is configured, otherwise PostgreSQL `LISTEN`/`NOTIFY` on a direct connection, and in memory in tests |
+| Working days | half-day slots and the working-day calculator (weekends and an office's holidays skipped), as pure functions |
 | Security | Argon2id password hashing, access and refresh tokens, the signed client IP (see [Identity and sessions](#identity-and-sessions)) |
 | RLS context | sets each transaction's user, employee and role for row-level security (see [Permissions and row-level security](#permissions-and-row-level-security)) |
 | HTTP contracts | cursor pagination, `ETag` / `If-Match` on updates (`428` without it, `412` when stale), `Idempotency-Key` on creates (a retry replays the first response; another body with the same key is a `422`) |
@@ -141,7 +158,12 @@ Two independent checks guard every request (ADR 003):
 | Private record: personal contact, date of birth, address, emergency contact, masked bank account and PAN | the person, their managers up the reporting line, HR and admins |
 | Job history | the person, their managers up the reporting line, HR and admins |
 | Pay history | the person and HR; an admin only through a break-glass read that states a reason and is audited |
+| Attendance, corrections, leave requests, balances and the ledger | the person, their managers up the reporting line, HR and admins |
+| Who is out and when (availability) | everyone signed in; never the leave type, reason or balance |
+| Approvals | the person who asked, the approver, HR and admins |
+| Notifications and email preferences | the user alone |
 | Audit log | HR and admins |
+| Mock email outbox | admins |
 
 "Managers up the reporting line" is one indexed lookup in `reporting_closure`, a closure table
 that a trigger keeps in step with each employee's manager and that refuses cycles. Row-level
@@ -149,7 +171,10 @@ security is enabled but not forced, because the owner role must be able to resto
 API runs as `verve_app` and refuses to start as a role that is a superuser, bypasses row-level
 security or owns a protected table. Some steps need wider rights than the user's role, such as
 revoking another user's sessions after an admin deactivates them; they run as the database role
-`system` for that step only, after the service has checked the user may take it.
+`system` for that step only, after the service has checked the user may take it. Every change of
+state of leave and approvals works this way: the runtime role can create a request but never
+approve, cancel or rewrite one directly, so each change passes the service's checks and state
+machine.
 
 ### Organisation
 - **People** have a public record in the directory, a private record and an effective-dated job
@@ -179,19 +204,103 @@ runtime role may insert only its own columns and never update or delete, and `GE
 recomputes the chain and names the first row that does not match. A person's timeline
 (`GET /people/{id}/timeline`) is built from the same log.
 
+### Time, leave and approvals
+- **Attendance** is one row per person per day, in their office's time zone. Clocking in from
+  two tabs at once records one row; the second gets `409 already-clocked-in`. A day worked for
+  under four hours is a half day. A punch still open at midnight is closed by a nightly job as
+  `needs_regularisation`, and a correction goes through an approval before it rewrites the day.
+- **Holidays** are kept per office and year. Optional holidays are shown, and count as working
+  days.
+- **Balances are never stored.** Every change of a balance is an entry in `leave_ledger`, which
+  the runtime role may insert into but never update or delete, and a balance is the sum of a
+  person's entries for one leave type: accruals and opening balances add, approved leave and the
+  year-end expiry subtract, cancellations give back, HR adjustments go either way. Partial unique
+  indexes make the accrual and expiry jobs safe to run twice. Property tests replay 1,000 random
+  histories and check that the sum stays exact and never drops below zero for a type that does
+  not allow it.
+- **One change of a person's leave at a time.** Applying, deciding, cancelling and adjusting all
+  lock the person's row in `leave_locks` first, then check the balance less pending requests, so
+  two requests can't spend the same days. The locks are always taken in the same order (balance,
+  approval, request), so a cancellation and a decision at the same moment never deadlock.
+- **The database refuses overlapping leave.** A request covers a range of half-day slots, stored
+  as an `int4range`, and an exclusion constraint forbids two pending or approved requests of one
+  person whose ranges overlap; a morning and an afternoon request on the same day both fit. The
+  service checks first, so the usual answer is a clear `409 leave-overlap`; the constraint is what
+  keeps requests sent at the same moment safe (of 20 sent at once, exactly one succeeds).
+- **The preview** works out the working days, the holidays and weekends skipped, the balance
+  before and after, overlaps with the person's own leave and who in the team is already out,
+  without writing anything. Applying runs the same checks while it holds the lock.
+- **Availability** is the public side of leave: who is out and when, with no leave type, reason or
+  balance, written in the same transaction as every change of a request. The team calendar, "who
+  is out" and the choice of approver read it.
+- **A request's life.** Pending, then approved or rejected; cancelled while it has not started
+  (approved days go back); once approved leave has started, the rest can be withdrawn and the
+  unused days return. Approved leave marks the attendance days `on_leave`.
+- **One approval engine** serves leave and attendance corrections. The approver is the person's
+  manager; when the manager is on approved leave that day, has left, or cannot approve, it is the
+  manager's manager; otherwise HR decides as a group. Nobody decides their own request. A
+  decision needs `If-Match`; a bulk decision runs each item in its own transaction and reports
+  each result. Decisions are due within 48 hours, with an hourly reminder job that writes at most
+  one reminder per approval a day. Each leave approval comes with an impact brief computed by
+  code: who else in the team is out on those days, the team's coverage on each day, and the
+  balance and policy checks.
+
+### Jobs and events (ADR 011)
+- **The transactional outbox.** A service records an event in `domain_events` in the same
+  transaction as the change it describes, so an event exists exactly when its change committed:
+  no notification for a change that rolled back, and none lost for one that did not. A statement
+  trigger sends `NOTIFY verve_outbox`, with no data, to wake the relay.
+- **The relay** runs inside `verve worker`. It wakes on that notification, and every 5 seconds
+  anyway in case a wake-up was lost; claims unpublished events with `FOR UPDATE SKIP LOCKED`, so
+  two relays never take the same event; defers one job per consumer and event; and only then
+  marks the events published. If it stops in between, the events are deferred again later.
+- **Consumers are idempotent.** Notifications are unique per event and user, and emails per event
+  and address, so a repeated delivery adds nothing. A consumer that keeps failing ends as a failed
+  job, which an admin can retry from the jobs view (the retry is audited).
+- **The job queue** is procrastinate, in its own `procrastinate` schema: jobs are rows in
+  PostgreSQL, so there is no separate broker to run and they are backed up with everything else.
+  Periodic jobs, at company times: leave accrual every night at 00:05 (each month is credited once, so a
+  missed night is made up the next day), the year-end expiry on 1 January, closing forgotten
+  punches at 00:15, exits dated today at 00:20, approval reminders every hour, and pruning at
+  03:00 (idempotency keys after a day, published events and succeeded jobs after a week). Every 5
+  minutes, jobs whose worker stopped sending heartbeats go back in the queue. Each job works on the
+  period of the time it was scheduled for, so a late or repeated run is harmless.
+- **Bookkeeping keeps a row's version.** What the system records about its own work, such as the
+  day an approval was last reminded, is written with a plain update that leaves the row's
+  `version` alone, so it never makes a person's `If-Match` stale. A real change, such as a
+  decision, moves the version on.
+
+### Realtime (ADR 014)
+- `GET /api/v1/stream` is a server-sent event stream for the signed-in user. It starts with a
+  `: connected` comment and `retry: 3000`, sends an `event: notification` (with the notification's
+  id and a JSON body) for each new notification, and a `: ping` comment every 15 seconds so
+  proxies keep it open. A stream ends after 10 minutes and the client opens a new one.
+- The worker publishes only "notification N for user U" on the broker. The API process that
+  holds U's stream reads notification N itself, under U's own row-level security, before sending
+  it, so nothing private travels through Redis or `NOTIFY`.
+- Delivery is best effort: notifications are rows first, so a browser that was away reads the
+  list when it reconnects.
+- The browser connects to the web app's `/api/stream`, which checks the session, refreshes the
+  access token when needed and relays the API's stream; the browser's client reconnects with
+  backoff when the stream ends or falls silent.
+
 ### Demo company
 `verve seed` creates a fictional company of 150 people in eight departments, with a reporting
-hierarchy, job and pay history and private records. Names come from Faker with a fixed seed, and
-dates count back from an anchor date, so the same seed and anchor produce identical rows. It
-writes as the schema owner and records one audited event. `--if-empty` does nothing when people
-exist (the stack runs it on every start); `--reset` replaces the company, its sessions and the
+hierarchy, job and pay history and private records. Its time and leave part adds the leave
+types, each office's holidays for 2026 and 2027, opening balances and this year's accruals, about
+sixty working days of attendance, and leave in every state: taken in the past, people out today,
+plans for the coming weeks and three requests waiting in a manager's inbox. Names come from Faker
+with a fixed seed, and dates count back from an anchor date, so the same seed and anchor produce
+identical rows. It writes as the schema owner and records one audited event. `--if-empty` does
+nothing when the company exists, except add the time and leave part to a seeded company that
+lacks it (the stack runs it on every start); `--reset` replaces the company, its sessions and the
 audit log.
 
 ### Health and metadata
 | Endpoint | Purpose |
 |---|---|
 | `GET /health/live` | the process is up; never touches the database |
-| `GET /health/ready` | database reachable with a safe role, migrations at head, Redis state; `200` when ready or degraded, `503` when not ready, with each check's status and latency |
+| `GET /health/ready` | database reachable with a safe role, migrations at head, Redis state, and `jobs`: a background worker's heartbeat within the last minute; `200` when ready or degraded (Redis down, or no worker running: jobs then wait in the database), `503` when not ready, with each check's status and latency |
 | `GET /api/v1/meta` | name, version, commit, profile and clock information |
 
 ## Data
@@ -199,11 +308,12 @@ audit log.
 | Role | Can log in | Purpose |
 |---|---|---|
 | `verve_owner` | yes | owns the schemas and tables; used only by migrations and maintenance |
-| `verve_app` | yes | the API's runtime role: no superuser rights, no `BYPASSRLS`, owns nothing |
+| `verve_app` | yes | the runtime role of the API and the worker: no superuser rights, no `BYPASSRLS`, owns nothing |
 | `analytics_owner` | no | will own the read-only analytics views |
 | `verve_analytics` | no | will be entered with `SET LOCAL ROLE` to run validated analytics queries |
 
-Readiness fails if the API connects as a superuser or a role that bypasses row-level security.
+Readiness fails if the API connects as a superuser or a role that bypasses row-level security,
+and the worker refuses to start as one.
 Roles are created by `verve db bootstrap`, which needs an admin connection that the API never
 holds. `verve db preflight` checks a new server (PostgreSQL 18, `uuidv7()`, pgvector 0.8 or later,
 `btree_gist`) before anything is deployed to it.
@@ -211,7 +321,7 @@ holds. `verve db preflight` checks a new server (PostgreSQL 18, `uuidv7()`, pgve
 ### Schemas
 | Schema | Owner | Holds |
 |---|---|---|
-| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys |
+| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; the event outbox, notifications and the mock email outbox |
 | `audit` | `verve_owner` | the hash-chained audit log (the runtime role may only insert and read) |
 | `ai` | `verve_owner` | agent runs, model calls, evaluation results |
 | `analytics` | `analytics_owner` | read-only views for analytics |
@@ -243,8 +353,24 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
   apply to all visitors together, stricter and never looser.
 - **Pages.** `/login` (a role picker of the demo people, and an email and password form), and
   under `/app`: the Command Center, the people directory and mosaic, profiles, the org chart,
-  departments, the audit log for HR and admins, and users and roles for admins. Navigation and
-  actions follow the signed-in user's permissions; the API decides regardless.
+  departments, attendance and the team board, leave and the team calendar, the approvals inbox,
+  the audit log for HR and admins, and users and roles, failed jobs and the email outbox for
+  admins. Navigation and actions follow the signed-in user's permissions; the API decides
+  regardless.
+- **Live notifications.** The browser opens `/api/stream` on the web server, which checks the
+  session, renews the access token when needed and opens the API's stream with it, so the token
+  stays on the server. The API has 10 seconds to start answering, then the stream stays open
+  until the API ends it (every 10 minutes) or the browser leaves, which aborts the call upstream.
+  In the page, a small client reads the stream with `fetch`, checks each event against a schema,
+  reconnects after the server's `retry` delay when a stream ends normally, backs off with jitter
+  when one fails, and replaces a connection that has sent nothing for 45 seconds (three missed
+  pings). Each notification updates the bell, is read out to screen readers and marks the data
+  it is about as stale, so an open inbox or leave page fetches it again; after a reconnection the
+  page refetches everything a missed event could have changed.
+- **Motion with a purpose.** Balance rings fill, the approval stamp lands with a small spring
+  before the card leaves, and the attendance heatmap and the leave range picker share one CSS
+  tile grid that the arrow keys move through. Everything that moves has a still version for reduced motion, and
+  drawers and dialogs load their code only when first opened.
 - **Typed client.** `verve openapi` exports the API schema as seen through the proxy, and
   `openapi-typescript` turns it into types used by `openapi-fetch`. CI fails if the committed
   client differs from a fresh export.
@@ -262,12 +388,15 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
 
 ## Delivery
 - **Images**: multi-stage, non-root, with health checks. The API image installs locked
-  dependencies with uv; the web image runs Next.js's standalone server.
+  dependencies with uv; the worker runs the same image as `verve worker`, without the container
+  health check (the API's `jobs` readiness check reports its heartbeat instead); the web image
+  runs Next.js's standalone server.
 - **CI** (`.github/workflows/ci.yml`): backend lint, types and tests against PostgreSQL 18 with
   pgvector and Redis; frontend lint, types, tests and build; an API-client drift check; image builds,
   pushed to GitHub Container Registry from `main`; and one aggregate `ci` check. Actions are pinned
   to commit hashes and every job has least-privilege permissions.
 - **Browser tests** (`.github/workflows/e2e.yml`): builds and starts the whole stack with Docker
   Compose, sets a password for the email and password journey, and runs the Playwright journeys
-  (signing in, adding an employee) with axe accessibility checks; the report and the stack's logs
-  are kept when a run fails.
+  (signing in, adding an employee, and a leave request that a manager approves in a second
+  browser while the person who asked sees it arrive without a reload) with axe accessibility
+  checks; the report and the stack's logs are kept when a run fails.

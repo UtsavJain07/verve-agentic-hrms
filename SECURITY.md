@@ -22,15 +22,27 @@ guardrails, and this list grows with them.
 - **Secrets** come only from environment variables. `.env` files are never committed,
   `.env.example` documents every variable without values, and gitleaks scans for secrets in
   pre-commit hooks, including Verve's own token format.
-- **Least-privilege database roles.** The API runs as a role that is not a superuser, cannot
-  bypass row-level security and owns no tables, and refuses to start as one that can. Schema
-  changes run as a separate owner role, and creating roles needs an admin connection that the API
-  never holds.
+- **Least-privilege database roles.** The API and the background worker run as a role that is not
+  a superuser, cannot bypass row-level security and owns no tables, and refuse to start as one
+  that can. Schema changes run as a separate owner role, and creating roles needs an admin
+  connection that neither ever holds.
 - **Row-level security under the code.** Each route checks the user's permissions, and
   PostgreSQL policies on every protected table check again, from a per-transaction context, so a
   bug in a query cannot widen access. Private records are visible to the person, their managers
   up the reporting line, HR and admins. Pay is visible to the person and HR only; an admin can
-  read it only through a break-glass request that states a reason and is audited.
+  read it only through a break-glass request that states a reason and is audited. Leave requests
+  and balances follow the private-record rule; colleagues see only that someone is out, never the
+  leave type, reason or balance.
+- **The database guards the rules that matter most.** Leave balances live in an insert-only
+  ledger that the runtime role can add to but never change; an exclusion constraint refuses
+  overlapping leave even for requests sent at the same moment; and the runtime role cannot
+  approve, cancel or rewrite a request directly, so every change of state passes the service's
+  checks.
+- **Realtime without leaking data.** The broker (Redis or PostgreSQL `NOTIFY`) carries only a
+  notification's id and its recipient. The API reads each notification under the recipient's own
+  row-level security before streaming it, and a stream belongs to one signed-in user.
+- **No email leaves the system.** Notification emails are stored in an outbox that only admins can
+  read; nothing is sent.
 - **Passwords and sessions.** Passwords are hashed with Argon2id and are 15 to 128 characters.
   Access tokens last 15 minutes. Refresh tokens are stored only as hashes and rotate on every
   use; a rotated token presented again after a 30-second grace period revokes the whole session.
