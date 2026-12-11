@@ -30,8 +30,8 @@ PEOPLE_ADMIN = MANAGER | {P.EMPLOYEE_WRITE, P.KNOWLEDGE_MANAGE, P.AUDIT_READ, P.
 EXPECTED = {
     Role.EMPLOYEE: EVERYONE,
     Role.MANAGER: MANAGER,
-    Role.HR: PEOPLE_ADMIN | {P.PAYROLL_RUN, P.PAYROLL_FINALIZE},
-    Role.ADMIN: PEOPLE_ADMIN | {P.ADMIN_USERS, P.ADMIN_SETTINGS},
+    Role.HR: PEOPLE_ADMIN | {P.LEAVE_MANAGE, P.PAYROLL_RUN, P.PAYROLL_FINALIZE},
+    Role.ADMIN: PEOPLE_ADMIN | {P.ADMIN_USERS, P.ADMIN_SETTINGS, P.ADMIN_JOBS, P.ADMIN_EMAILS},
 }
 
 
@@ -60,6 +60,13 @@ def test_payroll_and_user_administration_are_kept_apart() -> None:
 
     assert {P.PAYROLL_RUN, P.PAYROLL_FINALIZE} <= hr - admin
     assert {P.ADMIN_USERS, P.ADMIN_SETTINGS} <= admin - hr
+
+
+def test_leave_policy_is_hrs_and_the_background_jobs_are_admins() -> None:
+    hr, admin = permissions_for(Role.HR), permissions_for(Role.ADMIN)
+
+    assert P.LEAVE_MANAGE in hr - admin
+    assert {P.ADMIN_JOBS, P.ADMIN_EMAILS} <= admin - hr
 
 
 def test_the_matrix_cannot_be_changed_at_runtime() -> None:

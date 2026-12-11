@@ -1,0 +1,194 @@
+"""Opening and closing approvals, and choosing who decides.
+
+Modules that need a decision (leave, attendance corrections) open an approval here; the
+decision itself is taken through `verve.modules.approvals.service`, which calls back into
+those modules.
+
+The approver is the person's manager. When there is no manager, or the manager is on approved
+leave that day (or cannot approve: no active user with a role that approves leave), it is the
+manager's manager (skip level); when that fails too, HR decides as a group. Nobody ever decides
+their own request: HR and admins may decide any approval, but never one about themselves.
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Final
+
+from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from verve.core.db import session_clock
+from verve.core.permissions import Permission, permissions_for
+from verve.core.rls import system_role
+from verve.core.security import Role
+from verve.modules.approvals.models import (
+    Approval,
+    ApprovalKind,
+    ApprovalStatus,
+    ApproverRule,
+    SubjectType,
+)
+from verve.modules.identity.models import User
+from verve.modules.leave.models import Availability, AvailabilityStatus
+from verve.modules.org.models import Employee, EmployeeStatus
+
+# A decision is expected within two days; reminders start one day before that.
+APPROVAL_SLA: Final = timedelta(hours=48)
+APPROVER_ROLES: Final = tuple(
+    role for role in Role if Permission.LEAVE_APPROVE in permissions_for(role)
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Resolution:
+    """Who decides a request.
+
+    Attributes:
+        rule: How the approver was chosen.
+        approver_id: The approver; `None` when HR decides as a group.
+    """
+
+    rule: ApproverRule
+    approver_id: uuid.UUID | None
+
+
+async def is_away(session: AsyncSession, employee_id: uuid.UUID, on: date) -> bool:
+    """Return whether someone is on approved leave on `on`, from the public availability."""
+    away = await session.scalar(
+        select(
+            exists().where(
+                Availability.employee_id == employee_id,
+                Availability.status == AvailabilityStatus.APPROVED,
+                Availability.starts_on <= on,
+                Availability.ends_on >= on,
+            )
+        )
+    )
+    return bool(away)
+
+
+async def resolve_approver(session: AsyncSession, employee: Employee, on: date) -> Resolution:
+    """Choose who decides a request of `employee` made on `on`.
+
+    Args:
+        session: The session.
+        employee: The person the request is for.
+        on: The day the request is made.
+
+    Returns:
+        The manager, else the skip-level manager, else HR.
+    """
+    manager = await _available(session, employee.manager_id, employee.id, on)
+    if manager is not None:
+        return Resolution(ApproverRule.MANAGER, manager.id)
+    direct = await session.get(Employee, employee.manager_id) if employee.manager_id else None
+    if direct is not None:
+        skip_level = await _available(session, direct.manager_id, employee.id, on)
+        if skip_level is not None:
+            return Resolution(ApproverRule.SKIP_LEVEL, skip_level.id)
+    return Resolution(ApproverRule.HR, None)
+
+
+async def _available(
+    session: AsyncSession, candidate_id: uuid.UUID | None, requester_id: uuid.UUID, on: date
+) -> Employee | None:
+    """Return the candidate approver if they can decide, else `None`.
+
+    They can when they are not the requester, still work here, are not away that day, and sign
+    in with a role that approves leave.
+    """
+    if candidate_id is None or candidate_id == requester_id:
+        return None
+    candidate = await session.get(Employee, candidate_id)
+    if candidate is None or candidate.status is EmployeeStatus.EXITED:
+        return None
+    if await is_away(session, candidate.id, on):
+        return None
+    return candidate if await may_approve(session, candidate.id) else None
+
+
+async def may_approve(session: AsyncSession, employee_id: uuid.UUID) -> bool:
+    """Return whether someone has an active user whose role approves leave."""
+    # Users are private to their owners and admins; the check needs only a yes or no.
+    async with system_role(session):
+        found = await session.scalar(
+            select(
+                exists().where(
+                    User.employee_id == employee_id,
+                    User.is_active,
+                    User.role.in_(APPROVER_ROLES),
+                )
+            )
+        )
+    return bool(found)
+
+
+async def open_approval(
+    session: AsyncSession,
+    *,
+    subject_type: SubjectType,
+    subject_id: uuid.UUID,
+    employee: Employee,
+) -> Approval:
+    """Open a pending approval for a request, choosing its approver as of today.
+
+    Args:
+        session: The session of the request.
+        subject_type: What is decided.
+        subject_id: The request's id.
+        employee: The person the request is for.
+
+    Returns:
+        The new approval.
+    """
+    clock = session_clock(session)
+    resolution = await resolve_approver(session, employee, clock.today())
+    approval = Approval(
+        subject_type=subject_type,
+        subject_id=subject_id,
+        kind=ApprovalKind.BUSINESS,
+        requested_by=employee.id,
+        approver_rule=resolution.rule,
+        approver_id=resolution.approver_id,
+        status=ApprovalStatus.PENDING,
+        decision_note=None,
+        decided_by=None,
+        decided_at=None,
+        due_at=clock.now() + APPROVAL_SLA,
+        reminded_on=None,
+    )
+    # Approvals are written only by the services, never directly by a user's role.
+    async with system_role(session):
+        session.add(approval)
+    return approval
+
+
+async def pending_approval(
+    session: AsyncSession, subject_type: SubjectType, subject_id: uuid.UUID
+) -> Approval | None:
+    """Return the pending approval of a request, locked until the transaction ends."""
+    async with system_role(session):
+        return await session.scalar(
+            select(Approval)
+            .where(
+                Approval.subject_type == subject_type,
+                Approval.subject_id == subject_id,
+                Approval.status == ApprovalStatus.PENDING,
+            )
+            .with_for_update()
+        )
+
+
+async def withdraw_approval(
+    session: AsyncSession, approval: Approval, by_user: uuid.UUID | None
+) -> None:
+    """Close a pending approval because its request was withdrawn by the person who asked.
+
+    A real change of the approval's state, so its version moves on: an approver holding the old
+    version gets a clear conflict instead of deciding something that no longer exists.
+    """
+    async with system_role(session):
+        approval.status = ApprovalStatus.CANCELLED
+        approval.decided_by = by_user
+        approval.decided_at = session_clock(session).now()

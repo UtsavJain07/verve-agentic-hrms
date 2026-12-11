@@ -55,7 +55,7 @@ WRITES: Final = {
         "VALUES ('probe.user@example.com', 'employee', true, now(), now(), 1)",
         "DDDRRR",
     ),
-    # Not even Priya herself: her row holds her role.
+    # Not even Priya: Priya's own row holds Priya's role.
     "users: change Priya's user": (
         "UPDATE app.users SET role = role WHERE id = :priya_user",
         "NNNNRR",
@@ -88,9 +88,10 @@ WRITES: Final = {
         "UPDATE app.idempotency_keys SET response_status = 201 WHERE user_id = :priya_user",
         "NRNNNN",
     ),
+    # The nightly pruning removes old keys as the system.
     "idempotency keys: delete Priya's": (
         "DELETE FROM app.idempotency_keys WHERE user_id = :priya_user",
-        "NRNNNN",
+        "NRNNNR",
     ),
     "departments: create one": (
         "INSERT INTO app.departments (name, code, hue, created_at, updated_at, version) "
@@ -200,6 +201,171 @@ WRITES: Final = {
     ),
     "audit: change an event": ("UPDATE audit.audit_log SET action = action", "DDDDDD"),
     "audit: delete an event": ("DELETE FROM audit.audit_log", "DDDDDD"),
+    "events: record one": (
+        "INSERT INTO app.domain_events (topic, aggregate_type, aggregate_id, payload, "
+        "occurred_at) VALUES ('leave.requested', 'leave_request', uuidv7(), '{}', now())",
+        "DDDDDR",
+    ),
+    "events: publish them": ("UPDATE app.domain_events SET published_at = now()", "NNNNNR"),
+    "events: prune them": ("DELETE FROM app.domain_events", "NNNNNR"),
+    "notifications: notify Priya": (
+        "INSERT INTO app.notifications (user_id, kind, title, body, created_at) "
+        "VALUES (:priya_user, 'leave.decided', 'Probe', 'Probe', now())",
+        "DDDDDR",
+    ),
+    "notifications: mark Priya's read": (
+        "UPDATE app.notifications SET read_at = now() WHERE user_id = :priya_user",
+        "NRNNNR",
+    ),
+    # Only `read_at` may change, whoever asks.
+    "notifications: rewrite Priya's": (
+        "UPDATE app.notifications SET title = 'Changed' WHERE user_id = :priya_user",
+        "DDDDDD",
+    ),
+    "notifications: delete Priya's": (
+        "DELETE FROM app.notifications WHERE user_id = :priya_user",
+        "NNNNNN",
+    ),
+    "email preferences: set Kabir's": (
+        "INSERT INTO app.notification_preferences (user_id, created_at, updated_at, version) "
+        "VALUES (:kabir_user, now(), now(), 1)",
+        "DDDDRR",
+    ),
+    "email preferences: change Priya's": (
+        "UPDATE app.notification_preferences SET email_kinds = '{}' WHERE user_id = :priya_user",
+        "NRNNNR",
+    ),
+    "email outbox: send one": (
+        "INSERT INTO app.email_outbox (to_address, subject, body_text, kind, created_at) "
+        "VALUES ('probe@example.com', 'Probe', 'Probe', 'leave.decided', now())",
+        "DDDDDR",
+    ),
+    "email outbox: change one": ("UPDATE app.email_outbox SET subject = subject", "DDDDDD"),
+    "email outbox: delete one": ("DELETE FROM app.email_outbox", "DDDDDD"),
+    "holidays: add one": (
+        "INSERT INTO app.holidays (location_id, date, name, optional, created_at, updated_at, "
+        "version) VALUES (:location, '2030-01-01', 'Probe Day', false, now(), now(), 1)",
+        "DDDRDR",
+    ),
+    "holidays: rename one": (
+        "UPDATE app.holidays SET name = name WHERE location_id = :location",
+        "NNNRNR",
+    ),
+    "holidays: remove one": (
+        "DELETE FROM app.holidays WHERE location_id = :location",
+        "NNNRNR",
+    ),
+    "attendance: clock Priya in": (
+        "INSERT INTO app.attendance (employee_id, work_date, status, check_in, mode, source, "
+        "created_at, updated_at, version) VALUES (:priya_employee, '2030-01-01', 'present', "
+        "now(), 'office', 'web', now(), now(), 1)",
+        "DRDDDR",
+    ),
+    "attendance: change Priya's days": (
+        "UPDATE app.attendance SET note = note WHERE employee_id = :priya_employee",
+        "NRNNNR",
+    ),
+    "attendance: delete Priya's days": (
+        "DELETE FROM app.attendance WHERE employee_id = :priya_employee",
+        "NNNNNR",
+    ),
+    "corrections: ask for one for Priya": (
+        "INSERT INTO app.regularisations (employee_id, work_date, requested, reason, status, "
+        "created_at, updated_at, version) VALUES (:priya_employee, '2030-01-02', '{}', "
+        "'Probe', 'pending', now(), now(), 1)",
+        "DRDDDR",
+    ),
+    "corrections: change Priya's": (
+        "UPDATE app.regularisations SET reason = reason WHERE employee_id = :priya_employee",
+        "NRNNNR",
+    ),
+    "corrections: delete Priya's": (
+        "DELETE FROM app.regularisations WHERE employee_id = :priya_employee",
+        "NNNNNN",
+    ),
+    "leave types: add one": (
+        "INSERT INTO app.leave_types (code, name, annual_quota, accrual, carry_forward_cap, "
+        "encashable, half_day_allowed, paid, allow_negative, active, created_at, updated_at, "
+        "version) VALUES ('PRB', 'Probe leave', 1, 'upfront', 0, false, true, true, false, "
+        "true, now(), now(), 1)",
+        "DDDRDR",
+    ),
+    "leave types: change one": (
+        "UPDATE app.leave_types SET name = name WHERE id = :leave_type",
+        "NNNRNR",
+    ),
+    "leave types: delete one": ("DELETE FROM app.leave_types WHERE id = :leave_type", "NNNNNN"),
+    # HR adjusts in its own name; every other entry is the system's.
+    "ledger: credit Priya": (
+        "INSERT INTO app.leave_ledger (employee_id, leave_type_id, entry_type, days, period, "
+        "created_at) VALUES (:priya_employee, :leave_type, 'adjust', 1, '2026-10', now())",
+        "DDDRDR",
+    ),
+    "ledger: change Priya's entries": (
+        "UPDATE app.leave_ledger SET note = note WHERE employee_id = :priya_employee",
+        "DDDDDD",
+    ),
+    "ledger: delete Priya's entries": (
+        "DELETE FROM app.leave_ledger WHERE employee_id = :priya_employee",
+        "DDDDDD",
+    ),
+    "balance locks: add one": (
+        "INSERT INTO app.leave_locks (employee_id) VALUES (:probe_employee)",
+        "DDDRRR",
+    ),
+    "balance locks: take Priya's": (
+        "UPDATE app.leave_locks SET employee_id = employee_id WHERE employee_id = :priya_employee",
+        "NNNNNR",
+    ),
+    "balance locks: delete Priya's": (
+        "DELETE FROM app.leave_locks WHERE employee_id = :priya_employee",
+        "NNNNNN",
+    ),
+    # Applying: yourself, your subtree (Arjun for Priya), HR and admins for anyone.
+    "leave: apply for Priya": (
+        "INSERT INTO app.leave_requests (code, employee_id, leave_type_id, start_date, "
+        "end_date, start_half, end_half, days, reason, status, created_at, updated_at, version) "
+        "VALUES ('LV-9999', :priya_employee, :leave_type, '2030-01-07', '2030-01-07', 'first', "
+        "'second', 1, 'Probe', 'pending', now(), now(), 1)",
+        "DRRRRR",
+    ),
+    "leave: change Priya's requests": (
+        "UPDATE app.leave_requests SET reason = reason WHERE employee_id = :priya_employee",
+        "NNNNNR",
+    ),
+    "leave: delete Priya's requests": (
+        "DELETE FROM app.leave_requests WHERE employee_id = :priya_employee",
+        "NNNNNN",
+    ),
+    "availability: publish a request": (
+        "INSERT INTO app.availability (request_id, employee_id, starts_on, ends_on, "
+        "half_day_start, half_day_end, status) VALUES (:closed_request, :priya_employee, "
+        "'2030-01-07', '2030-01-07', false, false, 'pending')",
+        "DDDDDR",
+    ),
+    "availability: change Priya's": (
+        "UPDATE app.availability SET status = status WHERE employee_id = :priya_employee",
+        "NNNNNR",
+    ),
+    "availability: remove Priya's": (
+        "DELETE FROM app.availability WHERE employee_id = :priya_employee",
+        "NNNNNR",
+    ),
+    "approvals: open one": (
+        "INSERT INTO app.approvals (subject_type, subject_id, kind, requested_by, "
+        "approver_rule, approver_id, status, due_at, created_at, updated_at, version) "
+        "VALUES ('leave_request', uuidv7(), 'business', :priya_employee, 'manager', "
+        ":arjun_employee, 'pending', now(), now(), now(), 1)",
+        "DDDDDR",
+    ),
+    "approvals: decide Priya's": (
+        "UPDATE app.approvals SET status = status WHERE requested_by = :priya_employee",
+        "NNNNNR",
+    ),
+    "approvals: delete Priya's": (
+        "DELETE FROM app.approvals WHERE requested_by = :priya_employee",
+        "NNNNNN",
+    ),
 }
 
 ALL: Final = "true"
@@ -211,13 +377,21 @@ THEIR_SUBTREE: Final = (
     "employee_id IN (SELECT descendant_id FROM app.reporting_closure WHERE ancestor_id = "
     "%(employee)s)"
 )
+THEIR_APPROVALS: Final = "requested_by = %(employee)s OR approver_id = %(employee)s"
 SIGNED_IN_SEE_ALL: Final = {"nobody": NONE} | dict.fromkeys(WHO[1:], ALL)
 PEOPLE_ADMINS_SEE_ALL: Final = {"meera": ALL, "kabir": ALL, "system": ALL}
+SELF_SUBTREE_OR_PEOPLE_ADMINS: Final = {
+    "nobody": NONE,
+    "priya": THEIR_SUBTREE,
+    "arjun": THEIR_SUBTREE,
+} | PEOPLE_ADMINS_SEE_ALL
+ONLY_THE_SYSTEM: Final = dict.fromkeys(WHO[:-1], NONE) | {"system": ALL}
 # Which rows each of WHO sees, as a condition the owner (who bypasses the policies) can count.
 READS: Final = {
     "app.users": {"nobody": NONE, "priya": THEIR_USER, "arjun": THEIR_USER} | PEOPLE_ADMINS_SEE_ALL,
     "app.refresh_tokens": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
-    "app.idempotency_keys": {"nobody": NONE, "system": NONE} | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    # The system sees them only to prune them.
+    "app.idempotency_keys": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
     "app.departments": SIGNED_IN_SEE_ALL,
     "app.locations": SIGNED_IN_SEE_ALL,
     "app.employees": SIGNED_IN_SEE_ALL,
@@ -236,6 +410,22 @@ READS: Final = {
         "system": ALL,
     },
     "audit.audit_log": {"nobody": NONE, "priya": NONE, "arjun": NONE} | PEOPLE_ADMINS_SEE_ALL,
+    "app.domain_events": ONLY_THE_SYSTEM,
+    "app.notifications": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "app.notification_preferences": {"nobody": NONE, "system": ALL}
+    | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "app.email_outbox": ONLY_THE_SYSTEM | {"kabir": ALL},
+    "app.holidays": SIGNED_IN_SEE_ALL,
+    "app.attendance": SELF_SUBTREE_OR_PEOPLE_ADMINS,
+    "app.regularisations": SELF_SUBTREE_OR_PEOPLE_ADMINS,
+    "app.leave_types": SIGNED_IN_SEE_ALL,
+    "app.leave_ledger": SELF_SUBTREE_OR_PEOPLE_ADMINS,
+    "app.leave_locks": SELF_SUBTREE_OR_PEOPLE_ADMINS,
+    "app.leave_requests": SELF_SUBTREE_OR_PEOPLE_ADMINS,
+    # Who is out is public to everyone signed in; the request behind it is not.
+    "app.availability": SIGNED_IN_SEE_ALL,
+    "app.approvals": {"nobody": NONE, "priya": THEIR_APPROVALS, "arjun": THEIR_APPROVALS}
+    | PEOPLE_ADMINS_SEE_ALL,
 }
 
 
@@ -245,7 +435,9 @@ def secured(admin_url: str, roles: Roles, company_template: Database) -> Iterato
     copy = copy_database(admin_url, roles, company_template.name)
     for principal in persona_principals(copy.owner_url).values():
         _add_session_and_key(copy.owner_url, principal)
+        _notify(copy.owner_url, principal)
     _hire_probe_employee(copy.owner_url)
+    _add_messages_and_corrections(copy.owner_url, persona_principals(copy.owner_url))
     yield copy
     drop_database(admin_url, copy.name)
 
@@ -268,14 +460,23 @@ def ids(secured: Database, principals: dict[Persona, Principal]) -> dict[str, An
         "SELECT department_id, location_id FROM app.employees WHERE id = %s",
         (principals[Persona.PRIYA].employee_id,),
     )
+    ((leave_type,),) = fetch_all(secured.owner_url, "SELECT id FROM app.leave_types LIMIT 1")
+    # A request that was turned down or withdrawn, so it has no availability row.
+    ((closed_request,),) = fetch_all(
+        secured.owner_url,
+        "SELECT id FROM app.leave_requests WHERE status IN ('rejected', 'cancelled') LIMIT 1",
+    )
     return {
         "priya_user": principals[Persona.PRIYA].user_id,
         "priya_employee": principals[Persona.PRIYA].employee_id,
+        "arjun_employee": principals[Persona.ARJUN].employee_id,
         "kabir_user": principals[Persona.KABIR].user_id,
         "kabir_employee": principals[Persona.KABIR].employee_id,
         "probe_employee": PROBE_EMPLOYEE,
         "department": department,
         "location": location,
+        "leave_type": leave_type,
+        "closed_request": closed_request,
     }
 
 
@@ -291,6 +492,40 @@ def _add_session_and_key(owner_url: str, principal: Principal) -> None:
             "INSERT INTO app.idempotency_keys (user_id, key, method, path, request_hash, "
             "created_at) VALUES (%s, 'first', 'POST', '/people', sha256('probe'::bytea), now())",
             (principal.user_id,),
+        )
+
+
+def _notify(owner_url: str, principal: Principal) -> None:
+    with psycopg.connect(libpq_url(owner_url)) as conn:
+        conn.execute(
+            "INSERT INTO app.notifications (user_id, kind, title, body, created_at) "
+            "VALUES (%s, 'leave.decided', 'Probe', 'Probe', now())",
+            (principal.user_id,),
+        )
+
+
+def _add_messages_and_corrections(owner_url: str, principals: dict[Persona, Principal]) -> None:
+    """Rows the seed leaves empty: an event, an email, Priya's preferences and correction."""
+    priya = principals[Persona.PRIYA]
+    with psycopg.connect(libpq_url(owner_url)) as conn:
+        conn.execute(
+            "INSERT INTO app.domain_events (topic, aggregate_type, aggregate_id, payload, "
+            "occurred_at) VALUES ('leave.requested', 'leave_request', uuidv7(), '{}', now())"
+        )
+        conn.execute(
+            "INSERT INTO app.email_outbox (to_address, subject, body_text, kind, created_at) "
+            "VALUES ('priya.nair@example.com', 'Probe', 'Probe', 'leave.decided', now())"
+        )
+        conn.execute(
+            "INSERT INTO app.notification_preferences (user_id, created_at, updated_at, version) "
+            "VALUES (%s, now(), now(), 1)",
+            (priya.user_id,),
+        )
+        conn.execute(
+            "INSERT INTO app.regularisations (employee_id, work_date, requested, reason, status, "
+            "created_at, updated_at, version) VALUES (%s, '2026-10-01', '{}', 'Probe', "
+            "'pending', now(), now(), 1)",
+            (priya.employee_id,),
         )
 
 

@@ -1,0 +1,86 @@
+"""Routes of the approvals inbox.
+
+Anyone signed in may list and read the approvals they may see (their own requests' too).
+Deciding needs `leave.approve`: managers decide what is named to them, HR and admins anything,
+and nobody their own request. A decision needs `If-Match` with the approval's version; a bulk
+decision carries each item's version in the body instead.
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response
+
+from verve.core.context import ContextDep, CurrentPrincipal
+from verve.core.db import SessionDep, SessionFactoryDep
+from verve.core.etag import IfMatchDep, set_etag
+from verve.core.pagination import DEFAULT_LIMIT, CursorQuery, LimitQuery, Page
+from verve.core.permissions import Permission, require
+from verve.core.security import Principal
+from verve.modules.approvals import service
+from verve.modules.approvals.models import ApprovalStatus
+from verve.modules.approvals.schemas import (
+    Approval,
+    ApprovalDetail,
+    BulkDecisionRequest,
+    BulkDecisionResult,
+    DecisionRequest,
+)
+
+router = APIRouter(prefix="/approvals", tags=["approvals"])
+
+Approver = Annotated[Principal, require(Permission.LEAVE_APPROVE)]
+
+
+@router.get("", name="list_approvals")
+async def list_approvals(
+    principal: CurrentPrincipal,
+    session: SessionDep,
+    status: ApprovalStatus | None = None,
+    mine: Annotated[
+        bool, Query(description="Only those waiting for your decision (HR: also HR's).")
+    ] = False,
+    cursor: CursorQuery = None,
+    limit: LimitQuery = DEFAULT_LIMIT,
+) -> Page[Approval]:
+    """List the approvals you may see: pending ones oldest first, others newest first."""
+    items, next_cursor = await service.list_approvals(
+        session, principal, status=status, mine=mine, cursor=cursor, limit=limit
+    )
+    return Page[Approval](items=items, next_cursor=next_cursor)
+
+
+@router.post("/decide", name="decide_approvals")
+async def decide_approvals(
+    body: BulkDecisionRequest,
+    principal: Approver,
+    context: ContextDep,
+    sessions: SessionFactoryDep,
+) -> BulkDecisionResult:
+    """Take one decision on several approvals; each is decided, or fails, on its own."""
+    return await service.decide_many(sessions, context, principal, body)
+
+
+@router.get("/{approval_id}", name="get_approval")
+async def get_approval(
+    approval_id: uuid.UUID, principal: CurrentPrincipal, session: SessionDep, response: Response
+) -> ApprovalDetail:
+    """Return one approval, with the impact brief when you may decide it."""
+    approval = await service.get_approval(session, principal, approval_id)
+    set_etag(response, approval.version)
+    return approval
+
+
+@router.post("/{approval_id}/decide", name="decide_approval")
+async def decide_approval(
+    approval_id: uuid.UUID,
+    body: DecisionRequest,
+    principal: Approver,
+    if_match: IfMatchDep,
+    session: SessionDep,
+    response: Response,
+) -> Approval:
+    """Approve or reject; needs `If-Match` with the version you read."""
+    approval = await service.decide(session, principal, approval_id, body, if_match)
+    set_etag(response, approval.version)
+    return approval

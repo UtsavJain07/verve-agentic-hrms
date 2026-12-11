@@ -5,6 +5,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Final
 
 import httpx
 import pytest
@@ -57,7 +58,43 @@ REQUIRED: dict[str, Permission | None] = {
     "list_admin_users": P.ADMIN_USERS,
     "update_admin_user": P.ADMIN_USERS,
     "revoke_user_sessions": P.ADMIN_USERS,
+    "list_admin_emails": P.ADMIN_EMAILS,
+    "list_admin_jobs": P.ADMIN_JOBS,
+    "retry_admin_job": P.ADMIN_JOBS,
+    "clock_attendance": P.ATTENDANCE_MARK,
+    "get_attendance": P.ATTENDANCE_MARK,
+    "get_team_attendance": P.ATTENDANCE_MARK,
+    "create_regularisation": P.ATTENDANCE_MARK,
+    "list_regularisations": P.ATTENDANCE_MARK,
+    "cancel_regularisation": P.ATTENDANCE_MARK,
+    "list_holidays": P.DIRECTORY_READ,
+    "list_leave_types": P.DIRECTORY_READ,
+    "create_leave_type": P.LEAVE_MANAGE,
+    "update_leave_type": P.LEAVE_MANAGE,
+    "get_leave_balances": P.LEAVE_APPLY,
+    "list_leave_ledger": P.LEAVE_APPLY,
+    "preview_leave_request": P.LEAVE_APPLY,
+    "create_leave_request": P.LEAVE_APPLY,
+    "list_leave_requests": P.LEAVE_APPLY,
+    "get_leave_request": P.LEAVE_APPLY,
+    "cancel_leave_request": P.LEAVE_APPLY,
+    "withdraw_leave_request": P.LEAVE_APPLY,
+    "adjust_leave_balance": P.LEAVE_MANAGE,
+    "get_leave_calendar": P.DIRECTORY_READ,
+    "list_availability": P.DIRECTORY_READ,
+    "list_approvals": None,
+    "get_approval": None,
+    "decide_approval": P.LEAVE_APPROVE,
+    "decide_approvals": P.LEAVE_APPROVE,
+    "list_notifications": None,
+    "read_notification": None,
+    "read_all_notifications": None,
+    "get_notification_preferences": None,
+    "update_notification_preferences": None,
+    "stream_events": None,
 }
+# A stream that ends almost at once, so a test that opens one does not wait ten minutes.
+SHORT_STREAM: Final = timedelta(milliseconds=50)
 PATH_PARAMETER = re.compile(r"\{[^}]+\}")
 # The seeded persona who has each role.
 PERSONA_OF: dict[Role, Persona] = {
@@ -154,6 +191,7 @@ async def test_each_role_reaches_exactly_the_routes_its_permissions_open(
     caller = persona_principals(company.owner_url)[PERSONA_OF[role]]
     assert caller.role is role
     headers = bearer(company_app, caller)
+    company_app.state.stream_lifetime = SHORT_STREAM
 
     for operation in protected(company_app):
         needed = REQUIRED[operation.name]

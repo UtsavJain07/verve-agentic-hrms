@@ -13,8 +13,18 @@ from testkit.databases import Database, fetch_all
 from verve.core.db import libpq_url, make_engine, violated_constraint
 from verve.core.idempotency import IdempotencyRecord
 from verve.core.models import Base
+from verve.modules.approvals.models import Approval
 from verve.modules.audit.models import AuditLog
+from verve.modules.events.models import DomainEvent
 from verve.modules.identity.models import RefreshToken, User
+from verve.modules.leave.models import (
+    Availability,
+    LeaveLock,
+    LeaveRequest,
+    LeaveType,
+    LedgerEntry,
+)
+from verve.modules.notifications.models import EmailMessage, Notification, NotificationPreference
 from verve.modules.org.models import (
     Compensation,
     Department,
@@ -24,6 +34,7 @@ from verve.modules.org.models import (
     Location,
     ReportingClosure,
 )
+from verve.modules.time.models import Attendance, Holiday, Regularisation
 
 PROTECTED_SCHEMAS: Final = ["app", "audit"]
 MODELS: Final = (
@@ -38,6 +49,19 @@ MODELS: Final = (
     JobHistory,
     ReportingClosure,
     AuditLog,
+    DomainEvent,
+    Notification,
+    NotificationPreference,
+    EmailMessage,
+    Holiday,
+    Attendance,
+    Regularisation,
+    LeaveType,
+    LedgerEntry,
+    LeaveLock,
+    LeaveRequest,
+    Availability,
+    Approval,
 )
 # How Postgres's format_type() spells each type the models compile to.
 POSTGRES_TYPES: Final = {
@@ -48,9 +72,11 @@ POSTGRES_TYPES: Final = {
     "CITEXT": "citext",
     "DATE": "date",
     "INET": "inet",
+    "INT4RANGE": "int4range",
     "INTEGER": "integer",
     "JSONB": "jsonb",
     "NUMERIC(12, 2)": "numeric(12,2)",
+    "NUMERIC(5, 2)": "numeric(5,2)",
     "SMALLINT": "smallint",
     "TEXT": "text",
     "TEXT[]": "text[]",
@@ -186,6 +212,30 @@ def test_even_the_system_context_cannot_rewrite_the_audit_log(
         conn.execute("SELECT set_config('app.role', 'system', false)")
         with pytest.raises(InsufficientPrivilege):
             conn.execute(statement)
+
+
+@pytest.mark.parametrize("table", ["app.leave_ledger", "app.email_outbox"])
+def test_ledgers_are_insert_only_for_the_app_role(database: Database, table: str) -> None:
+    (row,) = fetch_all(
+        database.admin_url,
+        "SELECT has_table_privilege('verve_app', %s, 'INSERT'), "
+        "has_table_privilege('verve_app', %s, 'UPDATE'), "
+        "has_table_privilege('verve_app', %s, 'DELETE')",
+        (table, table, table),
+    )
+
+    assert row == (True, False, False)
+
+
+def test_the_app_role_may_only_mark_notifications_read(database: Database) -> None:
+    rows = fetch_all(
+        database.admin_url,
+        "SELECT attname, has_column_privilege('verve_app', 'app.notifications', attname, 'UPDATE') "
+        "FROM pg_attribute WHERE attrelid = 'app.notifications'::regclass AND attnum > 0 "
+        "AND NOT attisdropped",
+    )
+
+    assert {name for name, allowed in rows if allowed} == {"read_at"}
 
 
 def test_pay_history_is_insert_only_for_the_app_role(database: Database) -> None:

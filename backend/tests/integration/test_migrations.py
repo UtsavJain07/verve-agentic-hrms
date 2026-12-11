@@ -9,6 +9,7 @@ from psycopg import sql
 from psycopg.errors import InsufficientPrivilege
 from typer.testing import CliRunner
 
+from testkit.cli import plain
 from testkit.databases import Database, fetch_all
 from verve import cli
 from verve.core.db import libpq_url
@@ -21,7 +22,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0005",)]
+HEAD: Final = [("0009",)]
 
 
 def schema_owners(url: str) -> list[tuple[object, ...]]:
@@ -114,5 +115,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0005." in result.stdout
+    assert "The database is at the latest migration, 0009." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD

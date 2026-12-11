@@ -30,6 +30,7 @@ class Permission(StrEnum):
     ATTENDANCE_MARK = "attendance.mark"
     LEAVE_APPLY = "leave.apply"
     LEAVE_APPROVE = "leave.approve"
+    LEAVE_MANAGE = "leave.manage"
     PAYROLL_RUN = "payroll.run"
     PAYROLL_FINALIZE = "payroll.finalize"
     RECRUITING_READ = "recruiting.read"
@@ -39,6 +40,8 @@ class Permission(StrEnum):
     AUDIT_READ = "audit.read"
     ADMIN_USERS = "admin.users"
     ADMIN_SETTINGS = "admin.settings"
+    ADMIN_JOBS = "admin.jobs"
+    ADMIN_EMAILS = "admin.emails"
     AI_QUALITY_READ = "ai.quality.read"
     MCP_TOKEN_MANAGE = "mcp.token.manage"  # noqa: S105 - a permission name, not a secret
 
@@ -74,11 +77,19 @@ ROLE_PERMISSIONS: Final[Mapping[Role, frozenset[Permission]]] = MappingProxyType
     {
         Role.EMPLOYEE: _EVERYONE,
         Role.MANAGER: _MANAGER,
-        # Payroll is HR's: the preparer and the finalizer must be different HR users.
-        Role.HR: _PEOPLE_ADMIN | {Permission.PAYROLL_RUN, Permission.PAYROLL_FINALIZE},
-        # Separation of duties: admins manage users and settings but never run payroll, and read
-        # other people's pay only through an audited break-glass read.
-        Role.ADMIN: _PEOPLE_ADMIN | {Permission.ADMIN_USERS, Permission.ADMIN_SETTINGS},
+        # Payroll and leave policy are HR's: leave types and balance adjustments, and payroll,
+        # whose preparer and finalizer must be different HR users.
+        Role.HR: _PEOPLE_ADMIN
+        | {Permission.LEAVE_MANAGE, Permission.PAYROLL_RUN, Permission.PAYROLL_FINALIZE},
+        # Separation of duties: admins manage users, settings and the background jobs but never
+        # run payroll, and read other people's pay only through an audited break-glass read.
+        Role.ADMIN: _PEOPLE_ADMIN
+        | {
+            Permission.ADMIN_USERS,
+            Permission.ADMIN_SETTINGS,
+            Permission.ADMIN_JOBS,
+            Permission.ADMIN_EMAILS,
+        },
     }
 )
 
