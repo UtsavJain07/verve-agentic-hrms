@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { Approval } from "@/lib/api/types";
 import { dueText, subjectOf } from "@/lib/approvals/format";
+import { decidesInBulk } from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { cn } from "@/lib/utils";
 
@@ -28,13 +29,15 @@ function requests(count: number): string {
 
 /**
  * Every request waiting, oldest first: show one on top of the stack, or tick
- * several and approve them together.
+ * several and approve them together. Payroll runs are left out of ticking:
+ * each is finalized on its own, with its month typed.
  */
 export function QueueList({ items, currentId, onShow, selected, onSelectedChange, onApproveSelected, approving, busy }: QueueListProps) {
   const now = useMinuteClock();
   const [confirming, setConfirming] = useState(false);
-  const chosen = items.filter((item) => selected.has(item.id));
-  const allChosen = chosen.length === items.length;
+  const selectable = items.filter(decidesInBulk);
+  const chosen = selectable.filter((item) => selected.has(item.id));
+  const allChosen = selectable.length > 0 && chosen.length === selectable.length;
 
   function toggle(id: string) {
     const next = new Set(selected);
@@ -61,8 +64,8 @@ export function QueueList({ items, currentId, onShow, selected, onSelectedChange
                 box.indeterminate = chosen.length > 0 && !allChosen;
               }
             }}
-            onChange={() => onSelectedChange(allChosen ? new Set() : new Set(items.map((item) => item.id)))}
-            disabled={busy}
+            onChange={() => onSelectedChange(allChosen ? new Set() : new Set(selectable.map((item) => item.id)))}
+            disabled={busy || selectable.length === 0}
           />
           Select all
         </label>
@@ -83,14 +86,19 @@ export function QueueList({ items, currentId, onShow, selected, onSelectedChange
                 current ? "border-terracotta/60 bg-terracotta/8" : "border-grout bg-surface-1",
               )}
             >
-              <input
-                type="checkbox"
-                aria-label={`Select ${name}'s request`}
-                className="mt-0.5 size-6 shrink-0 accent-terracotta"
-                checked={selected.has(item.id)}
-                onChange={() => toggle(item.id)}
-                disabled={busy}
-              />
+              {decidesInBulk(item) ? (
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${name}'s request`}
+                  className="mt-0.5 size-6 shrink-0 accent-terracotta"
+                  checked={selected.has(item.id)}
+                  onChange={() => toggle(item.id)}
+                  disabled={busy}
+                />
+              ) : (
+                // Keeps the names in line with the ticked rows.
+                <span aria-hidden className="size-6 shrink-0" />
+              )}
               <button
                 type="button"
                 aria-current={current ? "true" : undefined}

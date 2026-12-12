@@ -19,14 +19,21 @@ function versionOf(queryClient: QueryClient, approval: Approval): number {
 
 /**
  * Everything a decision changes besides the inbox itself: the history, the
- * request's status, the requester's balance and who is out. The inbox
- * catches up once the decided card has left, so its counter ticks then.
+ * request's status, the requester's balance and who is out, and a payroll
+ * run with its payslips. The inbox catches up once the decided card has
+ * left, so its counter ticks then.
  */
 export function refreshAroundDecision(queryClient: QueryClient): Promise<unknown> {
   return Promise.all(
-    [queryKeys.approvals.history, ["approvals", "detail"], queryKeys.leave.all, ["availability"], queryKeys.attendance.all].map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey }),
-    ),
+    [
+      queryKeys.approvals.history,
+      ["approvals", "detail"],
+      queryKeys.leave.all,
+      ["availability"],
+      queryKeys.attendance.all,
+      queryKeys.payroll.all,
+      queryKeys.payslips.all,
+    ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );
 }
 

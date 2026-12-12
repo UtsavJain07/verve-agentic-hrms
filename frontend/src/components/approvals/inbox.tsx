@@ -1,28 +1,52 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { Suspense, useEffect, useEffectEvent, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Inbox as InboxIcon, X } from "lucide-react";
 
 import { InlineProblem } from "@/components/feedback/inline-problem";
 import { Button } from "@/components/ui/button";
+import type { StampMark } from "@/components/verve/stamp";
 import { queryKeys } from "@/lib/api/query-keys";
 import type { Approval, Decision } from "@/lib/api/types";
 import { bulkSummary, decisionFailure, nextAfter, withLeaving, withoutApproval, type LeavingCard } from "@/lib/approvals/decisions";
+import { subjectOf } from "@/lib/approvals/format";
 import { stepIndex } from "@/lib/approvals/keyboard";
 import { approvalDetailOptions, inboxOptions } from "@/lib/approvals/queries";
+import { decidesInBulk } from "@/lib/approvals/subjects";
 import { describeFailure } from "@/lib/problem-messages";
 
 import { ApprovalCard, type ExitWay } from "./approval-card";
 import { ApprovalsSkeleton } from "./approvals-skeleton";
 import { CardStack } from "./card-stack";
 import { KeyboardHint } from "./keyboard-hint";
+import type { PayrollApproval } from "./payroll-card-brief";
 import { QueueList } from "./queue-list";
 import { refreshAroundDecision, useBulkApprove, useDecide } from "./use-decisions";
 import { useInboxKeyboard } from "./use-inbox-keyboard";
 
 /** How long a decided card stays on top so its stamp can be seen. */
 const STAMP_HOLD_MS = 700;
+
+/* Approving a payroll run finalizes it, through the finalize dialog: loaded when first wanted. */
+const FinalizeFromInbox = dynamic(() => import("./finalize-from-inbox"), { ssr: false });
+
+function isPayroll(approval: Approval): approval is PayrollApproval {
+  return approval.payroll_run != null;
+}
+
+/** The mark a decided card takes: approving a payroll run finalizes it. */
+function markOf(card: Leaving): StampMark {
+  return card.decision === "approve" && isPayroll(card.approval) ? "finalize" : card.decision;
+}
+
+/** A payroll approval in the finalize dialog: being confirmed, done (the stamp shows), or refused. */
+interface Finalizing {
+  approval: PayrollApproval;
+  done: boolean;
+  failure: string | null;
+}
 
 interface Leaving extends LeavingCard {
   decision: Decision;
@@ -48,6 +72,7 @@ export function Inbox({ active }: { active: boolean }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [finalizing, setFinalizing] = useState<Finalizing | null>(null);
 
   const items = withLeaving(inbox.data?.items ?? [], leaving);
   const current = items.find((item) => item.id === currentId) ?? items[0] ?? null;
@@ -87,6 +112,11 @@ export function Inbox({ active }: { active: boolean }) {
       return;
     }
     setNotice(null);
+    if (decision === "approve" && isPayroll(approval)) {
+      // A payroll run is never approved at once: the finalize dialog asks for the month first.
+      setFinalizing({ approval, done: false, failure: null });
+      return;
+    }
     const requester = approval.requested_by.name;
     decide.mutate(
       { approval, decision, note: notes[approval.id] ?? "" },
@@ -109,10 +139,43 @@ export function Inbox({ active }: { active: boolean }) {
     );
   }
 
+  /** The month was typed and confirmed: the run's approval is approved, which finalizes the run. */
+  function finalize(approval: PayrollApproval) {
+    setFinalizing({ approval, done: false, failure: null });
+    decide.mutate(
+      { approval, decision: "approve", note: notes[approval.id] ?? "" },
+      {
+        onSuccess: () => {
+          setFinalizing({ approval, done: true, failure: null });
+          setAnnouncement(`Finalized: ${subjectOf(approval)}.`);
+          void refreshAroundDecision(queryClient);
+        },
+        onError: (error) => {
+          const failure = decisionFailure(error, approval.requested_by.name);
+          setFinalizing({ approval, done: false, failure: failure.message });
+          if (failure.kind !== "failed") {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.approvals.all });
+          }
+        },
+      },
+    );
+  }
+
+  /** The dialog closed: after a finalize (its stamp seen), the card takes the same mark and leaves. */
+  function closeFinalize() {
+    const closing = finalizing;
+    setFinalizing(null);
+    if (closing?.done) {
+      setExitWay("decided");
+      const index = Math.max(0, items.findIndex((item) => item.id === closing.approval.id));
+      setLeaving({ approval: closing.approval, index, decision: "approve", next: nextAfter(items, closing.approval.id) });
+    }
+  }
+
   function approveSelected() {
     setNotice(null);
     bulk.mutate(
-      items.filter((item) => selected.has(item.id)),
+      items.filter((item) => selected.has(item.id) && decidesInBulk(item)),
       {
         onSuccess: (result) => {
           const approved = new Set(result.results.filter((item) => item.approval != null).map((item) => item.id));
@@ -145,7 +208,7 @@ export function Inbox({ active }: { active: boolean }) {
     if (!busy && target && target !== current) {
       show(target.id);
     }
-  }, active && items.length > 0);
+  }, active && items.length > 0 && finalizing === null);
 
   if (inbox.isPending) {
     return <ApprovalsSkeleton withTabs={false} />;
@@ -175,7 +238,7 @@ export function Inbox({ active }: { active: boolean }) {
                 onNoteChange={(note) => setNotes((all) => ({ ...all, [current.id]: note }))}
                 onDecide={(decision) => decideOn(current, decision)}
                 pending={decide.isPending && decide.variables.approval.id === current.id ? decide.variables.decision : null}
-                stamp={leaving?.approval.id === current.id ? leaving.decision : null}
+                stamp={leaving?.approval.id === current.id ? markOf(leaving) : null}
               />
             </CardStack>
             <QueueList
@@ -190,6 +253,18 @@ export function Inbox({ active }: { active: boolean }) {
             />
           </div>
         </>
+      )}
+      {finalizing && (
+        <Suspense fallback={null}>
+          <FinalizeFromInbox
+            approval={finalizing.approval}
+            pending={decide.isPending}
+            done={finalizing.done}
+            failure={finalizing.failure}
+            onConfirm={() => finalize(finalizing.approval)}
+            onClose={closeFinalize}
+          />
+        </Suspense>
       )}
     </div>
   );

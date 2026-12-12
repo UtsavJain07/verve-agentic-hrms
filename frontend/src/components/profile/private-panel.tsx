@@ -6,6 +6,7 @@ import { firstNameOf } from "@/lib/people/names";
 import { load, type PageApi } from "@/lib/server/page-api";
 import type { Viewer } from "@/lib/session/viewer";
 
+import { BankChangeSlot } from "./bank-change-slot";
 import { EditPrivate } from "./edit-private";
 import { FactList, NotGiven, ProfileCard } from "./fact-list";
 
@@ -30,11 +31,17 @@ function Address({ address }: { address: NonNullable<EmployeePrivate["address"]>
 /**
  * The private record: contact details, emergency contact and masked bank
  * details. The API shows it only to the person, their managers, HR and
- * admins; people may change their own phone, address and emergency contact.
+ * admins; people may change their own phone, address and emergency contact,
+ * and ask HR to send their pay to a new bank account.
  */
 export async function PrivatePanel({ employee, viewer, api }: { employee: Employee; viewer: Viewer | null; api: PageApi }) {
   const firstName = firstNameOf(employee.name, employee.preferred_name);
-  const result = await load(api.GET("/people/{employee_id}/private", { params: { path: { employee_id: employee.id } } }));
+  const isSelf = viewer?.employee?.id === employee.id;
+  const [result, bankChanges] = await Promise.all([
+    load(api.GET("/people/{employee_id}/private", { params: { path: { employee_id: employee.id } } })),
+    // Your own changes, so a request waiting for HR shows with the account; the button reads them again if this fails.
+    isSelf ? load(api.GET("/me/bank-account-changes")) : null,
+  ]);
   if (!result.ok) {
     const refused = result.problem.status === 403;
     return (
@@ -49,7 +56,6 @@ export async function PrivatePanel({ employee, viewer, api }: { employee: Employ
     );
   }
   const record = result.data;
-  const isSelf = viewer?.employee?.id === employee.id;
 
   return (
     <div className="grid gap-grout lg:grid-cols-2">
@@ -77,7 +83,10 @@ export async function PrivatePanel({ employee, viewer, api }: { employee: Employ
             <NotGiven>{isSelf ? "You have not added an emergency contact yet." : "No emergency contact given."}</NotGiven>
           )}
         </ProfileCard>
-        <ProfileCard title="Bank and tax">
+        <ProfileCard
+          title="Bank and tax"
+          action={isSelf ? <BankChangeSlot currentMasked={record.bank_masked} changes={bankChanges?.ok ? bankChanges.data : null} /> : undefined}
+        >
           <FactList
             facts={[
               { term: "Bank account", detail: record.bank_masked ? <span className="font-mono">{record.bank_masked}</span> : <NotGiven /> },

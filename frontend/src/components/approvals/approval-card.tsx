@@ -9,15 +9,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TextAreaField } from "@/components/ui/text-area-field";
-import { Stamp } from "@/components/verve/stamp";
+import { Stamp, type StampMark } from "@/components/verve/stamp";
 import { TileAvatar } from "@/components/verve/tile-avatar";
 import type { Approval, ApprovalDetail, Decision } from "@/lib/api/types";
 import { dueText, reasonOf, subjectOf } from "@/lib/approvals/format";
 import { approvalDetailOptions } from "@/lib/approvals/queries";
+import { bankChangeSubjectOf } from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { firstNameOf } from "@/lib/people/names";
 
+import { BankChangeBrief } from "./bank-change-brief";
 import { ImpactBrief } from "./impact-brief";
+import { PayrollCardBrief } from "./payroll-card-brief";
 
 /** How the card on top leaves: thrown off the stack once decided, or put back when moving on. */
 export type ExitWay = "decided" | "moved";
@@ -48,8 +51,8 @@ interface ApprovalCardProps {
   onDecide: (decision: Decision) => void;
   /** The decision on its way to the API for this card, if any. */
   pending: Decision | null;
-  /** The decision the API accepted: the stamp lands on the card. */
-  stamp: Decision | null;
+  /** The decision the API accepted: the stamp lands on the card ("finalize" for a payroll run). */
+  stamp: StampMark | null;
 }
 
 /** The request on top of the stack: who asks for what, what it would mean, and the decision. */
@@ -101,7 +104,7 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
         {reason && <p className="border-l-2 border-grout-strong pl-3 text-md text-fg-muted">“{reason}”</p>}
       </div>
 
-      <BriefOf detail={detail} />
+      <BriefOf approval={approval} detail={detail} />
 
       <TextAreaField
         label={`Note to ${firstNameOf(requester.name, requester.preferred_name)} (optional)`}
@@ -129,8 +132,20 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
   );
 }
 
-/** The impact brief once it has loaded. Corrections to attendance have none. */
-function BriefOf({ detail }: { detail: UseQueryResult<ApprovalDetail> }) {
+/**
+ * What the request would mean: a payroll run's people, preparers and open
+ * anomalies (with HR's totals), a bank change's new account, or a leave's
+ * impact brief once it has loaded. Corrections to attendance have none.
+ */
+function BriefOf({ approval, detail }: { approval: Approval; detail: UseQueryResult<ApprovalDetail> }) {
+  const { payroll_run: payrollRun, bank_change: bankChange } = approval;
+  if (payrollRun) {
+    return <PayrollCardBrief approval={{ ...approval, payroll_run: payrollRun }} />;
+  }
+  if (bankChange) {
+    const requester = approval.requested_by;
+    return <BankChangeBrief subject={bankChangeSubjectOf(bankChange)} firstName={firstNameOf(requester.name, requester.preferred_name)} />;
+  }
   if (detail.isPending) {
     return <Skeleton className="h-64" />;
   }
