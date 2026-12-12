@@ -7,16 +7,23 @@ database, which holds even if a check here were wrong:
 - pay: the person and HR. Admins see other people's pay only through a break-glass read, which
   needs a written reason and is audited; managers never see their reports' pay;
 - a timeline (the audit events about a person): HR, admins, and the person themselves.
+
+Pay revisions are insert-only: HR records a new one from a date, and the history keeps every
+earlier one. The audit log records that a revision was made, never the amount, since admins
+read the audit log.
 """
 
 import uuid
+from datetime import date, timedelta
 from typing import Final
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verve.core.errors import Forbidden, NotFound
+from verve.core.db import session_clock, violated_constraint
+from verve.core.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from verve.core.etag import check_version
 from verve.core.permissions import Permission, has_permission
 from verve.core.rls import enable_break_glass, system_role
@@ -27,13 +34,30 @@ from verve.modules.audit.schemas import AuditEvent
 from verve.modules.identity.models import User
 from verve.modules.identity.users import display_names
 from verve.modules.org.models import Compensation as CompensationRow
+from verve.modules.org.models import Employee as EmployeeRow
 from verve.modules.org.models import EmployeePrivate as PrivateRow
-from verve.modules.org.schemas import Compensation, EmployeePrivate, PrivateSelfUpdate
+from verve.modules.org.schemas import (
+    Compensation,
+    CompensationCreate,
+    EmployeePrivate,
+    PrivateSelfUpdate,
+    StructureRef,
+)
 from verve.modules.org.service import employee_row, in_subtree
+from verve.modules.payroll.models import SalaryStructure
 
 # Audit entity types whose entity id is an employee id; a timeline shows all of them.
 EMPLOYEE_ENTITY_TYPES: Final = ("employee", "employee_private", "compensation")
 NO_PRIVATE_RECORD: Final = "This person has no private record."
+PAY_CURRENCY: Final = "INR"
+SAME_DATE_CONSTRAINT: Final = "uq_compensations_employee_id_effective_from"
+
+
+class CompensationDate(ValidationFailed):
+    """A pay revision starts before the join date or the previous month, or after an exit (422)."""
+
+    slug = "compensation-date"
+    title = "Compensation date"
 
 
 async def can_see_private(
@@ -142,21 +166,112 @@ async def list_compensation(
         )
     elif not own and principal.role is not Role.HR:
         raise Forbidden("Only the person and HR see pay.")
-    rows = await session.scalars(
-        select(CompensationRow)
+    rows = await session.execute(
+        select(CompensationRow, SalaryStructure.name)
+        .outerjoin(SalaryStructure, SalaryStructure.id == CompensationRow.structure_id)
         .where(CompensationRow.employee_id == employee_id)
         .order_by(CompensationRow.effective_from.desc())
     )
-    return [
-        Compensation(
-            id=row.id,
-            effective_from=row.effective_from,
-            annual_ctc=row.annual_ctc,
-            currency=row.currency,
-            reason=row.reason,
+    return [to_compensation(row, structure_name) for row, structure_name in rows]
+
+
+async def create_compensation(
+    session: AsyncSession, employee_id: uuid.UUID, body: CompensationCreate
+) -> Compensation:
+    """Record a pay revision from a date (HR); the history keeps every earlier one.
+
+    Args:
+        session: An HR user's session.
+        employee_id: Whose pay.
+        body: The revision.
+
+    Returns:
+        The new revision.
+
+    Raises:
+        NotFound: If there is no such person.
+        CompensationDate: If it starts before the join date or the first day of the previous
+            month, or after the person's last day.
+        ValidationFailed: If the structure does not exist or is no longer active.
+        Conflict: If the person already has a revision from that date.
+    """
+    employee = await employee_row(session, employee_id)
+    _check_effective_from(employee, body.effective_from, session_clock(session).today())
+    structure_name = await _active_structure_name(session, body.structure_id)
+    row = CompensationRow(
+        employee_id=employee.id,
+        effective_from=body.effective_from,
+        annual_ctc=body.annual_ctc,
+        currency=PAY_CURRENCY,
+        reason=body.reason,
+        structure_id=body.structure_id,
+    )
+    try:
+        async with session.begin_nested():
+            session.add(row)
+    except IntegrityError as exc:
+        if violated_constraint(exc) == SAME_DATE_CONSTRAINT:
+            raise Conflict("This person already has a pay revision from that date.") from exc
+        raise
+    # Admins read the audit log, so it says that pay changed, never the amount.
+    await audit.record(
+        session,
+        action="compensation.created",
+        entity_type="compensation",
+        entity_id=employee.id,
+        after={
+            "compensation_id": row.id,
+            "effective_from": row.effective_from,
+            "structure_id": row.structure_id,
+            "reason": row.reason,
+        },
+    )
+    return to_compensation(row, structure_name)
+
+
+def _check_effective_from(employee: EmployeeRow, effective_from: date, today: date) -> None:
+    """Refuse a start before the join date or the previous month, or after the last day."""
+    pointer = "/body/effective_from"
+    previous_month = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    if effective_from < employee.join_date:
+        raise CompensationDate.for_field(pointer, "Pay cannot change before the join date.")
+    if effective_from < previous_month:
+        raise CompensationDate.for_field(
+            pointer,
+            f"Pay changes from {previous_month.isoformat()} at the earliest: "
+            "the first day of the previous month.",
         )
-        for row in rows
-    ]
+    if employee.exit_date is not None and effective_from > employee.exit_date:
+        raise CompensationDate.for_field(pointer, "Pay cannot change after the last working day.")
+
+
+async def _active_structure_name(
+    session: AsyncSession, structure_id: uuid.UUID | None
+) -> str | None:
+    """Return the name of an active structure, locked so it stays active until the commit."""
+    if structure_id is None:
+        return None
+    structure = await session.get(SalaryStructure, structure_id, with_for_update={"read": True})
+    if structure is None or not structure.active:
+        raise ValidationFailed.for_field(
+            "/body/structure_id", "Choose an active salary structure, or none for the default."
+        )
+    return structure.name
+
+
+def to_compensation(row: CompensationRow, structure_name: str | None) -> Compensation:
+    """Build the response body of a pay revision, given its structure's name."""
+    structure = None
+    if row.structure_id is not None and structure_name is not None:
+        structure = StructureRef(id=row.structure_id, name=structure_name)
+    return Compensation(
+        id=row.id,
+        effective_from=row.effective_from,
+        annual_ctc=row.annual_ctc,
+        currency=row.currency,
+        reason=row.reason,
+        structure=structure,
+    )
 
 
 async def timeline(

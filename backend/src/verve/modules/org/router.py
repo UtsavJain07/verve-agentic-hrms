@@ -1,8 +1,9 @@
 """Routes of people, the org chart, departments and offices.
 
 Every route needs a signed-in user. Reads need `directory.read` (everyone); changes need
-`employee.write` (HR and admins), except people's own private details. Creates accept an
-`Idempotency-Key`; updates need `If-Match` with the `ETag` that was read.
+`employee.write` (HR and admins), except people's own private details and pay revisions, which
+need `compensation.write` (HR only). Creates accept an `Idempotency-Key`; updates need
+`If-Match` with the `ETag` that was read.
 """
 
 import uuid
@@ -25,6 +26,7 @@ from verve.modules.org.models import EmployeeStatus
 from verve.modules.org.schemas import (
     BreakGlassReason,
     Compensation,
+    CompensationCreate,
     Department,
     DepartmentCreate,
     DepartmentUpdate,
@@ -171,6 +173,32 @@ async def list_compensation(
 ) -> list[Compensation]:
     """Return a person's pay history: for the person and HR, or an admin's break-glass read."""
     return await private.list_compensation(session, principal, employee_id, break_glass_reason)
+
+
+@router.post(
+    "/people/{employee_id}/compensation",
+    name="create_compensation",
+    status_code=HTTPStatus.CREATED,
+    response_model=Compensation,
+)
+async def create_compensation(
+    employee_id: uuid.UUID,
+    body: CompensationCreate,
+    _writer: Annotated[Principal, require(Permission.COMPENSATION_WRITE)],
+    session: SessionDep,
+    idempotency: IdempotencyDep,
+) -> Compensation | JSONResponse:
+    """Record a pay revision (HR) from a date; the history keeps every earlier one.
+
+    It starts on or after the join date and not before the first day of the previous month;
+    without a structure, the default one splits it when payroll is computed.
+    """
+    replayed = await idempotency.replay(session, body)
+    if replayed is not None:
+        return replayed
+    compensation = await private.create_compensation(session, employee_id, body)
+    await idempotency.save(session, HTTPStatus.CREATED, compensation)
+    return compensation
 
 
 @router.post("/people/{employee_id}/transfer", name="transfer_employee", response_model=Employee)

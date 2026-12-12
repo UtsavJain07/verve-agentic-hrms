@@ -316,6 +316,18 @@ class PrivateSelfUpdate(BaseModel):
     emergency: EmergencyContact | None = None
 
 
+class StructureRef(BaseModel):
+    """A salary structure, as shown on a pay revision.
+
+    Attributes:
+        id: The structure's id.
+        name: Its name.
+    """
+
+    id: uuid.UUID
+    name: str
+
+
 class Compensation(BaseModel):
     """One pay revision.
 
@@ -325,6 +337,8 @@ class Compensation(BaseModel):
         annual_ctc: Annual cost to company, as a decimal string such as `"1850000.00"`.
         currency: ISO 4217 currency code.
         reason: Why the pay changed.
+        structure: The salary structure that splits it; `null` means whichever structure is
+            the default when payroll is computed.
     """
 
     id: uuid.UUID
@@ -332,6 +346,24 @@ class Compensation(BaseModel):
     annual_ctc: Decimal
     currency: str
     reason: str
+    structure: StructureRef | None = None
+
+
+class CompensationCreate(BaseModel):
+    """A new pay revision (HR); the history keeps every earlier one.
+
+    Attributes:
+        effective_from: The first day it applies: on or after the join date, and not before
+            the first day of the previous month.
+        annual_ctc: Annual cost to company in rupees, such as `"1850000.00"`.
+        structure_id: An active salary structure; left out, the default one applies.
+        reason: Why the pay changes, such as `annual revision`.
+    """
+
+    effective_from: date
+    annual_ctc: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    structure_id: uuid.UUID | None = None
+    reason: Reason
 
 
 class Transfer(BaseModel):
@@ -343,7 +375,8 @@ class Transfer(BaseModel):
         manager_id: The new manager.
         location_id: The new office.
         title: The new title.
-        grade: The new grade; a change of grade is recorded as a promotion.
+        grade: While the ladder has grades it must be one of them; a move up or down between
+            ranked grades is a promotion or a demotion, any other change a transfer.
         reason: Why the job changes, kept in the audit log.
     """
 
