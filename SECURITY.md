@@ -32,7 +32,23 @@ guardrails, and this list grows with them.
   up the reporting line, HR and admins. Pay is visible to the person and HR only; an admin can
   read it only through a break-glass request that states a reason and is audited. Leave requests
   and balances follow the private-record rule; colleagues see only that someone is out, never the
-  leave type, reason or balance.
+  leave type, reason or balance. Reviews are visible to the person, their reviewer, managers up
+  the line, HR and admins; nobody sees their own 9-box placement; reactions to announcements are
+  shown only as counts.
+- **Separation of duties for payroll.** A payroll run is finalized only by an HR user who neither
+  asked for its latest compute nor submitted it for review: the API refuses anyone else, and a
+  CHECK in the database refuses it again. Admins can't run, finalize or approve payroll, and
+  nobody decides their own bank-account change.
+- **Final pay records never change.** Once a run is finalized, database triggers refuse every
+  insert, update and delete of its payslips, their lines, the run's totals and its anomalies,
+  whoever sends the statement, the services' own system context and the schema owner included. A
+  finalized run can only be marked paid, and a paid run never changes.
+- **Payslips on a need-to-know basis.** People read their own payslips once a run is final, and HR
+  reads all of them; managers never read their reports'. An admin reads one only by stating a
+  break-glass reason, and the read is audited. Run totals and anomalies stay with HR, because a
+  small department's sums would reveal pay. Bank account numbers are stored only masked, and
+  the hash that idempotency keeps of each request is keyed with a secret, so no stored hash
+  gives the full number back to someone who tries every value.
 - **The database guards the rules that matter most.** Leave balances live in an insert-only
   ledger that the runtime role can add to but never change; an exclusion constraint refuses
   overlapping leave even for requests sent at the same moment; and the runtime role cannot
@@ -54,7 +70,7 @@ guardrails, and this list grows with them.
   hour). The client IP comes from the web server only with a valid HMAC signature.
 - **Tamper-evident audit log.** Every change is recorded in the same transaction, and the rows
   form a SHA-256 hash chain that the API can verify. The runtime role can only add and read
-  audit rows.
+  audit rows, and HR and admins never read the 9-box events about themselves.
 - **Demo sign-in is for demos.** The password-free role picker exists only in the `dev`, `test`
   and `demo` profiles and is refused in `prod`. On a public demo, anyone can act as any persona,
   including the admin, which is why every person in Verve is fictional.

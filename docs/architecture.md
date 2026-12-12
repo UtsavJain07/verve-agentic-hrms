@@ -1,6 +1,6 @@
 # Verve architecture
 
-This is a living overview: each release extends it. It describes what exists in v0.3.0 and the
+This is a living overview: each release extends it. It describes what exists in v0.4.0 and the
 direction the next releases take. Key decisions are recorded as [ADRs](adr/).
 
 ## Principles
@@ -29,7 +29,7 @@ flowchart TB
   end
   subgraph API["api: FastAPI"]
     SYS["system module: /health/live, /health/ready, /api/v1/meta"]
-    MODS["modules: identity, org, audit, dashboard, time, leave, approvals, notifications, admin"]
+    MODS["modules: identity, org, audit, dashboard, time, leave, approvals, payroll, performance, comms, notifications, admin"]
     CORE["core: settings, logging, errors, middleware, clock, ids, db, redis, broker, security, RLS context"]
   end
   subgraph Worker["worker: verve worker"]
@@ -55,7 +55,7 @@ flowchart TB
 |---|---|---|
 | web | `web` service, Next.js standalone server, port 3000 | non-root image |
 | api | `api` service, one uvicorn worker, port 8000 | non-root image, `verve` command line |
-| worker | `worker` service, `verve worker` from the API image | the job queue and the outbox relay; no port; the API's readiness reports its heartbeat |
+| worker | `worker` service, `verve worker` from the API image | the job queue and the outbox relay; no port; healthy while its heartbeat is under a minute old, which the API's readiness also reports |
 | migrate | one-shot `verve db bootstrap && verve migrate && verve seed --if-empty` | the only step that holds database admin credentials; seeds the demo company into an empty database |
 | db | `pgvector/pgvector:pg18` | data in a named volume |
 | redis | `redis:8-alpine` | no persistence; optional for the API |
@@ -71,18 +71,23 @@ all call the same services.
 backend/src/verve/
   main.py          create_app(): middleware, error handlers, routers, lifespan
   cli.py           verve serve | worker | migrate | openapi | seed | users set-password
-                   | db bootstrap | db preflight
+                   | db bootstrap | db preflight | payroll check-rules
   core/            cross-cutting building blocks (below)
   jobs/            the job queue's tasks and schedules, the outbox relay and `verve worker`
   modules/
     system/        health and meta endpoints
     identity/      sign-in, sessions, password change, user administration
-    org/           people, departments, locations, private records, pay, transfers, exits, org tree
+    org/           people, departments, locations, private records, pay, transfers, exits, org tree,
+                   the grade ladder
     audit/         the audit log, its verification and per-person timelines
     dashboard/     the Command Center summary
     time/          attendance, clocking in and out, corrections, holidays
     leave/         leave types, the ledger, requests, the preview, availability
     approvals/     the approval engine, the inbox, impact briefs and reminders
+    payroll/       salary structures, the rules files, the pure engine, runs, the compute job,
+                   anomalies, four-eyes finalize, payslips, bank-account changes
+    performance/   review cycles, goals and key results, reviews, the 9-box
+    comms/         announcements, their audiences, the publisher, reactions
     events/        the transactional outbox
     notifications/ in-app notifications, email preferences, the mock email outbox, the stream
     admin/         the jobs and email outbox views for admins
@@ -105,7 +110,7 @@ backend/migrations Alembic (async): tables, hierarchy and audit triggers, RLS po
 | Working days | half-day slots and the working-day calculator (weekends and an office's holidays skipped), as pure functions |
 | Security | Argon2id password hashing, access and refresh tokens, the signed client IP (see [Identity and sessions](#identity-and-sessions)) |
 | RLS context | sets each transaction's user, employee and role for row-level security (see [Permissions and row-level security](#permissions-and-row-level-security)) |
-| HTTP contracts | cursor pagination, `ETag` / `If-Match` on updates (`428` without it, `412` when stale), `Idempotency-Key` on creates (a retry replays the first response; another body with the same key is a `422`) |
+| HTTP contracts | cursor pagination, `ETag` / `If-Match` on updates (`428` without it, `412` when stale), `Idempotency-Key` on creates (a retry replays the first response; another body with the same key is a `422`; the stored request hash is an HMAC keyed from the app's secret, so a body's sensitive fields can't be recovered from it) |
 
 ### Determinism
 Reproducible tests need reproducible time and ids, so application code never reads the system
@@ -162,7 +167,7 @@ Two independent checks guard every request (ADR 003):
 | Who is out and when (availability) | everyone signed in; never the leave type, reason or balance |
 | Approvals | the person who asked, the approver, HR and admins |
 | Notifications and email preferences | the user alone |
-| Audit log | HR and admins |
+| Audit log | HR and admins, except the 9-box events about themselves |
 | Mock email outbox | admins |
 
 "Managers up the reporting line" is one indexed lookup in `reporting_closure`, a closure table
@@ -201,7 +206,9 @@ entity, before and after, with secrets and unmasked identifiers left out), and t
 Rows are chained when their transaction commits: a deferred constraint trigger takes a lock,
 reads the head of the chain and stores `hash = sha256(previous hash || canonical row)`. The
 runtime role may insert only its own columns and never update or delete, and `GET /audit/verify`
-recomputes the chain and names the first row that does not match. A person's timeline
+recomputes the chain and names the first row that does not match. It runs as the system,
+because a reader can't see every row: a restrictive policy hides the 9-box events about the
+reader, since nobody may see their own placement. A person's timeline
 (`GET /people/{id}/timeline`) is built from the same log.
 
 ### Time, leave and approvals
@@ -245,6 +252,78 @@ recomputes the chain and names the first row that does not match. A person's tim
   code: who else in the team is out on those days, the team's coverage on each day, and the
   balance and policy checks.
 
+### Payroll (ADR 012)
+- **Rules are data.** Each financial year has one rules file
+  (`modules/payroll/rules/FY2026-27.yaml`): the provident fund ceilings by date, state insurance,
+  professional tax by state, the income-tax slabs, rebate, surcharge and cess, the rounding of
+  each component and the anomaly thresholds, each with the official source it comes from. The API
+  and the worker check every file when they start and refuse to start with an invalid one, so a
+  bad file stops a deploy rather than a payroll run. `verve payroll check-rules` runs the same
+  check, and `GET /payroll/rules/{fy}` shows a file with its sources. A file's version is its year
+  and a hash of its content, and every run and payslip records the version it was computed with.
+- **The engine is pure.** `modules/payroll/engine/` holds functions of their inputs, in `Decimal`
+  only: no database, clock or logging. It splits CTC by the salary structure for each part of the
+  month a pay revision was in force, counts loss of pay from attendance and unpaid leave, prorates
+  by working days, works out provident fund, state insurance, professional tax and the month's
+  income tax from a projection of the year, and writes each payslip line with the basis it was
+  computed from. The same inputs always give the same payslip, to the paisa. Thirteen golden
+  payslips worked out by hand and property tests over random inputs check it. A language model
+  may later explain a payslip; it never computes one.
+- **A run's life.** `draft → computing → computed → in_review → finalized → paid`, and from
+  `in_review` back to `draft`; any other step is refused (`409 payroll-run-state`). Each step locks
+  the run's row, moves its `version` on and is audited.
+- **Compute is a job.** Asking for a compute records `payroll.compute_requested` with a new compute
+  token, and a consumer in the worker loads everyone's inputs with one query per table, runs the
+  engine in memory and replaces the run's payslips, lines, totals and anomalies in one transaction,
+  only while its token is still the run's: a newer compute always wins over an older one. Progress
+  is saved every 50 people and announced on HR's realtime streams with only the run's id, and the
+  page fetches the run again. A thousand people take under five seconds, and recomputing gives the
+  same rows.
+- **Anomalies** are eight checks, each with a severity: net pay changed by more than 20% without a
+  pay change, net pay not positive, more than five days of loss of pay, a jump in tax, a change of
+  state-insurance cover, no bank account, records outside the person's employment, and inputs the
+  engine refused. HR accepts one with a note, and a run with an open high anomaly cannot go to
+  review. A recompute keeps an acceptance while the anomaly's numbers stay the same, and marks the
+  ones no longer raised as fixed.
+- **Four eyes.** Submitting a run for review opens an approval. The HR user who finalizes it, on
+  the run's page or in the approvals inbox, is neither the one who asked for its latest compute nor
+  the one who submitted it (`403 four-eyes`), and a CHECK holds the same rule in the table. Admins
+  never finalize, and reminders go only to the HR users who may decide.
+- **Final means final.** Once a run is finalized, triggers refuse every insert, update and delete
+  of its payslips, lines, totals and anomalies, from a system block and from the schema owner too
+  (SQLSTATE `VR001`, `409 record-final`). A finalized run may only move to paid, a paid run never
+  changes, and no final run is deleted.
+- **Who sees pay.** HR sees every run and payslip. People see their own payslips once a run is
+  final, and managers never see their reports' pay. Run totals and anomalies stay HR's, because the
+  sums of a small department would reveal pay. Admins read a payslip only by giving a break-glass
+  reason, which is audited. Row-level security holds each rule again.
+- **Bank-account changes.** A person asks for a new account; only its masked form is stored (the
+  idempotency record keeps a keyed hash, which can't be reversed without the app's secret), and
+  HR decides in the approvals inbox. One change may be pending per person, and approving it
+  updates the private record in the same transaction.
+- **Salary structures** are templates: basic as a share of CTC, HRA as a share of basic, whether
+  the employer's provident fund is inside CTC, and the special allowance as what is left. One
+  structure is the default, and a pay revision names its structure or uses the default.
+
+### Performance and announcements
+- **Grades** form a ladder with ranks. While the ladder has rows, people can only be given its
+  grades, and a move between two ranked grades is recorded as a promotion or a demotion.
+- **Review cycles** cover half a year (H1 or H2). Activating a cycle creates, in one transaction,
+  a review for every active person with their manager as reviewer (HR reviews people with no
+  manager); closing it stops submissions.
+- **Reviews** go from the person's own assessment to the reviewer's (a rating from 1 to 5 and a
+  text), then are completed; CHECKs tie each field to the review's status.
+- **Goals** have key results that move from a start value to a target. Progress is worked out
+  when read and never stored.
+- **The 9-box** places a person at a performance and a potential, 1 to 3 each, for a cycle.
+  Managers place their reporting subtree and HR everyone; nobody sees or places themselves, which
+  row-level security holds too. Every placement is audited with its before and after.
+- **Announcements** are Markdown posts for everyone, some departments or some offices, written as
+  drafts and published at once or scheduled; a job publishes due posts every five minutes. At most
+  one published post is pinned, which a partial unique index guards. Important posts notify their
+  audience once. Reactions are private: people see counts and their own reaction, never who else
+  reacted.
+
 ### Jobs and events (ADR 011)
 - **The transactional outbox.** A service records an event in `domain_events` in the same
   transaction as the change it describes, so an event exists exactly when its change committed:
@@ -261,7 +340,9 @@ recomputes the chain and names the first row that does not match. A person's tim
   PostgreSQL, so there is no separate broker to run and they are backed up with everything else.
   Periodic jobs, at company times: leave accrual every night at 00:05 (each month is credited once, so a
   missed night is made up the next day), the year-end expiry on 1 January, closing forgotten
-  punches at 00:15, exits dated today at 00:20, approval reminders every hour, and pruning at
+  punches at 00:15, exits dated today at 00:20, approval reminders every hour (for leave,
+  corrections, payroll runs and bank-account changes), scheduled announcements every 5 minutes,
+  and pruning at
   03:00 (idempotency keys after a day, published events and succeeded jobs after a week). Every 5
   minutes, jobs whose worker stopped sending heartbeats go back in the queue. Each job works on the
   period of the time it was scheduled for, so a late or repeated run is harmless.
@@ -278,6 +359,8 @@ recomputes the chain and names the first row that does not match. A person's tim
 - The worker publishes only "notification N for user U" on the broker. The API process that
   holds U's stream reads notification N itself, under U's own row-level security, before sending
   it, so nothing private travels through Redis or `NOTIFY`.
+- While a payroll run computes, HR users' streams also carry `event: payroll.progress` with only
+  the run's id; the run's page fetches the run again.
 - Delivery is best effort: notifications are rows first, so a browser that was away reads the
   list when it reconnects.
 - The browser connects to the web app's `/api/stream`, which checks the session, refreshes the
@@ -289,12 +372,19 @@ recomputes the chain and names the first row that does not match. A person's tim
 hierarchy, job and pay history and private records. Its time and leave part adds the leave
 types, each office's holidays for 2026 and 2027, opening balances and this year's accruals, about
 sixty working days of attendance, and leave in every state: taken in the past, people out today,
-plans for the coming weeks and three requests waiting in a manager's inbox. Names come from Faker
-with a fixed seed, and dates count back from an anchor date, so the same seed and anchor produce
-identical rows. It writes as the schema owner and records one audited event. `--if-empty` does
-nothing when the company exists, except add the time and leave part to a seeded company that
-lacks it (the stack runs it on every start); `--reset` replaces the company, its sessions and the
-audit log.
+plans for the coming weeks and three requests waiting in a manager's inbox. Its payroll part adds
+the default salary structure and, when a rules file covers the anchor's financial year, a run for
+each month from April to the month before the anchor's, computed by the engine in month order,
+reviewed and finalized by two different HR users and paid, except the latest, which waits to be
+marked paid; one person has a bank-account change waiting for HR. Its talent part adds the grade
+ladder, a closed review cycle with completed reviews and 9-box placements, an active one with
+reviews in progress, goals with key results, and announcements in every state, with reactions.
+Names come from Faker with a fixed seed, and dates count back from an anchor date, so the same
+seed and anchor produce identical rows; each part has its own random stream, so adding a part
+never changes the rows of the others. It writes as the schema owner and records one audited
+event. `--if-empty` does nothing when the company exists, except add the parts a company seeded by
+an older version lacks (the stack runs it on every start); `--reset` replaces the company, its
+sessions and the audit log.
 
 ### Health and metadata
 | Endpoint | Purpose |
@@ -321,7 +411,7 @@ holds. `verve db preflight` checks a new server (PostgreSQL 18, `uuidv7()`, pgve
 ### Schemas
 | Schema | Owner | Holds |
 |---|---|---|
-| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; the event outbox, notifications and the mock email outbox |
+| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; the event outbox, notifications and the mock email outbox |
 | `audit` | `verve_owner` | the hash-chained audit log (the runtime role may only insert and read) |
 | `ai` | `verve_owner` | agent runs, model calls, evaluation results |
 | `analytics` | `analytics_owner` | read-only views for analytics |
@@ -354,9 +444,11 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
 - **Pages.** `/login` (a role picker of the demo people, and an email and password form), and
   under `/app`: the Command Center, the people directory and mosaic, profiles, the org chart,
   departments, attendance and the team board, leave and the team calendar, the approvals inbox,
-  the audit log for HR and admins, and users and roles, failed jobs and the email outbox for
-  admins. Navigation and actions follow the signed-in user's permissions; the API decides
-  regardless.
+  payroll runs and a run's page for HR (live progress, a sankey of where the money goes,
+  department bars, anomalies and the finalize dialog), payslips with a print view, goals, reviews
+  and the 9-box, announcements, the audit log for HR and admins, and users and roles, failed jobs
+  and the email outbox for admins. Navigation and actions follow the signed-in user's
+  permissions; the API decides regardless.
 - **Live notifications.** The browser opens `/api/stream` on the web server, which checks the
   session, renews the access token when needed and opens the API's stream with it, so the token
   stays on the server. The API has 10 seconds to start answering, then the stream stays open
@@ -368,8 +460,9 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
   it is about as stale, so an open inbox or leave page fetches it again; after a reconnection the
   page refetches everything a missed event could have changed.
 - **Motion with a purpose.** Balance rings fill, the approval stamp lands with a small spring
-  before the card leaves, and the attendance heatmap and the leave range picker share one CSS
-  tile grid that the arrow keys move through. Everything that moves has a still version for reduced motion, and
+  before the card leaves, a payroll run's stepper and totals move as it computes, people are
+  dragged across the 9-box (or moved with the keyboard), and the attendance heatmap and the leave
+  range picker share one CSS tile grid that the arrow keys move through. Everything that moves has a still version for reduced motion, and
   drawers and dialogs load their code only when first opened.
 - **Typed client.** `verve openapi` exports the API schema as seen through the proxy, and
   `openapi-typescript` turns it into types used by `openapi-fetch`. CI fails if the committed
@@ -382,21 +475,34 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
 - **Performance budget.** Each page's first-load JavaScript stays under 180 KB gzipped. Widgets
   that poll the API load after the page, behind placeholders of the same size, so the layout
   never shifts. The React Compiler is on.
+- **Where a page's working part sits.** A part that runs in the browser goes straight into the
+  prerendered page and checks the viewer's role itself (`RoleCheck`). It never sits inside a
+  section that waits for the session cookie: the server sends such a section after the rest of
+  the page, and React can leave a late section as plain HTML until someone clicks in it, which
+  would leave a browser part on its skeleton. Sections rendered on the server check the role with
+  `PermissionGate`.
 - **Security headers.** A content security policy (same-origin scripts, styles, images, fonts
-  and connections; no framing), HSTS outside development, `nosniff`, no referrer and a
-  restrictive permissions policy.
+  and connections; no `eval` outside development; no framing), HSTS outside development,
+  `nosniff`, no referrer and a restrictive permissions policy. Zod runs jitless
+  (`src/lib/zod.ts`), because its one-time check for `eval` would trip the policy.
 
 ## Delivery
 - **Images**: multi-stage, non-root, with health checks. The API image installs locked
-  dependencies with uv; the worker runs the same image as `verve worker`, without the container
-  health check (the API's `jobs` readiness check reports its heartbeat instead); the web image
-  runs Next.js's standalone server.
+  dependencies with uv; the worker runs the same image as `verve worker`, with a health check of
+  its own in the compose file, since the image's calls the API's port: healthy while a worker has
+  sent a heartbeat within the last minute, the rule of the API's `jobs` readiness check (`make
+  up` waits for every service to be healthy, and Compose 2.x refuses a disabled check). The web
+  image runs Next.js's standalone server.
 - **CI** (`.github/workflows/ci.yml`): backend lint, types and tests against PostgreSQL 18 with
   pgvector and Redis; frontend lint, types, tests and build; an API-client drift check; image builds,
   pushed to GitHub Container Registry from `main`; and one aggregate `ci` check. Actions are pinned
   to commit hashes and every job has least-privilege permissions.
 - **Browser tests** (`.github/workflows/e2e.yml`): builds and starts the whole stack with Docker
   Compose, sets a password for the email and password journey, and runs the Playwright journeys
-  (signing in, adding an employee, and a leave request that a manager approves in a second
-  browser while the person who asked sees it arrive without a reload) with axe accessibility
-  checks; the report and the stack's logs are kept when a run fails.
+  with axe accessibility checks: signing in; adding an employee; a leave request that a manager
+  approves in a second browser while the person who asked sees it arrive without a reload; a
+  month's payroll that one HR user computes and submits and another finalizes from the inbox,
+  before the employee reads the payslip; and the talent pages (a goal check-in, a reaction, a
+  9-box move with the keyboard, a draft post), whose tests undo what they change. A final run
+  cannot change, so the payroll journey runs once per database and asks for a reseed when this
+  month's run is already final. The report and the stack's logs are kept when a run fails.

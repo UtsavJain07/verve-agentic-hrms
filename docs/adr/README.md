@@ -12,6 +12,7 @@ and a later decision supersedes a record rather than rewriting it.
 | [008](008-bff-session-cookies.md) | A backend-for-frontend with httpOnly session cookies | accepted |
 | [010](010-nextjs-and-typescript.md) | Next.js with TypeScript, with a backend-for-frontend | accepted |
 | [011](011-jobs-and-transactional-outbox.md) | A PostgreSQL job queue and a transactional outbox | accepted |
+| [012](012-deterministic-engines.md) | Deterministic engines compute; the language model only explains | accepted |
 | [013](013-uuidv7-keys.md) | UUIDv7 primary keys, assigned by the application | accepted |
 | [014](014-server-sent-events.md) | Server-sent events for realtime updates | accepted |
 | [015](015-single-tenant.md) | One company per deployment | accepted |

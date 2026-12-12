@@ -9,12 +9,14 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 [![ci](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-E07A5F.svg)](LICENSE)
 
-> **Status: v0.3.0, Time, Leave and Approvals.** Verve is built in the open, one tested version
-> at a time. On top of sign-in, roles and the organisation (a fictional company of 150 people that
-> you can explore as five different people), this release adds attendance, leave backed by a
-> ledger, approvals that find the right person, live notifications and a background worker.
-> Payroll, recruiting and the AI layer arrive in the versions listed under [Roadmap](#roadmap).
-> All people and companies in Verve are fictional.
+> **Status: v0.4.0, Payroll, Performance and Announcements.** Verve is built in the open, one
+> tested version at a time. On top of sign-in, roles, the organisation (a fictional company of 150
+> people that you can explore as five different people), time, leave and approvals, this release
+> adds payroll computed by a deterministic engine from cited rules, with a four-eyes finalize and
+> records the database refuses to change, payslips, performance reviews with goals and a 9-box,
+> and announcements. Payroll is [simplified and illustrative](#payroll-simplified-and-illustrative).
+> Recruiting and the AI layer arrive in the versions listed under [Roadmap](#roadmap). All people
+> and companies in Verve are fictional.
 
 ## What Verve is designed to show
 - **Human-approved AI.** Vera, a LangGraph copilot, can read and propose, but every change it
@@ -30,20 +32,69 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
   locking and durable runs, plus clear degraded modes when a dependency is down.
 - **$0 to run.** Open-source components and free tiers only.
 
-## What works today (v0.3.0)
+## What works today (v0.4.0)
 | Area | Included |
 |---|---|
 | Sign-in | a role picker with five demo people (in development and demo setups) and an email and password form; Argon2id passwords; 15-minute access tokens and rotating refresh tokens with reuse detection, kept in an encrypted httpOnly cookie by the web server; sign-in rate limits and account lockout |
-| Access | four roles (employee, manager, HR, admin) with a tested permission matrix, and PostgreSQL row-level security on every table, so the database itself refuses rows a user may not see; pay is visible only to the person and HR, or to an admin through an audited break-glass read |
+| Access | four roles (employee, manager, HR, admin) with a tested permission matrix, and PostgreSQL row-level security on every table, so the database itself refuses rows a user may not see; pay and payslips are visible only to the person and HR, or to an admin through an audited break-glass read |
 | Organisation | a people directory with search and filters, a mosaic of everyone, profiles (overview, job and pay, private details, timeline), hiring, transfers and exits with effective-dated history, departments and an org chart of the whole company |
 | Audit | every change recorded in a SHA-256 hash-chained audit log, an audit viewer that verifies the chain, and per-person timelines |
 | Time | clocking in and out (office or home), a month heatmap of your days, corrections for missed punches that go through an approval, a nightly job that closes forgotten punches, holidays per office, and a team board for managers and HR |
 | Leave | balances kept as an insert-only ledger (monthly accrual, joiner proration, year-end expiry, HR adjustments), a live preview that skips weekends and holidays, half days, cancelling before the leave starts and withdrawing the rest after; the database itself refuses overlapping requests, and colleagues see who is out, never why |
-| Approvals | one engine for leave and attendance corrections: the manager decides, or their manager when the manager is away, or HR; nobody decides their own request; a 48-hour target with reminders; an inbox with an impact brief, keyboard shortcuts and bulk approval |
+| Approvals | one engine for leave and attendance corrections (the manager decides, or their manager when the manager is away, or HR), payroll runs (an HR user other than the ones who prepared it) and bank-account changes (HR); nobody decides their own request; a 48-hour target with reminders; an inbox with an impact brief, keyboard shortcuts and bulk approval |
+| Payroll | salary structures; one rules file per financial year with a cited source for every number, checked at startup; a pure engine in decimal arithmetic for CTC splits, loss of pay, provident fund, state insurance, professional tax and new-regime income tax, checked against 13 payslips worked out by hand; runs that compute in the background with live progress, eight anomaly checks, review and a four-eyes finalize; final runs the database refuses to change |
+| Payslips | earnings, deductions, employer contributions and the year's tax projection, with a print view; your own once a run is final; bank-account changes that HR approves, stored only masked |
+| Performance | half-year review cycles, self and manager reviews with ratings, goals with key results and their progress, a 9-box grid that managers fill for their team by dragging or with the keyboard (nobody sees their own placement), and a grade ladder that tells promotions from demotions |
+| Announcements | Markdown posts for everyone, departments or offices; scheduling, one pinned post, notifications for important ones, and reactions shown only as counts |
 | Notifications | in-app notifications that arrive live over server-sent events, email preferences, and a mock email outbox that admins can read (no email leaves the system) |
-| Background jobs | a worker fed by a transactional outbox, so a change that commits never loses its notification and one that rolls back never sends one; idempotent consumers, nightly and hourly jobs, and an admin view of failed jobs with retry |
-| App | the Command Center home page (with who is out today, your approvals and your balances), a ⌘K command palette, navigation that follows your role, and admin pages for users and roles, jobs and the email outbox |
+| Background jobs | a worker fed by a transactional outbox, so a change that commits never loses its notification and one that rolls back never sends one; idempotent consumers, the payroll compute job, nightly, hourly and five-minute jobs, and an admin view of failed jobs with retry |
+| App | the Command Center home page (with who is out today, your approvals, your balances and the latest announcements), a ⌘K command palette, navigation that follows your role, and admin pages for users and roles, jobs and the email outbox |
 | Platform | FastAPI with [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses, `Idempotency-Key` and `If-Match` on writes, PostgreSQL 18 with pgvector and least-privilege roles, a procrastinate job queue in PostgreSQL, optional Redis, Next.js 16 with the Verve design system, a deterministic seeded company, Docker Compose, and CI that includes browser tests with accessibility checks |
+
+## Payroll: simplified and illustrative
+The payroll engine is a pure function of its inputs and of one rules file per financial year
+(`backend/src/verve/modules/payroll/rules/FY2026-27.yaml`), where every number names its official
+source ([ADR 012](docs/adr/012-deterministic-engines.md)). It shows how such an engine should be
+engineered; it is **not tax advice**, and it simplifies in these stated ways:
+
+- **Income tax** (Income-tax Act, 2025, tax year 2026-27):
+  - Everyone is resident and on the new regime (s.202), with no income from a previous employer
+    and no deduction beyond the ₹75,000 standard deduction.
+  - Monthly tax (s.392) spreads the year's projected tax, less what was already deducted, over the
+    months left; it is rounded to the rupee. Annual income and tax are rounded to ₹10 (s.516).
+  - Once a person's last day is known, the projection stops at that month. Tax deducted earlier
+    beyond the year's tax is not refunded through payroll (the person claims it in their return);
+    the months left deduct nothing more.
+  - The rebate (s.156) and the surcharge apply with their marginal relief, plus the 4% cess.
+- **Wages** for provident fund and state insurance are read as basic pay, as the Labour Ministry's
+  and EPFO's guidance on the Code on Social Security does (Verve pays no dearness or retaining
+  allowance). A literal reading would also count the special allowance. A salary structure with
+  basic below half of CTC, where the Code's add-back would apply, is refused rather than computed.
+- **Provident fund:**
+  - 12% from the employee and 12% from the employer, on wages up to the ceiling for everyone:
+    ₹15,000 a month until 16 September 2026, ₹25,000 from 17 September 2026.
+  - September 2026 is split by days as EPFO describes, with the month's wages spread evenly.
+  - The employer's share is one line, because Verve does not record pension-scheme membership.
+  - Insurance and administration charges are company costs, outside CTC and payslips.
+- **Employer PF inside CTC.** The Standard structure (basic 50% of CTC, HRA 40% of basic) counts
+  the employer's PF in CTC, a common choice. When the ceiling rose, the employer's share rose and
+  the special allowance fell by the same amount, so take-home pay fell. EPFO cautions employers
+  against recovering their share through CTC; Verve shows the effect instead of hiding it.
+- **State insurance:** 0.75% and 3.25% of wages, each rounded up to the rupee, for people whose
+  full-month wages are at most ₹21,000. Once covered, a person stays covered to the end of the
+  contribution period (April–September, October–March). The employer's share is outside CTC.
+- **Professional tax** follows the state of the person's office, on the month's earned gross:
+  - Karnataka;
+  - Maharashtra, its general schedule for everyone, because Verve does not record gender (the
+    schedules differ only for low salaries);
+  - none in Haryana.
+- **Loss of pay** counts working days of unpaid leave or absence without leave; half-day
+  shortfalls are not loss of pay. Pay is prorated by working days.
+- **Not modelled:**
+  - the Code on Wages' limit on total deductions in a month (Verve's own guard keeps net pay
+    positive by carrying tax forward);
+  - arrears, bonuses, reimbursements and loans;
+  - the old regime and the year-end certificate (Form 130).
 
 ## Architecture
 ```mermaid
@@ -77,10 +128,10 @@ demo company and waits until everything is healthy. Then open http://localhost:3
 
 | Person | Role | Sees |
 |---|---|---|
-| Priya Nair | employee | the directory and who is out, plus their own private details, job history, pay, attendance and leave |
-| Arjun Mehta | manager | also the private details, job history, attendance and leave of everyone below them (never their pay), and an approvals inbox with three requests waiting |
-| Meera Iyer, Rohan Kulkarni | HR | everyone's records and pay and the audit log; can hire, transfer and record exits, manage leave types and adjust balances, and decide when no manager can |
-| Kabir Shah | admin | what HR sees except pay, plus users and roles, failed jobs and the mock email outbox; pay only through an audited break-glass read |
+| Priya Nair | employee | the directory, who is out and announcements, plus their own private details, job history, pay and payslips, attendance, leave, goals and reviews (this half's self review is in, waiting for their manager) |
+| Arjun Mehta | manager | also the private details, job history, attendance, leave and goals of everyone below them (never their pay), an approvals inbox with three requests waiting, their own self review and their team's reviews to write (Priya's included), and the team's 9-box |
+| Meera Iyer, Rohan Kulkarni | HR | everyone's records, pay and payslips and the audit log; can hire, transfer and record exits, manage leave types and adjust balances, decide when no manager can (a bank-account change is waiting), run payroll (a run one of them prepared, the other finalizes; the latest seeded run waits to be marked paid), run review cycles and post announcements |
+| Kabir Shah | admin | what HR sees except pay, plus users and roles, failed jobs and the mock email outbox; payslips only through an audited break-glass read, and no part in payroll; can post announcements |
 
 | URL | What |
 |---|---|
@@ -130,8 +181,8 @@ docs/        architecture overview and decision records
 |---|---|
 | v0.1.0 | Foundations |
 | v0.2.0 | Identity, role-based access, row-level security and the organisation |
-| **v0.3.0** | **Time, leave and approvals** (this release) |
-| v0.4.0 | Payroll, performance and announcements |
+| v0.3.0 | Time, leave and approvals |
+| **v0.4.0** | **Payroll, performance and announcements** (this release) |
 | v0.5.0 | Recruiting, careers page and onboarding |
 | v0.6.0 | LLM gateway and knowledge retrieval with citations |
 | v0.7.0 | Vera, the copilot, with human-in-the-loop approvals |
