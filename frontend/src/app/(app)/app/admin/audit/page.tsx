@@ -1,9 +1,6 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { AuditLog } from "@/components/admin/audit/audit-log";
-import { PermissionGate } from "@/components/admin/permission-gate";
-import { TableSkeleton } from "@/components/admin/table-skeleton";
 
 export const metadata: Metadata = {
   title: "Audit log",
@@ -11,8 +8,8 @@ export const metadata: Metadata = {
 
 /**
  * The audit log, for HR and admins. The heading is part of the prerendered
- * page; the permission check reads the session per request, and the log
- * itself loads in the browser.
+ * page; the log itself loads in the browser, where it also checks the
+ * viewer's role.
  */
 export default function AuditPage() {
   return (
@@ -24,11 +21,7 @@ export default function AuditPage() {
           Every change to people, departments and sign-ins, newest first: who made it, from where, and what it changed.
         </p>
       </header>
-      <Suspense fallback={<TableSkeleton label="Loading the audit log" />}>
-        <PermissionGate permission="audit.read" refusal="Only HR and admins can read the audit log.">
-          <AuditLog />
-        </PermissionGate>
-      </Suspense>
+      <AuditLog />
     </div>
   );
 }

@@ -1,8 +1,5 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { PermissionGate } from "@/components/admin/permission-gate";
-import { TableSkeleton } from "@/components/admin/table-skeleton";
 import { UsersAdmin } from "@/components/admin/users/users-admin";
 
 export const metadata: Metadata = {
@@ -11,8 +8,8 @@ export const metadata: Metadata = {
 
 /**
  * Users and roles, for admins: who may sign in and what each person's role
- * lets them do. The heading is prerendered; the permission check reads the
- * session per request, and the list loads in the browser.
+ * lets them do. The heading is prerendered; the list loads in the browser,
+ * where it also checks the viewer's role.
  */
 export default function UsersPage() {
   return (
@@ -24,11 +21,7 @@ export default function UsersPage() {
           Who can sign in to Verve and what each person may do. Blocking someone ends their sessions at once.
         </p>
       </header>
-      <Suspense fallback={<TableSkeleton label="Loading users" />}>
-        <PermissionGate permission="admin.users" refusal="Only admins manage users and their roles.">
-          <UsersAdmin />
-        </PermissionGate>
-      </Suspense>
+      <UsersAdmin />
     </div>
   );
 }

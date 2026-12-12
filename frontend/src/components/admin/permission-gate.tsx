@@ -5,6 +5,7 @@ import type { Permission } from "@/lib/api/types";
 import { PROBLEM_TYPES } from "@/lib/bff/problem-types";
 import type { Problem } from "@/lib/problem";
 import { getViewer } from "@/lib/server/viewer";
+import { roleRefusal } from "@/lib/session/refusal";
 import { can } from "@/lib/session/viewer";
 
 const SIGNED_OUT: Problem = {
@@ -28,6 +29,9 @@ interface PermissionGateProps {
  * the protection: the API refuses the same requests on its own. It reads the
  * session cookie, so pages render it inside a Suspense boundary and the rest
  * of the page can still be prerendered.
+ *
+ * It is for sections the server renders. A page part that runs in the
+ * browser checks the role itself with RoleCheck instead (it explains why).
  */
 export async function PermissionGate({ permission, refusal, children }: PermissionGateProps) {
   const viewer = await getViewer();
@@ -35,9 +39,7 @@ export async function PermissionGate({ permission, refusal, children }: Permissi
     return <PageProblem problem={SIGNED_OUT} />;
   }
   if (!can(viewer, permission)) {
-    // The API's own problem type for a refusal, so this reads like any other 403.
-    const forbidden: Problem = { type: "urn:verve:problem:forbidden", title: "This page is not part of your role", status: 403, detail: refusal };
-    return <PageProblem problem={forbidden} />;
+    return <PageProblem problem={roleRefusal(refusal)} />;
   }
   return children;
 }
