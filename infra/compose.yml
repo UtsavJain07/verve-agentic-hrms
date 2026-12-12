@@ -103,10 +103,27 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-    # The image's health check calls the API's port, which the worker does not open. The API's
-    # readiness reports the worker instead: its `jobs` check reads the worker's heartbeat.
+    # The image's health check calls the API's port, which the worker does not open, so the
+    # worker has its own, with the rule of the API's `jobs` readiness check: healthy while a
+    # worker has sent a heartbeat within the last minute (it sends one every 10 seconds).
+    # Compose 2.x rejects a disabled check under `up --wait`, so the worker needs a real one.
     healthcheck:
-      disable: true
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, sys, psycopg
+          with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3) as conn:
+              live = conn.execute(
+                  "SELECT count(*) FROM procrastinate.procrastinate_workers"
+                  " WHERE last_heartbeat > now() - make_interval(secs => 60)"
+              ).fetchone()[0]
+          sys.exit(0 if live else 1)
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
     restart: unless-stopped
     # On a stop the worker finishes the jobs it is running before it exits.
     stop_grace_period: 30s
