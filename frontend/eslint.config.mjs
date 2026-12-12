@@ -12,6 +12,30 @@ const eslintConfig = defineConfig([
       "no-console": ["error", { allow: ["error", "warn"] }],
     },
   },
+  {
+    // Zod's own entry points skip src/lib/zod.ts, which turns off Zod's eval check: the check
+    // alone would trip the Content Security Policy.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/zod.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["zod", "zod/v4"].map((name) => ({
+            name,
+            message: 'Import { z } from "@/lib/zod", which runs Zod without its eval check.',
+          })),
+        },
+      ],
+    },
+  },
+  {
+    // The root error and not-found pages link with plain anchors on purpose: a full page load
+    // starts the app afresh after a failure, and every page loads these boundaries, so a router
+    // link in them adds the link code's own bundle to pages that draw none.
+    files: ["src/app/error.tsx", "src/app/not-found.tsx"],
+    rules: { "@next/next/no-html-link-for-pages": "off" },
+  },
   globalIgnores([
     ".next/**",
     "out/**",
