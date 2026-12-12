@@ -1,20 +1,26 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { BrandLink } from "@/components/verve/brand-link";
+import { BRAND_LINK_CLASS, BrandMark } from "@/components/verve/brand-mark";
 import { MosaicIllustration } from "@/components/verve/mosaic-illustration";
 
 export const metadata: Metadata = {
   title: "Page not found",
 };
 
-/** Any URL that matches no page. */
+/**
+ * Any URL that matches no page.
+ *
+ * Its links are plain links: every page refers to this page, and a router link
+ * here would add the link code's own bundle to pages that draw none.
+ */
 export default function NotFound() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-16 px-6 py-6">
       <header>
-        <BrandLink />
+        <a href="/" className={BRAND_LINK_CLASS}>
+          <BrandMark />
+        </a>
       </header>
       <main id="main" tabIndex={-1} className="flex flex-col items-start gap-6 outline-none">
         <MosaicIllustration variant="missing" />
@@ -28,10 +34,10 @@ export default function NotFound() {
         </div>
         <div className="flex flex-wrap gap-3">
           <Button asChild>
-            <Link href="/">Back to home</Link>
+            <a href="/">Back to home</a>
           </Button>
           <Button asChild variant="secondary">
-            <Link href="/app">Open the app</Link>
+            <a href="/app">Open the app</a>
           </Button>
         </div>
       </main>

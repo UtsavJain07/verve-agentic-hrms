@@ -2,14 +2,18 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-import { Logo } from "./logo";
+import { BRAND_LINK_CLASS, BrandMark } from "./brand-mark";
 
-/** The logo and the "Verve" wordmark, linking home. */
-export function BrandLink({ className }: { className?: string }) {
+/**
+ * The logo and the "Verve" wordmark, linking home. Inside the app, pass
+ * `prefetch={false}`: the link is on screen on every page, and prefetching
+ * the public home page would load its route and stylesheet each time for a
+ * link people rarely follow.
+ */
+export function BrandLink({ className, prefetch }: { className?: string; prefetch?: false }) {
   return (
-    <Link href="/" className={cn("inline-flex items-center gap-2.5 rounded-tile", className)}>
-      <Logo decorative size={28} />
-      <span className="font-display text-lg font-semibold tracking-tight text-fg">Verve</span>
+    <Link href="/" prefetch={prefetch} className={cn(BRAND_LINK_CLASS, className)}>
+      <BrandMark />
     </Link>
   );
 }
