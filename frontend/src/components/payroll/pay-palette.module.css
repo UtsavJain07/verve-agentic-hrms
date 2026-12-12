@@ -1,0 +1,34 @@
+/*
+ * Payroll chart colours, one per role (see lib/payroll/roles.ts). Net pay
+ * wears Verve's terracotta; the rest were chosen so that any two roles that
+ * can sit side by side (the donut's ring, the sankey's last column, with any
+ * row missing) stay apart for colour-blind readers, checked by simulation in
+ * both themes against the tile surface. Every chart also names each part in
+ * text and has a table, so colour never carries meaning alone.
+ */
+.palette {
+  --pay-net: var(--terracotta);
+  --pay-tax: #ab3276;
+  --pay-pf: #a17ff5;
+  --pay-pt: #00b0a2;
+  --pay-esi: #9240a4;
+  --pay-employer: #8d5e00;
+  --pay-other: var(--text-muted);
+  --pay-neutral: var(--text-muted);
+}
+
+:global([data-theme="light"]) .palette {
+  --pay-tax: #d4599b;
+  --pay-pt: #059488;
+  --pay-esi: #853397;
+}
+
+/* Paper is white whatever the theme, so prints use the colours checked against white. */
+@media print {
+  .palette {
+    --pay-tax: #d4599b;
+    --pay-pt: #059488;
+    --pay-esi: #853397;
+    print-color-adjust: exact;
+  }
+}
