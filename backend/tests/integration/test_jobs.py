@@ -7,6 +7,7 @@ and periodic jobs are called with the time they were scheduled for, as the worke
 
 import asyncio
 import contextlib
+import dataclasses
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -22,18 +23,20 @@ from testkit import LogCapture
 from testkit.databases import Database, fetch_all
 from testkit.jobs import ANCHOR, Jobs, ask_for_leave, delivered, until
 from testkit.leave import application, apply, decide
+from testkit.payroll import new_run, read_run, take_step
 from testkit.people import leave_type_id
+from testkit.timing import budget
 from verve.core.broker import Broker, BrokerEvent, MemoryBroker, RedisBroker
 from verve.core.config import AppProfile, WorkerSettings
 from verve.core.db import url_with_credentials
 from verve.core.security import Principal
 from verve.jobs import consumers, schedules
 from verve.jobs.app import make_job_app, retry_stalled
-from verve.jobs.deps import JobDeps
 from verve.jobs.relay import Relay
 from verve.jobs.worker import WorkerStartupError, run_worker
-from verve.modules.events.models import Topic
+from verve.modules.events.service import NOTIFIED_TOPICS
 from verve.modules.identity.schemas import Persona
+from verve.modules.notifications.messages import RECIPIENTS
 
 type SignIn = Callable[[Persona], dict[str, str]]
 
@@ -248,9 +251,7 @@ async def test_a_broker_that_fails_does_not_fail_the_notifications(
     try:
         # A guard of its own, so a publish that is never cut off fails here instead of hanging.
         created = await asyncio.wait_for(
-            consumers.notify(
-                JobDeps(jobs.deps.sessions, broker, jobs.deps.clock), uuid.UUID(event_id)
-            ),
+            consumers.notify(dataclasses.replace(jobs.deps, broker=broker), uuid.UUID(event_id)),
             timeout=consumers.PUBLISH_TIMEOUT_SECONDS * 5,
         )
     finally:
@@ -296,8 +297,108 @@ async def test_a_request_hr_decides_reaches_every_hr_user_but_the_one_who_asked(
     ) == [("hr",)]
 
 
+async def review_and_announce(
+    api: httpx.AsyncClient, as_: SignIn, people: dict[Persona, Principal]
+) -> None:
+    """Arjun writes their own review and Priya's, and Meera publishes an important post."""
+    arjun, meera = as_(Persona.ARJUN), as_(Persona.MEERA)
+    cycles = (await api.get("/api/v1/performance/cycles", headers=arjun)).json()
+    (active,) = [cycle for cycle in cycles if cycle["status"] == "active"]
+    reviews = f"/api/v1/performance/cycles/{active['id']}/reviews"
+    (own,) = (await api.get(reviews, params={"scope": "mine"}, headers=arjun)).json()["items"]
+    to_write = (await api.get(reviews, params={"scope": "to_write"}, headers=arjun)).json()
+    (priyas,) = [
+        review
+        for review in to_write["items"]
+        if review["employee"]["id"] == str(people[Persona.PRIYA].employee_id)
+    ]
+    own_review = await api.post(
+        f"/api/v1/performance/reviews/{own['id']}/self",
+        json={"rating": 4, "text": "Shipped the release and mentored a new colleague."},
+        headers=arjun,
+    )
+    assert own_review.status_code == 200, own_review.text
+    manager_review = await api.post(
+        f"/api/v1/performance/reviews/{priyas['id']}/manager",
+        json={"rating": 3, "text": "A solid half; the next step is owning a larger area."},
+        headers=arjun,
+    )
+    assert manager_review.status_code == 200, manager_review.text
+    post = await api.post(
+        "/api/v1/announcements",
+        json={
+            "title": "Office closed on Friday",
+            "body_md": "The office is closed for maintenance.",
+            "priority": "important",
+        },
+        headers=meera,
+    )
+    assert post.status_code == 201, post.text
+    published = await api.post(
+        f"/api/v1/announcements/{post.json()['id']}/publish", json={}, headers=meera
+    )
+    assert published.status_code == 200, published.text
+
+
+async def run_payroll(
+    api: httpx.AsyncClient,
+    as_: SignIn,
+    company: Database,
+    jobs: Jobs,
+    people: dict[Persona, Principal],
+) -> None:
+    """Meera computes and submits October's payroll and Rohan finalizes it; Priya asks to change
+    their bank account, and Meera approves the change that has waited since the seed."""
+    meera, rohan, priya = as_(Persona.MEERA), as_(Persona.ROHAN), as_(Persona.PRIYA)
+    run = await new_run(api, meera)
+    asked = await take_step(api, meera, run, "compute")
+    assert asked.status_code == 202, asked.text
+    # The worker computes the run: the relay hands the request to the compute job.
+    await jobs.relay().drain()
+    await jobs.work()
+    run = await read_run(api, meera, run["id"])
+    assert run["status"] == "computed", run
+    # The seeded bank change left one person without an account: a high anomaly blocks review.
+    blocking = await api.get(
+        f"/api/v1/payroll/runs/{run['id']}/anomalies",
+        params={"status": "open", "severity": "high"},
+        headers=meera,
+    )
+    for anomaly in blocking.json():
+        accepted = await api.post(
+            f"/api/v1/payroll/anomalies/{anomaly['id']}/accept",
+            json={"note": "Their new account waits for HR's approval."},
+            headers=meera | {"If-Match": f'"{anomaly["version"]}"'},
+        )
+        assert accepted.status_code == 200, accepted.text
+    run = await read_run(api, meera, run["id"])
+    submitted = await take_step(api, meera, run, "submit-review", {"note": "October, checked."})
+    assert submitted.status_code == 200, submitted.text
+    run = await read_run(api, rohan, run["id"])
+    finalized = await take_step(api, rohan, run, "finalize")
+    assert finalized.status_code == 200, finalized.text
+    changed = await api.post(
+        "/api/v1/me/bank-account-changes",
+        json={"account_number": "000123456789", "reason": "Moved to a new bank."},
+        headers=priya,
+    )
+    assert changed.status_code == 201, changed.text
+    ((waiting,),) = fetch_all(
+        company.owner_url,
+        "SELECT id FROM app.approvals WHERE subject_type = 'bank_change' "
+        "AND status = 'pending' AND requested_by <> %s",
+        (people[Persona.PRIYA].employee_id,),
+    )
+    decided = await decide(api, meera, str(waiting), "approve")
+    assert decided.status_code == 200, decided.text
+
+
 async def test_every_kind_of_event_reaches_the_people_it_concerns(
-    api: httpx.AsyncClient, as_: SignIn, company: Database, jobs: Jobs
+    api: httpx.AsyncClient,
+    as_: SignIn,
+    company: Database,
+    jobs: Jobs,
+    people: dict[Persona, Principal],
 ) -> None:
     casual = leave_type_id(company.owner_url, "CL")
     earned = leave_type_id(company.owner_url, "EL")
@@ -329,6 +430,8 @@ async def test_every_kind_of_event_reaches_the_people_it_concerns(
     await decide(api, arjun, correction.json()["approval_id"], "reject", "No badge record")
     await schedules.remind(jobs.deps, NOW)
     await schedules.exits(jobs.deps, datetime(2026, 12, 24, 18, 50, tzinfo=UTC))
+    await review_and_announce(api, as_, people)
+    await run_payroll(api, as_, company, jobs, people)
 
     await jobs.relay().drain()
     await jobs.work()
@@ -338,8 +441,13 @@ async def test_every_kind_of_event_reaches_the_people_it_concerns(
         "SELECT e.topic, count(n.id) FROM app.domain_events e "
         "LEFT JOIN app.notifications n ON n.event_id = e.id GROUP BY e.id, e.topic",
     )
-    assert {topic for topic, _ in reached} == {topic.value for topic in Topic}
-    assert all(count >= 1 for _, count in reached)
+    # Every topic that notifies people (all but the compute request, which only starts the
+    # compute job) has messages, and reached someone: a topic that gains them needs a flow above.
+    notified = {topic.value for topic in NOTIFIED_TOPICS}
+    assert {topic.value for topic in RECIPIENTS} == notified
+    assert {topic for topic, _ in reached} - notified == {"payroll.compute_requested"}
+    assert {topic for topic, _ in reached if topic in notified} == notified
+    assert all(count >= 1 for topic, count in reached if topic in notified)
     assert fetch_all(
         company.owner_url,
         "SELECT count(*) FROM procrastinate.procrastinate_jobs WHERE status <> 'succeeded'",
@@ -520,7 +628,7 @@ async def test_accrual_for_a_thousand_people_takes_under_ten_seconds(
     # Everyone earns the month's casual and earned leave; the newcomers also get the year's
     # sick leave, credited up front the first time accrual runs for them.
     assert written == 2 * THOUSAND + (THOUSAND - seeded)
-    assert elapsed < ACCRUAL_SECONDS
+    assert elapsed < budget(ACCRUAL_SECONDS)
 
 
 async def test_the_year_end_expires_what_is_above_the_carry_forward_cap_once(
@@ -599,16 +707,17 @@ async def test_reminders_go_out_at_most_once_a_day(company: Database, jobs: Jobs
         schedules.remind(jobs.deps, NOW + timedelta(days=1)),
     )
 
-    # Due within a day, or overdue: Harrison's, Isaac's and Shaurya's today; all five tomorrow.
+    # Due within a day, or overdue: Harrison's, Isaac's and Shaurya's today; tomorrow all six,
+    # the seeded bank-account change (due two days after it was asked for) included.
     assert today == 3
     assert an_hour_later == 0
-    assert sorted(tomorrow) == [0, 5]
+    assert sorted(tomorrow) == [0, 6]
     # One reminder a day each: the three due today got two, the others one.
     assert fetch_all(
         company.owner_url,
         "SELECT count(*) FROM app.domain_events WHERE topic = 'approval.reminder' "
         "GROUP BY aggregate_id ORDER BY 1",
-    ) == [(1,), (1,), (2,), (2,), (2,)]
+    ) == [(1,), (1,), (1,), (2,), (2,), (2,)]
     assert fetch_all(
         company.owner_url,
         "SELECT DISTINCT reminded_on FROM app.approvals WHERE status = 'pending'",

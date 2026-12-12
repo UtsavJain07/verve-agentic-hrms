@@ -20,6 +20,7 @@ from verve.core.db import rows_changed, transaction
 from verve.core.idempotency import IDEMPOTENCY_TTL, IdempotencyRecord
 from verve.jobs.deps import JobDeps
 from verve.modules.approvals.service import remind_approvals
+from verve.modules.comms.service import publish_due
 from verve.modules.events.service import PUBLISHED_EVENTS_KEPT, prune_published
 from verve.modules.leave.periodic import accrue_month, close_year
 from verve.modules.org.service import apply_exits
@@ -84,6 +85,12 @@ async def exits(deps: JobDeps, when: datetime) -> int:
     """Make the exits dated on or before the day of `when` take effect."""
     async with _system(deps, "apply_exits") as session:
         return await apply_exits(session, local_date(when))
+
+
+async def publish_announcements(deps: JobDeps, when: datetime) -> int:
+    """Publish the scheduled announcements due by `when`."""
+    async with _system(deps, "publish_announcements") as session:
+        return await publish_due(session, when)
 
 
 async def prune(deps: JobDeps, when: datetime) -> Pruned:

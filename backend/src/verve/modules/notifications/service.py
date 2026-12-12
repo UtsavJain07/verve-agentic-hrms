@@ -21,6 +21,7 @@ from verve.core.pagination import decode_cursor, key_uuid, page_of
 from verve.core.security import Principal
 from verve.modules.audit import service as audit
 from verve.modules.events.models import DomainEvent, Topic
+from verve.modules.events.service import NOTIFIED_TOPICS
 from verve.modules.notifications.messages import Message, messages_for
 from verve.modules.notifications.models import EmailMessage, Notification, NotificationPreference
 from verve.modules.notifications.schemas import (
@@ -32,7 +33,8 @@ from verve.modules.notifications.schemas import (
 )
 
 LISTING: Final = "notifications"
-ALL_KINDS: Final = tuple(Topic)
+# Every kind of notification: the topics people hear of (internal topics are no kind).
+ALL_KINDS: Final = NOTIFIED_TOPICS
 EMAIL_FOOTER: Final = "You receive this email because of your Verve notification settings."
 
 

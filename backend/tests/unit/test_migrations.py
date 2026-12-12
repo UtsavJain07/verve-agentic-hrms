@@ -21,9 +21,9 @@ def uncached_revisions() -> Iterator[None]:
     known_revisions.cache_clear()
 
 
-def test_the_latest_migration_secures_time_and_leave() -> None:
-    assert head_revision() == "0009"
-    assert known_revisions() == frozenset({f"{number:04d}" for number in range(1, 10)})
+def test_the_latest_migration_adds_announcements() -> None:
+    assert head_revision() == "0013"
+    assert known_revisions() == frozenset({f"{number:04d}" for number in range(1, 14)})
 
 
 def test_alembic_config_points_at_the_url_when_given() -> None:
@@ -58,7 +58,7 @@ def test_offline_mode_prints_the_migration_sql(capsys: pytest.CaptureFixture[str
     assert "CREATE SCHEMA analytics AUTHORIZATION analytics_owner;" in output
     assert "GRANT SELECT ON public.alembic_version TO verve_app;" in output
     assert "INSERT INTO public.alembic_version (version_num) VALUES ('0001')" in output
-    assert "SET version_num='0009'" in output
+    assert "SET version_num='0013'" in output
     # The job queue's schema is printed as it is, inside its own schema.
     assert "SET LOCAL search_path = procrastinate;" in output
     assert "CREATE TABLE procrastinate_jobs" in output

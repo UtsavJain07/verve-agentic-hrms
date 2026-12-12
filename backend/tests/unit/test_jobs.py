@@ -6,7 +6,9 @@ The set-up covers task names, schedules and the times periodic jobs work on.
 import asyncio
 import contextlib
 import secrets
+import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any, Final
 
 import procrastinate
@@ -18,13 +20,16 @@ from testkit import LogCapture
 from verve.core.config import AppProfile, WorkerSettings
 from verve.jobs import app as jobs_app
 from verve.jobs import relay as relay_module
+from verve.jobs import schedules
 from verve.jobs.app import (
     CONSUMER_TASKS,
     EVENTS_QUEUE,
+    PAYROLL_COMPUTE_TASK,
     RETRY_STALLED_TASK,
     SCHEDULE_QUEUE,
     SCHEDULES,
     make_job_app,
+    payroll_compute_task,
     periodic_task,
     register_tasks,
     retry_stalled,
@@ -33,7 +38,11 @@ from verve.jobs.app import (
 from verve.jobs.deps import DEPS_KEY, JobDeps, scheduled_time
 from verve.jobs.relay import Relay, _wait_any
 from verve.jobs.schedules import local_date
-from verve.jobs.worker import WorkerStartupError, run_worker
+from verve.jobs.worker import WorkerStartupError, load_rules, run_worker
+from verve.modules.events.models import Topic
+from verve.modules.events.service import NOTIFIED_TOPICS, Consumer, consumers_of
+from verve.modules.payroll import compute
+from verve.modules.payroll.rules import load_rules_dir
 
 # 00:05 in Kolkata on 1 November is 18:35 UTC on 31 October.
 JUST_AFTER_MIDNIGHT: Final = datetime(2026, 10, 31, 18, 35, tzinfo=UTC)
@@ -51,6 +60,24 @@ def test_every_schedule_is_a_valid_cron_with_a_unique_name() -> None:
     assert len(set(names)) == len(names)
     assert all(name.startswith("verve.") for name in names)
     assert all(len(schedule.cron.split()) == 5 for schedule in SCHEDULES)
+
+
+def test_payroll_compute_requests_go_to_the_compute_job_only() -> None:
+    assert consumers_of(Topic.PAYROLL_COMPUTE_REQUESTED) == (Consumer.PAYROLL_COMPUTE,)
+    assert (
+        CONSUMER_TASKS[Consumer.PAYROLL_COMPUTE] == PAYROLL_COMPUTE_TASK == "verve.payroll_compute"
+    )
+    assert Topic.PAYROLL_COMPUTE_REQUESTED not in NOTIFIED_TOPICS
+    for topic in NOTIFIED_TOPICS:
+        assert consumers_of(topic) == (Consumer.NOTIFY, Consumer.EMAIL)
+    assert set(NOTIFIED_TOPICS) == set(Topic) - {Topic.PAYROLL_COMPUTE_REQUESTED}
+
+
+def test_announcements_are_published_every_five_minutes() -> None:
+    (publisher,) = [s for s in SCHEDULES if s.name == "verve.publish_announcements"]
+
+    assert publisher.cron == "*/5 * * * *"
+    assert publisher.run is schedules.publish_announcements
 
 
 def in_memory_app() -> procrastinate.App:
@@ -101,6 +128,47 @@ async def test_a_periodic_task_hands_its_job_the_scheduled_time(
     await periodic_task(run)(context, int(JUST_AFTER_MIDNIGHT.timestamp()))
 
     assert seen == [(deps, JUST_AFTER_MIDNIGHT)]
+
+
+async def test_the_compute_task_hands_the_event_to_the_payroll_compute_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def run(deps: Any, event_id: uuid.UUID) -> None:
+        seen.append((deps, event_id))
+
+    deps, event_id = object(), uuid.uuid4()
+    context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
+    monkeypatch.setattr(compute, "run", run)
+    monkeypatch.setattr(
+        jobs_app, "deps_of", lambda job_context: job_context.additional_context[DEPS_KEY]
+    )
+
+    await payroll_compute_task(context, str(event_id))
+
+    assert seen == [(deps, event_id)]
+
+
+async def test_the_publisher_publishes_what_is_due_at_its_scheduled_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def publish_due(session: Any, when: datetime) -> int:
+        seen.append((session, when))
+        return 2
+
+    @contextlib.asynccontextmanager
+    async def system(deps: Any, reason: str) -> Any:
+        yield (deps, reason)
+
+    monkeypatch.setattr(schedules, "publish_due", publish_due)
+    monkeypatch.setattr(schedules, "_system", system)
+    deps: Any = object()
+
+    assert await schedules.publish_announcements(deps, JUST_AFTER_MIDNIGHT) == 2
+    assert seen == [((deps, "publish_announcements"), JUST_AFTER_MIDNIGHT)]
 
 
 async def test_stalled_jobs_are_put_back_in_the_queue() -> None:
@@ -214,8 +282,42 @@ async def test_the_worker_does_not_start_while_its_database_is_unreachable(
     assert not logs.events("worker_started")
 
 
-def test_job_dependencies_are_found_in_the_job_context() -> None:
-    deps = JobDeps(sessions=None, broker=None, clock=None)  # type: ignore[arg-type]
+def worker_settings(**values: Any) -> WorkerSettings:
+    return WorkerSettings(
+        _env_file=None,
+        database_url=f"postgresql://verve_app:{secrets.token_hex(8)}@127.0.0.1:1/verve",
+        app_profile=AppProfile.TEST,
+        app_anchor_date=date(2026, 10, 26),
+        **values,
+    )
+
+
+async def test_the_worker_does_not_start_with_an_invalid_rules_file(
+    logs: LogCapture, tmp_path: Path
+) -> None:
+    (tmp_path / "FY2026-27.yaml").write_text("fy: [2026-27\n", encoding="utf-8")
+
+    with pytest.raises(WorkerStartupError, match=r"FY2026-27\.yaml"):
+        await run_worker(worker_settings(payroll_rules_dir=tmp_path))
+
+    (invalid,) = logs.events("payroll_rules_invalid")
+    assert (invalid["level"], invalid["folder"]) == ("critical", str(tmp_path))
+    # Refused before it connects anywhere.
+    assert not logs.events("worker_database_unreachable")
+    assert not logs.events("worker_started")
+
+
+def test_the_worker_loads_the_payroll_rules_of_its_folder(tmp_path: Path) -> None:
+    assert load_rules(worker_settings(payroll_rules_dir=tmp_path)).years == ()
+
+
+def test_job_dependencies_are_found_in_the_job_context(tmp_path: Path) -> None:
+    deps = JobDeps(
+        sessions=None,  # type: ignore[arg-type]
+        broker=None,  # type: ignore[arg-type]
+        clock=None,  # type: ignore[arg-type]
+        payroll_rules=load_rules_dir(tmp_path),
+    )
     context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
 
     assert jobs_app.deps_of(context) is deps

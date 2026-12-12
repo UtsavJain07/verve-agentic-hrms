@@ -4,9 +4,10 @@ The worker runs consumer and periodic jobs; procrastinate records its heartbeat 
 seconds, which the API's readiness check reads. The relay runs beside it in the same event loop.
 On SIGINT or SIGTERM the worker finishes the jobs it is running, then the relay stops.
 
-Like the API, the worker refuses to start under a database role that bypasses row-level
-security, for each URL it uses. Unlike the API, it also refuses to start while the database is
-unreachable: it has nothing to do without one, and its supervisor starts it again.
+Like the API, the worker refuses to start with an invalid payroll rules file, and under a
+database role that bypasses row-level security, for each URL it uses. Unlike the API, it also
+refuses to start while the database is unreachable: it has nothing to do without one, and its
+supervisor starts it again.
 """
 
 import asyncio
@@ -21,9 +22,11 @@ from verve.core.clock import clock_from_settings
 from verve.core.config import WorkerSettings
 from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import ids_from_settings
+from verve.core.payroll_rules import load_payroll_rules
 from verve.jobs.app import make_job_app
 from verve.jobs.deps import DEPS_KEY, JobDeps
 from verve.jobs.relay import Relay
+from verve.modules.payroll.rules import RulesBook, RulesError
 from verve.modules.system.service import DATABASE_TIMEOUT_SECONDS, EngineDatabase, RoleFlags
 
 WORKER_NAME: Final = "verve-worker"
@@ -34,7 +37,7 @@ log = structlog.get_logger(__name__)
 
 
 class WorkerStartupError(RuntimeError):
-    """The worker must not start: a database role it would use is unsafe, or unreachable."""
+    """The worker must not start: invalid payroll rules, or an unsafe or unreachable database."""
 
 
 async def run_worker(settings: WorkerSettings) -> None:
@@ -44,9 +47,10 @@ async def run_worker(settings: WorkerSettings) -> None:
         settings: The worker's settings.
 
     Raises:
-        WorkerStartupError: If a database role is unsafe or the database cannot be reached;
-            nothing has started by then.
+        WorkerStartupError: If a payroll rules file is invalid, a database role is unsafe or the
+            database cannot be reached; nothing has started by then.
     """
+    payroll_rules = load_rules(settings)
     await refuse_unsafe_roles(settings)
     clock = clock_from_settings(settings)
     engine = make_engine(settings.database_url.get_secret_value())
@@ -76,7 +80,7 @@ async def run_worker(settings: WorkerSettings) -> None:
                 await job_app.run_worker_async(
                     name=WORKER_NAME,
                     concurrency=settings.worker_concurrency,
-                    additional_context={DEPS_KEY: JobDeps(sessions, broker, clock)},
+                    additional_context={DEPS_KEY: JobDeps(sessions, broker, clock, payroll_rules)},
                     install_signal_handlers=True,
                 )
             finally:
@@ -87,6 +91,18 @@ async def run_worker(settings: WorkerSettings) -> None:
         await broker.aclose()
         await engine.dispose()
         log.info("worker_stopped")
+
+
+def load_rules(settings: WorkerSettings) -> RulesBook:
+    """Startup check: load the payroll rules, or raise with the reason a file is invalid.
+
+    Raises:
+        WorkerStartupError: If a rules file is invalid.
+    """
+    try:
+        return load_payroll_rules(settings.payroll_rules_dir)
+    except RulesError as exc:
+        raise WorkerStartupError(str(exc)) from exc
 
 
 async def refuse_unsafe_roles(settings: WorkerSettings) -> None:

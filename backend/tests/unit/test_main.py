@@ -3,8 +3,10 @@
 import random
 import secrets
 from datetime import date
+from pathlib import Path
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -12,7 +14,9 @@ from testkit import AppRunner, LogCapture, SettingsMaker
 from verve.core.clock import FrozenClock
 from verve.core.config import AppProfile
 from verve.core.ids import IdFactory
+from verve.core.payroll_rules import PayrollRulesDep
 from verve.main import client_openapi, create_app
+from verve.modules.payroll.rules import RulesError
 
 
 def test_without_settings_the_app_reads_the_environment() -> None:
@@ -48,12 +52,13 @@ async def test_docs_and_schema_are_served_in_test(client: httpx.AsyncClient) -> 
 
 
 async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
-    make_settings: SettingsMaker, run_app: AppRunner, logs: LogCapture
+    make_settings: SettingsMaker, run_app: AppRunner, logs: LogCapture, tmp_path: Path
 ) -> None:
     # Nothing listens on port 1: the startup role check gives up, and readiness reports it.
     settings = make_settings(
         database_url=f"postgresql://verve_app:{secrets.token_hex(8)}@127.0.0.1:1/verve",
         redis_url="redis://127.0.0.1:1/0",
+        payroll_rules_dir=tmp_path,
     )
     app = create_app(settings)
     logs.start()
@@ -69,8 +74,9 @@ async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0009"
+    assert started["migrations_head"] == "0013"
     assert started["clock_frozen"] is False
+    assert started["payroll_rules"] == []
 
 
 async def test_without_a_signing_key_the_api_warns_that_sessions_are_temporary(
@@ -112,6 +118,48 @@ async def test_the_lifespan_without_a_database_or_redis(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is False
     assert started["profile"] == "test"
+
+
+async def test_the_api_loads_the_payroll_rules_at_startup_for_its_routes(
+    make_settings: SettingsMaker, anchor: date, run_app: AppRunner, tmp_path: Path
+) -> None:
+    app = create_app(
+        make_settings(
+            app_profile=AppProfile.TEST, app_anchor_date=anchor, payroll_rules_dir=tmp_path
+        )
+    )
+
+    @app.get("/rules-probe")
+    async def rules_probe(rules: PayrollRulesDep) -> dict[str, list[str]]:
+        return {"years": list(rules.years)}
+
+    async with run_app(app) as client:
+        response = await client.get("/rules-probe")
+
+    assert response.json() == {"years": []}
+    assert app.state.payroll_rules.years == ()
+
+
+async def test_the_api_refuses_to_start_with_an_invalid_rules_file(
+    make_settings: SettingsMaker, anchor: date, run_app: AppRunner, logs: LogCapture, tmp_path: Path
+) -> None:
+    (tmp_path / "FY2026-27.yaml").write_text("fy: [2026-27\n", encoding="utf-8")
+    app = create_app(
+        make_settings(
+            app_profile=AppProfile.TEST, app_anchor_date=anchor, payroll_rules_dir=tmp_path
+        )
+    )
+    logs.start()
+
+    with pytest.raises(RulesError, match=r"FY2026-27\.yaml") as refused:
+        async with run_app(app):
+            pytest.fail("the API must not start")
+
+    (invalid,) = logs.events("payroll_rules_invalid")
+    assert invalid["level"] == "critical"
+    assert invalid["detail"] == str(refused.value)
+    assert invalid["folder"] == str(tmp_path)
+    assert not logs.events("api_started")
 
 
 def test_the_client_schema_keeps_api_and_health_paths_only(app: FastAPI) -> None:

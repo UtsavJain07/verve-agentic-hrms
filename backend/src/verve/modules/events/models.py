@@ -1,4 +1,4 @@
-"""The outbox table and the event topics (migration 0006)."""
+"""The outbox table and the event topics (migration 0006; later migrations add topics)."""
 
 import uuid
 from datetime import datetime
@@ -13,7 +13,10 @@ from verve.core.models import Base, TextEnum
 
 
 class Topic(StrEnum):
-    """What happened. A topic is also the kind of the notifications and emails it leads to."""
+    """What happened. A topic is also the kind of the notifications and emails it leads to.
+
+    One topic notifies nobody: `payroll.compute_requested` only starts the compute job.
+    """
 
     LEAVE_REQUESTED = "leave.requested"
     LEAVE_DECIDED = "leave.decided"
@@ -23,6 +26,16 @@ class Topic(StrEnum):
     REGULARISATION_DECIDED = "regularisation.decided"
     APPROVAL_REMINDER = "approval.reminder"
     EMPLOYEE_EXITED = "employee.exited"
+    PAYROLL_COMPUTE_REQUESTED = "payroll.compute_requested"
+    PAYROLL_COMPUTED = "payroll.computed"
+    PAYROLL_REVIEW_REQUESTED = "payroll.review_requested"
+    PAYROLL_DECIDED = "payroll.decided"
+    PAYSLIP_RELEASED = "payslip.released"
+    BANK_CHANGE_REQUESTED = "bank_change.requested"
+    BANK_CHANGE_DECIDED = "bank_change.decided"
+    REVIEW_SELF_SUBMITTED = "review.self_submitted"
+    REVIEW_COMPLETED = "review.completed"
+    ANNOUNCEMENT_PUBLISHED = "announcement.published"
 
 
 class DomainEvent(Base):

@@ -1,10 +1,11 @@
 """The API application factory.
 
 `create_app()` wires settings, logging, the clock, ids, credentials, middleware, error handlers
-and routes. The lifespan creates the database engine, the Redis connector and the realtime
-broker; all connect lazily, so the API starts, and reports itself not ready, while the database
-is down. When the database is up, the lifespan first checks that the API's role cannot bypass
-row-level security, and refuses to start if it can.
+and routes. The lifespan loads the payroll rules, refusing to start if a rules file is invalid,
+then creates the database engine, the Redis connector and the realtime broker; all connect
+lazily, so the API starts, and reports itself not ready, while the database is down. When the
+database is up, the lifespan first checks that the API's role cannot bypass row-level security,
+and refuses to start if it can.
 
 Background jobs run in a separate process, `verve worker`; the API only records events.
 """
@@ -29,12 +30,14 @@ from verve.core.errors import document_problem_responses, register_error_handler
 from verve.core.ids import IdFactory, ids_from_settings
 from verve.core.logging import configure_logging
 from verve.core.middleware import RequestContextMiddleware, SecurityHeadersMiddleware
+from verve.core.payroll_rules import load_payroll_rules
 from verve.core.ratelimit import LoginLimiter
 from verve.core.redis import RedisConnector
 from verve.core.security import PasswordHasher
 from verve.modules.admin.router import router as jobs_admin_router
 from verve.modules.approvals.router import router as approvals_router
 from verve.modules.audit.router import router as audit_router
+from verve.modules.comms.router import router as announcements_router
 from verve.modules.dashboard.router import router as dashboard_router
 from verve.modules.identity.admin_router import router as admin_router
 from verve.modules.identity.router import router as auth_router
@@ -42,8 +45,13 @@ from verve.modules.leave.router import availability_router
 from verve.modules.leave.router import router as leave_router
 from verve.modules.notifications.router import STREAM_LIFETIME
 from verve.modules.notifications.router import router as notifications_router
+from verve.modules.org.grades import router as grades_router
 from verve.modules.org.router import org_router
 from verve.modules.org.router import router as people_router
+from verve.modules.payroll.bank import router as bank_changes_router
+from verve.modules.payroll.router import router as payroll_router
+from verve.modules.payroll.structures import router as salary_structures_router
+from verve.modules.performance.router import router as performance_router
 from verve.modules.system.router import health_router
 from verve.modules.system.router import router as system_router
 from verve.modules.system.service import EngineDatabase, refuse_unsafe_role
@@ -71,6 +79,12 @@ API_ROUTERS: Final = (
     availability_router,
     approvals_router,
     notifications_router,
+    salary_structures_router,
+    payroll_router,
+    bank_changes_router,
+    grades_router,
+    performance_router,
+    announcements_router,
 )
 
 log = structlog.get_logger(__name__)
@@ -160,6 +174,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     # Fail at startup, not at the first probe, if the image lacks the migration files.
     head = head_revision()
+    # Likewise for an invalid payroll rules file: payroll never computes with unchecked rules.
+    app.state.payroll_rules = load_payroll_rules(settings.payroll_rules_dir)
     engine = (
         make_engine(settings.database_url.get_secret_value()) if settings.database_url else None
     )
@@ -207,6 +223,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         database_configured=engine is not None,
         redis_configured=redis_url is not None,
         migrations_head=head,
+        payroll_rules=list(app.state.payroll_rules.years),
     )
     try:
         yield

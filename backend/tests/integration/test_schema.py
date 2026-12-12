@@ -15,6 +15,7 @@ from verve.core.idempotency import IdempotencyRecord
 from verve.core.models import Base
 from verve.modules.approvals.models import Approval
 from verve.modules.audit.models import AuditLog
+from verve.modules.comms.models import Announcement, AnnouncementReaction
 from verve.modules.events.models import DomainEvent
 from verve.modules.identity.models import RefreshToken, User
 from verve.modules.leave.models import (
@@ -25,6 +26,7 @@ from verve.modules.leave.models import (
     LedgerEntry,
 )
 from verve.modules.notifications.models import EmailMessage, Notification, NotificationPreference
+from verve.modules.org.grades import GradeRow
 from verve.modules.org.models import (
     Compensation,
     Department,
@@ -33,6 +35,22 @@ from verve.modules.org.models import (
     JobHistory,
     Location,
     ReportingClosure,
+)
+from verve.modules.payroll.models import (
+    BankChangeRequest,
+    PayrollAnomaly,
+    PayrollRun,
+    PayrollRunTotals,
+    Payslip,
+    PayslipLine,
+    SalaryStructure,
+)
+from verve.modules.performance.models import (
+    Goal,
+    KeyResult,
+    NineBoxPlacement,
+    Review,
+    ReviewCycle,
 )
 from verve.modules.time.models import Attendance, Holiday, Regularisation
 
@@ -62,13 +80,30 @@ MODELS: Final = (
     LeaveRequest,
     Availability,
     Approval,
+    SalaryStructure,
+    PayrollRun,
+    PayrollRunTotals,
+    Payslip,
+    PayslipLine,
+    PayrollAnomaly,
+    BankChangeRequest,
+    GradeRow,
+    ReviewCycle,
+    Goal,
+    KeyResult,
+    Review,
+    NineBoxPlacement,
+    Announcement,
+    AnnouncementReaction,
 )
 # How Postgres's format_type() spells each type the models compile to.
 POSTGRES_TYPES: Final = {
     "BIGINT": "bigint",
     "BOOLEAN": "boolean",
     "BYTEA": "bytea",
+    "CHAR(2)": "character(2)",
     "CHAR(3)": "character(3)",
+    "CHAR(7)": "character(7)",
     "CITEXT": "citext",
     "DATE": "date",
     "INET": "inet",
@@ -76,13 +111,18 @@ POSTGRES_TYPES: Final = {
     "INTEGER": "integer",
     "JSONB": "jsonb",
     "NUMERIC(12, 2)": "numeric(12,2)",
+    "NUMERIC(14, 2)": "numeric(14,2)",
+    "NUMERIC(4, 1)": "numeric(4,1)",
     "NUMERIC(5, 2)": "numeric(5,2)",
+    "NUMERIC(5, 4)": "numeric(5,4)",
+    "NUMERIC(8, 1)": "numeric(8,1)",
     "SMALLINT": "smallint",
     "TEXT": "text",
     "TEXT[]": "text[]",
     "TIMESTAMP WITH TIME ZONE": "timestamp with time zone",
     "TSVECTOR": "tsvector",
     "UUID": "uuid",
+    "UUID[]": "uuid[]",
     "VARCHAR": "text",
 }
 TABLES: Final = (

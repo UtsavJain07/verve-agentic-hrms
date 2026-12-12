@@ -12,7 +12,13 @@ import pytest
 from fastapi import FastAPI, Query
 from psycopg import errors as pg
 from pydantic import BaseModel
-from sqlalchemy.exc import DataError, IntegrityError, OperationalError, ProgrammingError
+from sqlalchemy.exc import (
+    DatabaseError,
+    DataError,
+    IntegrityError,
+    OperationalError,
+    ProgrammingError,
+)
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm.exc import StaleDataError
 from starlette.exceptions import HTTPException
@@ -26,6 +32,7 @@ from verve.core.errors import (
     INVALID_VALUE_DETAIL,
     MISSING_REFERENCE_DETAIL,
     PROBLEM_MEDIA_TYPE,
+    RECORD_FINAL_DETAIL,
     STALE_ROW_DETAIL,
     BadRequest,
     Conflict,
@@ -36,6 +43,7 @@ from verve.core.errors import (
     PreconditionRequired,
     ProblemFieldError,
     RateLimited,
+    RecordFinal,
     ServiceUnavailable,
     Unauthorized,
     ValidationFailed,
@@ -58,6 +66,15 @@ DOMAIN_ERRORS: dict[str, type[DomainError]] = {
 }
 REQUEST_ID = "req-0123456789"
 STATEMENT = "INSERT INTO app.users (email) VALUES (%(email)s)"
+
+
+def raised_by_a_trigger(sqlstate: str) -> psycopg.DatabaseError:
+    """What psycopg raises for a code of Verve's own, which it has no class for."""
+    error = psycopg.DatabaseError("refused by a guard trigger")
+    error.sqlstate = sqlstate
+    return error
+
+
 # What SQLAlchemy raises for each database failure, built without a database.
 DATABASE_ERRORS: dict[str, Callable[[], Exception]] = {
     "stale": lambda: StaleDataError("UPDATE expected to update 1 row(s); 0 were matched."),
@@ -72,6 +89,8 @@ DATABASE_ERRORS: dict[str, Callable[[], Exception]] = {
     "not_null": lambda: IntegrityError(STATEMENT, {}, pg.NotNullViolation("null value")),
     "no_table": lambda: ProgrammingError(STATEMENT, {}, pg.UndefinedTable("no such table")),
     "no_state": lambda: IntegrityError(STATEMENT, {}, Exception("a driver without codes")),
+    "final": lambda: DatabaseError(STATEMENT, {}, raised_by_a_trigger("VR001")),
+    "other_code": lambda: DatabaseError(STATEMENT, {}, raised_by_a_trigger("VR999")),
     "bug": lambda: RuntimeError("not a database error"),
 }
 MAPPED_DATABASE_ERRORS = {
@@ -83,6 +102,7 @@ MAPPED_DATABASE_ERRORS = {
     "range": (ValidationFailed, INVALID_VALUE_DETAIL),
     "down": (ServiceUnavailable, DATABASE_DOWN_DETAIL),
     "pool": (ServiceUnavailable, DATABASE_DOWN_DETAIL),
+    "final": (RecordFinal, RECORD_FINAL_DETAIL),
 }
 
 
@@ -314,6 +334,7 @@ def test_other_errors_are_left_to_the_bug_handler(kind: str) -> None:
         ("nul", HTTPStatus.UNPROCESSABLE_CONTENT),
         ("down", HTTPStatus.SERVICE_UNAVAILABLE),
         ("pool", HTTPStatus.SERVICE_UNAVAILABLE),
+        ("final", HTTPStatus.CONFLICT),
     ],
 )
 async def test_clients_get_a_problem_for_a_mapped_database_error(
@@ -328,6 +349,16 @@ async def test_clients_get_a_problem_for_a_mapped_database_error(
     assert record["level"] == "warning"
     assert record["status"] == status
     assert not logs.events("unhandled_error")
+
+
+async def test_a_change_to_a_final_record_is_a_record_final_conflict(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/errors/database/final")
+
+    body = assert_problem(response, HTTPStatus.CONFLICT)
+    assert body["type"] == "urn:verve:problem:record-final"
+    assert body["title"] == "Record is final"
 
 
 async def test_an_unmapped_database_error_is_a_bug(

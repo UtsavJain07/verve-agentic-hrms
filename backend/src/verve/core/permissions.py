@@ -27,12 +27,16 @@ class Permission(StrEnum):
     EMPLOYEE_PRIVATE_READ = "employee.private.read"
     EMPLOYEE_WRITE = "employee.write"
     COMPENSATION_READ = "compensation.read"
+    COMPENSATION_WRITE = "compensation.write"
     ATTENDANCE_MARK = "attendance.mark"
     LEAVE_APPLY = "leave.apply"
     LEAVE_APPROVE = "leave.approve"
     LEAVE_MANAGE = "leave.manage"
     PAYROLL_RUN = "payroll.run"
     PAYROLL_FINALIZE = "payroll.finalize"
+    PERFORMANCE_MANAGE = "performance.manage"
+    PERFORMANCE_CALIBRATE = "performance.calibrate"
+    ANNOUNCEMENTS_MANAGE = "announcements.manage"
     RECRUITING_READ = "recruiting.read"
     RECRUITING_WRITE = "recruiting.write"
     KNOWLEDGE_MANAGE = "knowledge.manage"
@@ -58,31 +62,42 @@ _EVERYONE: Final = frozenset(
         Permission.MCP_TOKEN_MANAGE,
     }
 )
-# Managers also act for their reporting subtree and their own job requisitions.
+# Managers also act for their reporting subtree and their own job requisitions, and calibrate
+# their subtree on the 9-box.
 _MANAGER: Final = _EVERYONE | {
     Permission.LEAVE_APPROVE,
     Permission.RECRUITING_READ,
     Permission.RECRUITING_WRITE,
     Permission.ANALYTICS_QUERY,
+    Permission.PERFORMANCE_CALIBRATE,
 }
-# HR and admins share the people-management features.
+# HR and admins share the people-management features, company announcements included.
 _PEOPLE_ADMIN: Final = _MANAGER | {
     Permission.EMPLOYEE_WRITE,
     Permission.KNOWLEDGE_MANAGE,
     Permission.AUDIT_READ,
     Permission.AI_QUALITY_READ,
+    Permission.ANNOUNCEMENTS_MANAGE,
 }
 
 ROLE_PERMISSIONS: Final[Mapping[Role, frozenset[Permission]]] = MappingProxyType(
     {
         Role.EMPLOYEE: _EVERYONE,
         Role.MANAGER: _MANAGER,
-        # Payroll and leave policy are HR's: leave types and balance adjustments, and payroll,
-        # whose preparer and finalizer must be different HR users.
+        # Pay, leave policy and review cycles are HR's: leave types and balance adjustments, pay
+        # revisions, review cycles, and payroll, whose preparer and finalizer must be different
+        # HR users.
         Role.HR: _PEOPLE_ADMIN
-        | {Permission.LEAVE_MANAGE, Permission.PAYROLL_RUN, Permission.PAYROLL_FINALIZE},
+        | {
+            Permission.LEAVE_MANAGE,
+            Permission.COMPENSATION_WRITE,
+            Permission.PAYROLL_RUN,
+            Permission.PAYROLL_FINALIZE,
+            Permission.PERFORMANCE_MANAGE,
+        },
         # Separation of duties: admins manage users, settings and the background jobs but never
-        # run payroll, and read other people's pay only through an audited break-glass read.
+        # run payroll or change pay, and read other people's pay only through an audited
+        # break-glass read.
         Role.ADMIN: _PEOPLE_ADMIN
         | {
             Permission.ADMIN_USERS,

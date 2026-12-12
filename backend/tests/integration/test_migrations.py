@@ -1,6 +1,8 @@
 """The migrations: schemas, owners, the app role's privileges, and going down and up."""
 
-from typing import Final
+import re
+import uuid
+from typing import Any, Final, LiteralString
 
 import psycopg
 import pytest
@@ -13,6 +15,12 @@ from testkit.cli import plain
 from testkit.databases import Database, fetch_all
 from verve import cli
 from verve.core.db import libpq_url
+from verve.modules.approvals.models import SubjectType
+from verve.modules.events.models import Topic
+from verve.modules.events.service import NOTIFIED_TOPICS
+from verve.modules.identity.personas import PERSONA_EMAILS
+from verve.modules.identity.schemas import Persona
+from verve.modules.org.models import JobChange
 from verve.ops.migrations import alembic_config, run_migrations
 
 SCHEMAS: Final = ("ai", "analytics", "app", "audit", "langgraph", "procrastinate")
@@ -22,11 +30,206 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0009",)]
+HEAD: Final = [("0013",)]
+# The lists that tables of several revisions share: (constraint, or the column with a default).
+SHARED_LISTS: Final = (
+    "ck_domain_events_topic",
+    "ck_notifications_kind",
+    "ck_email_outbox_kind",
+    "ck_notification_preferences_email_kinds",
+    "ck_approvals_subject_type",
+    "ck_job_history_reason",
+)
+CHECKS: Final = (
+    "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = ANY(%s)"
+)
+PREFERENCES_DEFAULT: Final = (
+    "SELECT column_default FROM information_schema.columns WHERE table_schema = 'app' "
+    "AND table_name = 'notification_preferences' AND column_name = 'email_kinds'"
+)
+EARLIER_TOPICS: Final = (
+    "leave.requested",
+    "leave.decided",
+    "leave.cancelled",
+    "leave.withdrawn",
+    "regularisation.requested",
+    "regularisation.decided",
+    "approval.reminder",
+    "employee.exited",
+)
+PAYROLL_TOPICS: Final = (
+    "payroll.compute_requested",
+    "payroll.computed",
+    "payroll.review_requested",
+    "payroll.decided",
+    "payslip.released",
+    "bank_change.requested",
+    "bank_change.decided",
+)
+TOPICS_AT: Final = {
+    "0009": EARLIER_TOPICS,
+    "0010": EARLIER_TOPICS,
+    "0011": EARLIER_TOPICS + PAYROLL_TOPICS,
+    "0012": EARLIER_TOPICS + PAYROLL_TOPICS + ("review.self_submitted", "review.completed"),
+    "0013": EARLIER_TOPICS
+    + PAYROLL_TOPICS
+    + ("review.self_submitted", "review.completed", "announcement.published"),
+}
+# A probe row of each kind: one the first of these revisions knows, then one of each later one.
+PROBE_TOPICS: Final = (
+    "leave.requested",
+    "payroll.computed",
+    "review.completed",
+    "announcement.published",
+)
+PROBE_KINDS: Final = (
+    "leave.decided",
+    "payslip.released",
+    "review.completed",
+    "announcement.published",
+)
+PROBE_APPROVALS: Final = {"payroll_run": uuid.uuid4(), "bank_change": uuid.uuid4()}
+PROBE_JOB_CHANGE: Final = uuid.uuid4()
+# Priya turned two kinds off; Arjun chose only the kinds there were before payroll.
+PRIYA_OFF: Final = ("leave.decided", "payslip.released")
 
 
 def schema_owners(url: str) -> list[tuple[object, ...]]:
     return fetch_all(url, SCHEMA_OWNERS, (list(SCHEMAS),))
+
+
+def run(url: str, query: LiteralString, params: tuple[Any, ...] = ()) -> None:
+    with psycopg.connect(libpq_url(url)) as conn:
+        conn.execute(query, params)
+
+
+def quoted_values(definition: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"'([^']*)'", definition))
+
+
+def shared_lists(url: str) -> dict[str, tuple[str, ...]]:
+    lists = {
+        name: quoted_values(definition)
+        for name, definition in fetch_all(url, CHECKS, (list(SHARED_LISTS),))
+    }
+    ((default,),) = fetch_all(url, PREFERENCES_DEFAULT)
+    return lists | {"email_kinds default": quoted_values(default)}
+
+
+def kinds(topics: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(topic for topic in topics if topic != "payroll.compute_requested")
+
+
+def expected_lists(revision: str) -> dict[str, tuple[str, ...]]:
+    topics = TOPICS_AT[revision]
+    subjects = ("leave_request", "regularisation")
+    reasons = ("join", "transfer", "promotion")
+    return {
+        "ck_domain_events_topic": topics,
+        "ck_notifications_kind": kinds(topics),
+        "ck_email_outbox_kind": kinds(topics),
+        "ck_notification_preferences_email_kinds": kinds(topics),
+        "email_kinds default": kinds(topics),
+        "ck_approvals_subject_type": subjects
+        + (("payroll_run", "bank_change") if revision >= "0011" else ()),
+        "ck_job_history_reason": reasons
+        + (("demotion",) if revision >= "0012" else ())
+        + ("exit",),
+    }
+
+
+def preferences(url: str) -> dict[str, tuple[str, ...]]:
+    rows = fetch_all(
+        url,
+        "SELECT u.email, p.email_kinds FROM app.notification_preferences p "
+        "JOIN app.users u ON u.id = p.user_id",
+    )
+    return {email: tuple(chosen) for email, chosen in rows}
+
+
+def add_probes(url: str) -> None:
+    """Rows of the kinds each revision adds, made at the latest revision."""
+    priya = PERSONA_EMAILS[Persona.PRIYA]
+    for topic in PROBE_TOPICS:
+        run(
+            url,
+            "INSERT INTO app.domain_events (topic, aggregate_type, aggregate_id, payload, "
+            "occurred_at) VALUES (%s, 'probe', %s, '{}', now())",
+            (topic, uuid.uuid4()),
+        )
+    for kind in PROBE_KINDS:
+        run(
+            url,
+            "INSERT INTO app.notifications (user_id, kind, title, body, created_at) "
+            "SELECT id, %s, 'Probe', 'Probe', now() FROM app.users WHERE email = %s",
+            (kind, priya),
+        )
+        run(
+            url,
+            "INSERT INTO app.email_outbox (to_address, subject, body_text, kind, created_at) "
+            "VALUES (%s, 'Probe', 'Probe', %s, now())",
+            (priya, kind),
+        )
+    for subject, approval_id in PROBE_APPROVALS.items():
+        run(
+            url,
+            "INSERT INTO app.approvals (id, subject_type, subject_id, kind, requested_by, "
+            "approver_rule, approver_id, status, due_at, created_at, updated_at, version) "
+            "SELECT %s, %s, uuidv7(), kind, requested_by, approver_rule, approver_id, "
+            "'pending', due_at, created_at, updated_at, 1 FROM app.approvals LIMIT 1",
+            (approval_id, subject),
+        )
+    run(
+        url,
+        "INSERT INTO app.job_history (id, employee_id, effective_from, department_id, title, "
+        "grade, manager_id, location_id, reason, created_at, updated_at, version) "
+        "SELECT %s, employee_id, effective_from, department_id, title, grade, manager_id, "
+        "location_id, 'demotion', created_at, updated_at, 1 FROM app.job_history LIMIT 1",
+        (PROBE_JOB_CHANGE,),
+    )
+    head_kinds = kinds(TOPICS_AT["0013"])
+    for email, chosen in (
+        (priya, [kind for kind in head_kinds if kind not in PRIYA_OFF]),
+        (PERSONA_EMAILS[Persona.ARJUN], list(EARLIER_TOPICS)),
+    ):
+        run(
+            url,
+            "INSERT INTO app.notification_preferences (user_id, email_kinds, created_at, "
+            "updated_at, version) SELECT id, %s, now(), now(), 1 FROM app.users WHERE email = %s",
+            (chosen, email),
+        )
+
+
+def probes(url: str) -> dict[str, list[str]]:
+    """What is left of the probe rows."""
+
+    def listed(query: LiteralString, params: tuple[Any, ...] = ()) -> list[str]:
+        return sorted(value for (value,) in fetch_all(url, query, params))
+
+    return {
+        "events": listed("SELECT topic FROM app.domain_events WHERE aggregate_type = 'probe'"),
+        "notifications": listed("SELECT kind FROM app.notifications WHERE title = 'Probe'"),
+        "emails": listed("SELECT kind FROM app.email_outbox WHERE subject = 'Probe'"),
+        "approvals": listed(
+            "SELECT subject_type FROM app.approvals WHERE id = ANY(%s)",
+            (list(PROBE_APPROVALS.values()),),
+        ),
+        "job change": listed(
+            "SELECT reason FROM app.job_history WHERE id = %s", (PROBE_JOB_CHANGE,)
+        ),
+    }
+
+
+def expected_probes(revision: str) -> dict[str, list[str]]:
+    """The probe rows a downgrade to `revision` keeps: those of the kinds it knows."""
+    topics = TOPICS_AT[revision]
+    return {
+        "events": sorted(topic for topic in PROBE_TOPICS if topic in topics),
+        "notifications": sorted(kind for kind in PROBE_KINDS if kind in topics),
+        "emails": sorted(kind for kind in PROBE_KINDS if kind in topics),
+        "approvals": sorted(PROBE_APPROVALS) if revision >= "0011" else [],
+        "job change": ["demotion" if revision >= "0012" else "transfer"],
+    }
 
 
 def test_the_database_is_at_the_latest_revision(database: Database) -> None:
@@ -85,6 +288,49 @@ def test_the_app_role_cannot_create_tables(database: Database) -> None:
         conn.execute("CREATE TABLE app.not_allowed (id bigint)")
 
 
+def test_the_shared_lists_match_the_code_at_the_latest_revision(database: Database) -> None:
+    notified = tuple(NOTIFIED_TOPICS)
+
+    assert shared_lists(database.owner_url) == {
+        "ck_domain_events_topic": tuple(Topic),
+        "ck_notifications_kind": notified,
+        "ck_email_outbox_kind": notified,
+        "ck_notification_preferences_email_kinds": notified,
+        "email_kinds default": notified,
+        "ck_approvals_subject_type": tuple(SubjectType),
+        "ck_job_history_reason": tuple(JobChange),
+    }
+    assert expected_lists("0013") == shared_lists(database.owner_url)
+
+
+def test_each_revision_widens_the_shared_lists_and_its_downgrade_narrows_them(
+    company: Database,
+) -> None:
+    url, config = company.owner_url, alembic_config(company.owner_url)
+    priya, arjun = PERSONA_EMAILS[Persona.PRIYA], PERSONA_EMAILS[Persona.ARJUN]
+    add_probes(url)
+
+    for revision in ("0012", "0011", "0010", "0009"):
+        command.downgrade(config, revision)
+        known = kinds(TOPICS_AT[revision])
+        assert shared_lists(url) == expected_lists(revision), revision
+        assert probes(url) == expected_probes(revision), revision
+        assert preferences(url) == {
+            priya: tuple(kind for kind in known if kind not in PRIYA_OFF),
+            arjun: EARLIER_TOPICS,
+        }, revision
+    for revision in ("0010", "0011", "0012", "0013"):
+        command.upgrade(config, revision)
+        known = kinds(TOPICS_AT[revision])
+        assert shared_lists(url) == expected_lists(revision), revision
+        assert probes(url) == expected_probes("0009"), revision
+        # Kinds a revision adds reach everyone who chose their kinds, as they would a new user.
+        assert preferences(url) == {
+            priya: tuple(kind for kind in known if kind != "leave.decided"),
+            arjun: known,
+        }, revision
+
+
 def test_migrations_go_down_and_up_again(fresh_database: Database) -> None:
     url = fresh_database.owner_url
 
@@ -115,5 +361,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0009." in plain(result.stdout)
+    assert "The database is at the latest migration, 0013." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD

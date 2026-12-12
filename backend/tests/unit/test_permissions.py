@@ -25,12 +25,31 @@ EVERYONE = {
     P.LEAVE_APPLY,
     P.MCP_TOKEN_MANAGE,
 }
-MANAGER = EVERYONE | {P.LEAVE_APPROVE, P.RECRUITING_READ, P.RECRUITING_WRITE, P.ANALYTICS_QUERY}
-PEOPLE_ADMIN = MANAGER | {P.EMPLOYEE_WRITE, P.KNOWLEDGE_MANAGE, P.AUDIT_READ, P.AI_QUALITY_READ}
+MANAGER = EVERYONE | {
+    P.LEAVE_APPROVE,
+    P.RECRUITING_READ,
+    P.RECRUITING_WRITE,
+    P.ANALYTICS_QUERY,
+    P.PERFORMANCE_CALIBRATE,
+}
+PEOPLE_ADMIN = MANAGER | {
+    P.EMPLOYEE_WRITE,
+    P.KNOWLEDGE_MANAGE,
+    P.AUDIT_READ,
+    P.AI_QUALITY_READ,
+    P.ANNOUNCEMENTS_MANAGE,
+}
 EXPECTED = {
     Role.EMPLOYEE: EVERYONE,
     Role.MANAGER: MANAGER,
-    Role.HR: PEOPLE_ADMIN | {P.LEAVE_MANAGE, P.PAYROLL_RUN, P.PAYROLL_FINALIZE},
+    Role.HR: PEOPLE_ADMIN
+    | {
+        P.LEAVE_MANAGE,
+        P.COMPENSATION_WRITE,
+        P.PAYROLL_RUN,
+        P.PAYROLL_FINALIZE,
+        P.PERFORMANCE_MANAGE,
+    },
     Role.ADMIN: PEOPLE_ADMIN | {P.ADMIN_USERS, P.ADMIN_SETTINGS, P.ADMIN_JOBS, P.ADMIN_EMAILS},
 }
 
@@ -58,8 +77,22 @@ def test_roles_build_on_each_other() -> None:
 def test_payroll_and_user_administration_are_kept_apart() -> None:
     hr, admin = permissions_for(Role.HR), permissions_for(Role.ADMIN)
 
-    assert {P.PAYROLL_RUN, P.PAYROLL_FINALIZE} <= hr - admin
+    assert {P.PAYROLL_RUN, P.PAYROLL_FINALIZE, P.COMPENSATION_WRITE} <= hr - admin
     assert {P.ADMIN_USERS, P.ADMIN_SETTINGS} <= admin - hr
+
+
+def test_review_cycles_are_hrs_and_calibration_starts_with_managers() -> None:
+    hr, admin = permissions_for(Role.HR), permissions_for(Role.ADMIN)
+
+    assert P.PERFORMANCE_MANAGE in hr - admin
+    assert P.PERFORMANCE_CALIBRATE in permissions_for(Role.MANAGER) & hr & admin
+    assert P.PERFORMANCE_CALIBRATE not in permissions_for(Role.EMPLOYEE)
+
+
+def test_announcements_are_managed_by_hr_and_admins_only() -> None:
+    managing = {role for role in Role if P.ANNOUNCEMENTS_MANAGE in permissions_for(role)}
+
+    assert managing == {Role.HR, Role.ADMIN}
 
 
 def test_leave_policy_is_hrs_and_the_background_jobs_are_admins() -> None:

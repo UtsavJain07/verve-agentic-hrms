@@ -1,17 +1,15 @@
 """What each event says: the titles, texts and links of notifications and emails."""
 
+import uuid
 from typing import Any, Final
 
 import pytest
 
-from verve.modules.events.models import Topic
-from verve.modules.notifications.messages import (
-    RECIPIENTS,
-    TEXTS,
-    date_text,
-    days_text,
-    range_text,
-)
+from verve.modules.events.models import DomainEvent, Topic
+from verve.modules.events.service import NOTIFIED_TOPICS
+from verve.modules.notifications import messages
+from verve.modules.notifications.messages import RECIPIENTS, TEXTS, merged, messages_for
+from verve.modules.notifications.rules import Recipient, date_text, days_text, range_text
 
 PRIYA: Final = "019a0000-0000-7000-8000-000000000001"
 LEAVE: Final[dict[str, Any]] = {
@@ -128,5 +126,78 @@ def test_each_event_has_its_words(
     assert (words.title, words.body, words.link) == (title, body, link)
 
 
-def test_every_topic_has_recipients_and_words() -> None:
-    assert set(RECIPIENTS) == set(TEXTS) == set(Topic)
+def test_every_topic_people_hear_of_has_recipients_and_words() -> None:
+    assert set(RECIPIENTS) == set(TEXTS) == set(NOTIFIED_TOPICS)
+
+
+def test_two_modules_cannot_both_define_a_topics_messages() -> None:
+    leave, payslip = {Topic.LEAVE_DECIDED: "leave"}, {Topic.PAYSLIP_RELEASED: "payslip"}
+
+    assert merged(leave, payslip) == leave | payslip
+    with pytest.raises(ValueError, match=r"defined twice for payslip\.released\."):
+        merged(leave, payslip, {Topic.PAYSLIP_RELEASED: "again"})
+
+
+async def test_an_event_without_messages_fails_rather_than_reaching_nobody() -> None:
+    event = DomainEvent(topic=Topic.PAYROLL_COMPUTE_REQUESTED, payload={})
+
+    with pytest.raises(LookupError, match=r"payroll\.compute_requested events"):
+        await messages_for(None, event)  # type: ignore[arg-type]
+
+
+class Scalar:
+    """A session whose single-value queries all return one value."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    async def scalar(self, statement: Any) -> Any:  # noqa: ARG002
+        return self.value
+
+
+ROHAN: Final = Recipient(uuid.uuid4(), "rohan@example.com")
+
+
+async def remind(
+    monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any], run_id: uuid.UUID | None
+) -> tuple[list[Recipient], list[str]]:
+    """Return the recipients of a reminder, and which rule found them."""
+    used: list[str] = []
+
+    async def eligible_finalizers(session: Any, run: uuid.UUID) -> list[Recipient]:  # noqa: ARG001
+        used.append(f"finalizers of {run}")
+        return [ROHAN]
+
+    async def users_of(session: Any, employee_ids: list[str]) -> list[Recipient]:  # noqa: ARG001
+        used.append(f"users of {employee_ids}")
+        return [ROHAN]
+
+    monkeypatch.setattr(messages, "eligible_finalizers", eligible_finalizers)
+    monkeypatch.setattr(messages, "users_of", users_of)
+    session: Any = Scalar(run_id)
+    return await RECIPIENTS[Topic.APPROVAL_REMINDER](session, payload), used
+
+
+async def test_a_payroll_run_reminder_reaches_those_who_may_finalize_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_id = uuid.uuid4()
+    payload = {
+        "approval_id": str(uuid.uuid4()),
+        "subject_type": "payroll_run",
+        "approver_id": PRIYA,
+    }
+
+    assert await remind(monkeypatch, payload, run_id) == ([ROHAN], [f"finalizers of {run_id}"])
+    # The run's approval has gone: nobody is left to remind.
+    assert await remind(monkeypatch, payload, None) == ([], [])
+
+
+async def test_other_reminders_reach_the_approver(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = {
+        "approval_id": str(uuid.uuid4()),
+        "subject_type": "leave_request",
+        "approver_id": PRIYA,
+    }
+
+    assert await remind(monkeypatch, payload, None) == ([ROHAN], [f"users of {[PRIYA]}"])

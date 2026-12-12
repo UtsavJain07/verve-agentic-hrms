@@ -19,6 +19,7 @@ from verve.core.broker import BrokerEvent, MemoryBroker
 from verve.core.clock import FrozenClock
 from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import IdFactory
+from verve.core.payroll_rules import load_payroll_rules
 from verve.jobs.app import make_job_app
 from verve.jobs.deps import DEPS_KEY, JobDeps
 from verve.jobs.relay import Relay
@@ -45,7 +46,8 @@ class Jobs:
     """The worker's side of the company: its dependencies and its job queue.
 
     Attributes:
-        deps: What jobs receive from the worker (sessions as `verve_app`, the broker, the clock).
+        deps: What jobs receive from the worker: sessions as `verve_app`, the broker, the clock
+            and the payroll rules the backend ships with.
         queue: The job queue, open, without schedules: it runs only what a test queues.
         broker: The broker in `deps`, which remembers what was published.
     """
@@ -86,7 +88,7 @@ async def company_jobs(app_url: str) -> AsyncIterator[Jobs]:
     queue = make_job_app(app_url, max_size=4, scheduled=False)
     try:
         async with queue.open_async():
-            yield Jobs(JobDeps(sessions, broker, clock), queue, broker)
+            yield Jobs(JobDeps(sessions, broker, clock, load_payroll_rules(None)), queue, broker)
     finally:
         await engine.dispose()
 

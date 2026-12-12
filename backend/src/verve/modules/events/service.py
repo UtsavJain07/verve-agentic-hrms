@@ -31,12 +31,20 @@ class Consumer(StrEnum):
 
     NOTIFY = "notify"
     EMAIL = "email"
+    PAYROLL_COMPUTE = "payroll_compute"
 
 
-# Every topic is shown in the app and, by the recipient's preferences, sent as a (mock) email.
-CONSUMERS: Final[Mapping[Topic, tuple[Consumer, ...]]] = dict.fromkeys(
-    Topic, (Consumer.NOTIFY, Consumer.EMAIL)
-)
+# Internal topics start work in the background, and nobody is notified of them.
+_INTERNAL: Final[Mapping[Topic, tuple[Consumer, ...]]] = {
+    Topic.PAYROLL_COMPUTE_REQUESTED: (Consumer.PAYROLL_COMPUTE,),
+}
+# Every other topic is shown in the app and, by the recipient's preferences, sent as a (mock)
+# email.
+CONSUMERS: Final[Mapping[Topic, tuple[Consumer, ...]]] = {
+    topic: _INTERNAL.get(topic, (Consumer.NOTIFY, Consumer.EMAIL)) for topic in Topic
+}
+# The topics people hear of: the kinds of notifications and emails, in the topics' order.
+NOTIFIED_TOPICS: Final = tuple(topic for topic in Topic if Consumer.NOTIFY in CONSUMERS[topic])
 
 
 @dataclass(frozen=True, slots=True)

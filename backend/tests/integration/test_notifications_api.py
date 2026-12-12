@@ -5,6 +5,7 @@ the worker would, and Arjun, Priya's approver, hears of it.
 """
 
 import asyncio
+import dataclasses
 import json
 import uuid
 from collections.abc import Callable
@@ -18,11 +19,11 @@ from fastapi import FastAPI
 from testkit import LogCapture
 from testkit.databases import Database, fetch_all
 from testkit.jobs import Jobs, ask_for_leave, delivered, until
-from verve.core.broker import BrokerEvent, PostgresBroker, RedisBroker
+from verve.core.broker import PAYROLL_PROGRESS_EVENT, BrokerEvent, PostgresBroker, RedisBroker
 from verve.core.security import Principal
 from verve.jobs import consumers
-from verve.jobs.deps import JobDeps
 from verve.modules.events.models import Topic
+from verve.modules.events.service import NOTIFIED_TOPICS
 from verve.modules.identity.schemas import Persona
 
 type SignIn = Callable[[Persona], dict[str, str]]
@@ -116,7 +117,10 @@ async def test_preferences_choose_which_kinds_also_come_by_email(
     defaults = await api.get("/api/v1/notifications/preferences", headers=as_(Persona.ARJUN))
     chosen = await api.put(
         "/api/v1/notifications/preferences",
-        json={"email_kinds": ["approval.reminder", "approval.reminder"]},
+        # A repeat, and a topic no one is notified of (the payroll job's own request).
+        json={
+            "email_kinds": ["approval.reminder", "approval.reminder", "payroll.compute_requested"]
+        },
         headers=as_(Persona.ARJUN),
     )
     unknown = await api.put(
@@ -127,7 +131,8 @@ async def test_preferences_choose_which_kinds_also_come_by_email(
     (event_id,) = await notify_arjun(api, as_, company, jobs)
     reread = await api.get("/api/v1/notifications/preferences", headers=as_(Persona.ARJUN))
 
-    everything = [topic.value for topic in Topic]
+    everything = [topic.value for topic in NOTIFIED_TOPICS]
+    assert Topic.PAYROLL_COMPUTE_REQUESTED not in everything
     assert defaults.status_code == 200, defaults.text
     assert sorted(defaults.json()["email_kinds"]) == sorted(everything)
     assert sorted(defaults.json()["available_kinds"]) == sorted(everything)
@@ -142,8 +147,8 @@ async def test_preferences_choose_which_kinds_also_come_by_email(
 # The live stream
 
 
-def stream_events(body: str) -> list[dict[str, Any]]:
-    """Return the `notification` events of a server-sent event stream, with their data."""
+def stream_events(body: str, event_name: str = "notification") -> list[dict[str, Any]]:
+    """Return the events of one name in a server-sent event stream, with their data."""
     events = []
     for block in body.replace("\r\n", "\n").split("\n\n"):
         fields: dict[str, str] = {}
@@ -151,7 +156,7 @@ def stream_events(body: str) -> list[dict[str, Any]]:
             name, _, value = line.partition(":")
             if name in {"event", "data", "id"}:
                 fields[name] = value.strip()
-        if fields.get("event") == "notification":
+        if fields.get("event") == event_name:
             events.append({"id": fields.get("id"), "data": json.loads(fields["data"])})
     return events
 
@@ -171,7 +176,7 @@ async def test_an_open_stream_receives_a_new_notification_and_only_its_own(
     priyas_stream = asyncio.create_task(api.get("/api/v1/stream", headers=as_(Persona.PRIYA)))
     # The worker publishes through Postgres, as a separate process would.
     publisher = PostgresBroker(company.app_url)
-    worker_side = JobDeps(jobs.deps.sessions, publisher, jobs.deps.clock)
+    worker_side = dataclasses.replace(jobs.deps, broker=publisher)
     try:
         await until(
             lambda: broker.subscriber_count(arjun) == 1 and broker.subscriber_count(priya) == 1
@@ -233,6 +238,32 @@ async def test_a_stream_passes_over_other_events_and_other_peoples_notifications
 
     assert response.status_code == 200, response.text
     assert [item["id"] for item in stream_events(response.text)] == [str(arjuns)]
+
+
+async def test_payroll_progress_reaches_only_the_people_it_is_sent_to(
+    api: httpx.AsyncClient,
+    company_app: FastAPI,
+    as_: SignIn,
+    people: dict[Persona, Principal],
+) -> None:
+    company_app.state.stream_lifetime = timedelta(seconds=STREAM_SECONDS)
+    broker = company_app.state.broker
+    rohan, arjun = people[Persona.ROHAN].user_id, people[Persona.ARJUN].user_id
+    run_id = uuid.uuid4()
+    rohans_stream = asyncio.create_task(api.get("/api/v1/stream", headers=as_(Persona.ROHAN)))
+    arjuns_stream = asyncio.create_task(api.get("/api/v1/stream", headers=as_(Persona.ARJUN)))
+    await until(lambda: broker.subscriber_count(rohan) == 1 and broker.subscriber_count(arjun) == 1)
+
+    await broker.publish(rohan, BrokerEvent(PAYROLL_PROGRESS_EVENT, run_id))
+    rohans, arjuns = await asyncio.gather(rohans_stream, arjuns_stream)
+
+    assert rohans.status_code == 200, rohans.text
+    # The run's id and nothing else, with no event id: progress is not resumed on reconnect.
+    assert stream_events(rohans.text, PAYROLL_PROGRESS_EVENT) == [
+        {"id": None, "data": {"run_id": str(run_id)}}
+    ]
+    assert stream_events(rohans.text) == []
+    assert stream_events(arjuns.text, PAYROLL_PROGRESS_EVENT) == []
 
 
 async def test_a_stream_ends_cleanly_when_the_broker_is_unreachable(

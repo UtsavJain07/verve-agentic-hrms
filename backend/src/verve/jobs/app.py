@@ -2,8 +2,8 @@
 
 Two kinds of task run here:
 
-- consumers (`verve.notify`, `verve.email`), one job per event and consumer, deferred by the
-  outbox relay and never from inside a domain transaction;
+- consumers (`verve.notify`, `verve.email`, `verve.payroll_compute`), one job per event and
+  consumer, deferred by the outbox relay and never from inside a domain transaction;
 - periodic jobs, deferred by the worker on their schedule. Crons are written in UTC for the
   company's local times (IST is UTC+5:30), and each job works on the period of the time it was
   scheduled for, so a late or repeated run is harmless.
@@ -26,13 +26,19 @@ from verve.core.db import libpq_url
 from verve.jobs import consumers, schedules
 from verve.jobs.deps import JobDeps, deps_of, scheduled_time
 from verve.modules.events.service import Consumer
+from verve.modules.payroll import compute
 
 EVENTS_QUEUE: Final = "events"
 SCHEDULE_QUEUE: Final = "schedule"
 NOTIFY_TASK: Final = "verve.notify"
 EMAIL_TASK: Final = "verve.email"
+PAYROLL_COMPUTE_TASK: Final = "verve.payroll_compute"
 RETRY_STALLED_TASK: Final = "verve.retry_stalled"
-CONSUMER_TASKS: Final = {Consumer.NOTIFY: NOTIFY_TASK, Consumer.EMAIL: EMAIL_TASK}
+CONSUMER_TASKS: Final = {
+    Consumer.NOTIFY: NOTIFY_TASK,
+    Consumer.EMAIL: EMAIL_TASK,
+    Consumer.PAYROLL_COMPUTE: PAYROLL_COMPUTE_TASK,
+}
 # A consumer that keeps failing ends as a failed job, which an admin can retry.
 CONSUMER_RETRY: Final = RetryStrategy(max_attempts=5, exponential_wait=2)
 SCHEDULE_RETRY: Final = RetryStrategy(max_attempts=3, wait=60)
@@ -74,6 +80,8 @@ SCHEDULES: Final = (
     Schedule("verve.remind_approvals", "5 * * * *", schedules.remind),
     # Daily at 03:00 IST: old idempotency keys, events and finished jobs.
     Schedule("verve.prune", "30 21 * * *", schedules.prune),
+    # Every five minutes: scheduled announcements that are due.
+    Schedule("verve.publish_announcements", "*/5 * * * *", schedules.publish_announcements),
 )
 
 
@@ -110,6 +118,9 @@ def register_tasks(app: procrastinate.App) -> None:
     app.task(name=EMAIL_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
         email_task
     )
+    app.task(
+        name=PAYROLL_COMPUTE_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY
+    )(payroll_compute_task)
     for schedule in SCHEDULES:
         app.task(name=schedule.name, queue=SCHEDULE_QUEUE, pass_context=True, retry=SCHEDULE_RETRY)(
             periodic_task(schedule.run)
@@ -136,6 +147,12 @@ async def email_task(context: JobContext, event_id: str) -> None:
     """Consumer task: the (mock) emails of one event."""
     stored = await consumers.email(deps_of(context), uuid.UUID(event_id))
     log.info("emails_stored", event_id=event_id, count=stored)
+
+
+async def payroll_compute_task(context: JobContext, event_id: str) -> None:
+    """Consumer task: compute the payroll run that one `payroll.compute_requested` asks for."""
+    await compute.run(deps_of(context), uuid.UUID(event_id))
+    log.info("payroll_compute_done", event_id=event_id)
 
 
 def periodic_task(run: ScheduledRun) -> Callable[[JobContext, int], Awaitable[None]]:

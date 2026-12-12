@@ -2,40 +2,43 @@
 
 An event's payload carries the names, dates and ids its messages need, written by the service
 that recorded it, so a consumer only has to find the recipients' users. Requests that HR decides
-as a group (no named approver) reach every active HR user except the person who asked.
+as a group (no named approver) reach every active HR user except the person who asked; reminders
+of a payroll run reach the HR users who may finalize it.
+
+This module holds the rules of leave, attendance, approvals and people's exits, and merges them
+with the rules each later module keeps in its own `messages.py`.
 """
 
 import uuid
-from collections.abc import Callable, Coroutine, Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
-from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verve.core.security import Role
+from verve.modules.approvals.models import Approval, SubjectType
+from verve.modules.comms import messages as comms
 from verve.modules.events.models import DomainEvent, Topic
-from verve.modules.identity.models import User
+from verve.modules.notifications.rules import (
+    Recipient,
+    RecipientRule,
+    TextRule,
+    Wording,
+    date_text,
+    days_text,
+    hr_users,
+    range_text,
+    users_of,
+)
+from verve.modules.payroll import messages as payroll
+from verve.modules.payroll.finalize import eligible_finalizers
+from verve.modules.performance import messages as performance
 
 APPROVALS_LINK: Final = "/app/approvals"
 LEAVE_LINK: Final = "/app/leave"
 CALENDAR_LINK: Final = "/app/leave/calendar"
 ATTENDANCE_LINK: Final = "/app/attendance"
-
-
-@dataclass(frozen=True, slots=True)
-class Recipient:
-    """A user who receives a message.
-
-    Attributes:
-        user_id: The user.
-        email: Their sign-in email, where (mock) emails go.
-    """
-
-    user_id: uuid.UUID
-    email: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,15 +60,6 @@ class Message:
     link: str | None
 
 
-@dataclass(frozen=True, slots=True)
-class Wording:
-    """The words of a message, the same for each of its recipients."""
-
-    title: str
-    body: str
-    link: str | None
-
-
 async def messages_for(session: AsyncSession, event: DomainEvent) -> list[Message]:
     """Return the messages an event leads to, one per recipient.
 
@@ -75,36 +69,20 @@ async def messages_for(session: AsyncSession, event: DomainEvent) -> list[Messag
 
     Returns:
         The messages; empty when nobody needs to hear about it.
+
+    Raises:
+        LookupError: If no module defines the messages of the event's topic.
     """
+    recipient_rule, text_rule = RECIPIENTS.get(event.topic), TEXTS.get(event.topic)
+    if recipient_rule is None or text_rule is None:
+        raise LookupError(f"No messages are defined for {event.topic} events.")
     payload = event.payload
-    recipients = await RECIPIENTS[event.topic](session, payload)
-    words = TEXTS[event.topic](payload)
+    recipients = await recipient_rule(session, payload)
+    words = text_rule(payload)
     return [
         Message(recipient, event.topic, words.title, words.body, words.link)
         for recipient in recipients
     ]
-
-
-async def users_of(session: AsyncSession, employee_ids: Iterable[str | None]) -> list[Recipient]:
-    """Return the active users of the given people, in a stable order."""
-    wanted = sorted({uuid.UUID(value) for value in employee_ids if value})
-    if not wanted:
-        return []
-    rows = await session.execute(
-        select(User.id, User.email)
-        .where(User.employee_id.in_(wanted), User.is_active)
-        .order_by(User.id)
-    )
-    return [Recipient(user_id, email) for user_id, email in rows]
-
-
-async def hr_users(session: AsyncSession, except_employee: str | None) -> list[Recipient]:
-    """Return every active HR user, leaving out the person who asked."""
-    query = select(User.id, User.email).where(User.role == Role.HR, User.is_active)
-    if except_employee:
-        query = query.where(User.employee_id.is_distinct_from(uuid.UUID(except_employee)))
-    rows = await session.execute(query.order_by(User.id))
-    return [Recipient(user_id, email) for user_id, email in rows]
 
 
 async def _approvers(session: AsyncSession, payload: Mapping[str, Any]) -> list[Recipient]:
@@ -129,33 +107,14 @@ async def _cancelled_leave(session: AsyncSession, payload: Mapping[str, Any]) ->
     return await _manager(session, payload)
 
 
-type RecipientRule = Callable[
-    [AsyncSession, Mapping[str, Any]], Coroutine[Any, Any, list[Recipient]]
-]
-type TextRule = Callable[[Mapping[str, Any]], Wording]
-
-
-def days_text(value: Any) -> str:
-    """Return `2 days`, `1 day` or `1.5 days` from a number of days."""
-    try:
-        days = Decimal(str(value)).normalize()
-    except InvalidOperation:
-        return f"{value} days"
-    number = f"{days:f}"
-    return f"{number} day" if days == 1 else f"{number} days"
-
-
-def date_text(value: Any) -> str:
-    """Return a date such as `Mon 2 Nov 2026` from its ISO form."""
-    day = date.fromisoformat(str(value))
-    return f"{day:%a} {day.day} {day:%b %Y}"
-
-
-def range_text(start: Any, end: Any) -> str:
-    """Return `Mon 2 Nov 2026` or `Mon 2 Nov 2026 to Wed 4 Nov 2026`."""
-    if start == end:
-        return date_text(start)
-    return f"{date_text(start)} to {date_text(end)}"
+async def _reminded(session: AsyncSession, payload: Mapping[str, Any]) -> list[Recipient]:
+    """Whoever may decide; for a payroll run, the HR users who may finalize it (four eyes)."""
+    if payload.get("subject_type") != SubjectType.PAYROLL_RUN:
+        return await _approvers(session, payload)
+    run_id = await session.scalar(
+        select(Approval.subject_id).where(Approval.id == uuid.UUID(payload["approval_id"]))
+    )
+    return [] if run_id is None else await eligible_finalizers(session, run_id)
 
 
 def _leave_requested(payload: Mapping[str, Any]) -> Wording:
@@ -227,17 +186,17 @@ def _employee_exited(payload: Mapping[str, Any]) -> Wording:
     )
 
 
-RECIPIENTS: Final[Mapping[Topic, RecipientRule]] = {
+_RECIPIENTS: Final[Mapping[Topic, RecipientRule]] = {
     Topic.LEAVE_REQUESTED: _approvers,
     Topic.LEAVE_DECIDED: _employee,
     Topic.LEAVE_CANCELLED: _cancelled_leave,
     Topic.LEAVE_WITHDRAWN: _manager,
     Topic.REGULARISATION_REQUESTED: _approvers,
     Topic.REGULARISATION_DECIDED: _employee,
-    Topic.APPROVAL_REMINDER: _approvers,
+    Topic.APPROVAL_REMINDER: _reminded,
     Topic.EMPLOYEE_EXITED: _manager,
 }
-TEXTS: Final[Mapping[Topic, TextRule]] = {
+_TEXTS: Final[Mapping[Topic, TextRule]] = {
     Topic.LEAVE_REQUESTED: _leave_requested,
     Topic.LEAVE_DECIDED: _leave_decided,
     Topic.LEAVE_CANCELLED: _leave_cancelled,
@@ -247,3 +206,23 @@ TEXTS: Final[Mapping[Topic, TextRule]] = {
     Topic.APPROVAL_REMINDER: _approval_reminder,
     Topic.EMPLOYEE_EXITED: _employee_exited,
 }
+
+
+def merged[Rule](*parts: Mapping[Topic, Rule]) -> Mapping[Topic, Rule]:
+    """Return the rules of every part in one mapping.
+
+    Raises:
+        ValueError: If two parts define the same topic, which would leave one of them unused.
+    """
+    rules: dict[Topic, Rule] = {}
+    for part in parts:
+        if twice := sorted(rules.keys() & part.keys()):
+            raise ValueError(f"Messages are defined twice for {', '.join(twice)}.")
+        rules.update(part)
+    return rules
+
+
+RECIPIENTS: Final = merged(
+    _RECIPIENTS, payroll.RECIPIENTS, performance.RECIPIENTS, comms.RECIPIENTS
+)
+TEXTS: Final = merged(_TEXTS, payroll.TEXTS, performance.TEXTS, comms.TEXTS)
