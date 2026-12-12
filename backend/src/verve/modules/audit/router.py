@@ -5,7 +5,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from verve.core.db import SessionDep
+from verve.core.context import system_context
+from verve.core.db import SessionDep, SessionFactoryDep, transaction
 from verve.core.pagination import DEFAULT_LIMIT, CursorQuery, LimitQuery, Page
 from verve.core.permissions import Permission, require
 from verve.core.security import Principal
@@ -42,6 +43,9 @@ async def list_audit_events(
 
 
 @router.get("/verify", name="verify_audit_chain")
-async def verify_audit_chain(_auditor: Auditor, session: SessionDep) -> AuditVerifyResult:
+async def verify_audit_chain(_auditor: Auditor, sessions: SessionFactoryDep) -> AuditVerifyResult:
     """Recompute the hash chain and report the first event that was changed or removed."""
-    return await service.verify(session)
+    # The chain runs through every event, including the few a reader may not see (a 9-box
+    # placement of their own), so it is checked as the system; only the summary goes back.
+    async with transaction(sessions, system_context("audit_verify")) as session:
+        return await service.verify(session)

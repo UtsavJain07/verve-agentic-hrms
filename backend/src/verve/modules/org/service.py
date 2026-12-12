@@ -4,9 +4,11 @@ Reads run as the signed-in user, and row-level security lets every signed-in use
 public record (the directory). Writes need `employee.write` (HR and admins), and each write is
 audited in its own transaction.
 
-Job changes are effective-dated: a hire, transfer, promotion or exit also adds a row to the
-person's job history. A manager change is checked here for reporting cycles, and the database
-checks it again under a lock (two moves that are each fine could form a cycle together).
+Job changes are effective-dated: a hire, transfer, promotion, demotion or exit also adds a row to
+the person's job history. While the grade ladder has rows, a grade must be on it, and a move
+between two ranked grades is a promotion or a demotion; any other job change is a transfer. A
+manager change is checked here for reporting cycles, and the database checks it again under a lock
+(two moves that are each fine could form a cycle together).
 
 A person's user follows their record: an exit that takes effect deactivates it, and a new work
 email becomes the sign-in email.
@@ -58,6 +60,7 @@ from verve.modules.org.cards import (
     search_name,
     sort_name,
 )
+from verve.modules.org.grades import check_grade, job_change_reason
 from verve.modules.org.models import (
     Department,
     EmployeePrivate,
@@ -86,6 +89,12 @@ FIRST_EMPLOYEE_NUMBER: Final = 1001
 CODE_PREFIX: Final = "EMP-"
 # The fields an audit entry shows for a person's job.
 JOB_FIELDS: Final = ("department_id", "location_id", "manager_id", "title", "grade")
+# The audit action of each kind of job change a transfer makes.
+JOB_CHANGE_ACTIONS: Final = {
+    JobChange.PROMOTION: "employee.promoted",
+    JobChange.DEMOTION: "employee.demoted",
+    JobChange.TRANSFER: "employee.transferred",
+}
 
 log = structlog.get_logger(__name__)
 
@@ -272,10 +281,12 @@ async def create_employee(
         Forbidden: If a non-admin tries to create an admin.
         ValidationFailed: If the department, office or manager does not exist, or the manager
             is leaving.
+        UnknownGrade: If the grade ladder has rows and the grade is not one of them.
         Conflict: If the work email or sign-in email is already taken.
     """
     if hire.create_user and hire.role is Role.ADMIN and principal.role is not Role.ADMIN:
         raise Forbidden("Only admins may create admin users.")
+    await check_grade(session, hire.grade, "/body/grade")
     department = await _department(session, hire.department_id, "/body/department_id")
     await _location(session, hire.location_id, "/body/location_id")
     if hire.manager_id is not None:
@@ -334,10 +345,13 @@ async def update_employee(
     Raises:
         NotFound: If there is no such person.
         PreconditionFailed: If the record changed since the caller read it.
+        UnknownGrade: If the grade ladder has rows and a new grade is not one of them.
         Conflict: If the new work email is taken, by a person or as another user's sign-in.
     """
     employee = await employee_row(session, employee_id)
     check_version(expected_versions, employee.version)
+    if change.grade is not None and change.grade != employee.grade:
+        await check_grade(session, change.grade, "/body/grade")
     fields = sorted(change.model_fields_set)
     before = _snapshot(employee, fields)
     for field in fields:
@@ -364,6 +378,9 @@ async def transfer_employee(
 ) -> Employee:
     """Move someone to a new department, manager, office, title or grade from a date.
 
+    A move up between two grades of the ladder is a promotion, a move down a demotion; any other
+    change is a transfer.
+
     Args:
         session: An HR or admin session.
         employee_id: Who moves.
@@ -378,6 +395,7 @@ async def transfer_employee(
         ValidationFailed: If the person has not started yet, the date is in the future or
             before the last job change, nothing changes, or a department, office or manager
             does not exist or (a manager) is leaving.
+        UnknownGrade: If the grade ladder has rows and the new grade is not one of them.
         ReportingCycle: If the new manager reports, directly or not, to the person.
     """
     await _lock_people(session, employee_id, transfer.manager_id)
@@ -388,6 +406,10 @@ async def transfer_employee(
     changes = await _job_changes(session, employee, transfer)
     if not changes:
         raise ValidationFailed("The transfer changes nothing: send at least one new value.")
+    kind = JobChange.TRANSFER
+    if "grade" in changes:
+        ladder_ranks = await check_grade(session, changes["grade"], "/body/grade")
+        kind = job_change_reason(employee.grade, changes["grade"], ladder_ranks)
     # Load the new department before changing the row: a query in between would flush the
     # change early and write the row twice.
     department = None
@@ -399,11 +421,10 @@ async def transfer_employee(
     if department is not None:
         employee.tile_color = tile_color(department.hue, employee.code)
     await _flush_hierarchy_change(session)
-    kind = JobChange.PROMOTION if "grade" in changes else JobChange.TRANSFER
     session.add(_job_history(employee, transfer.effective_from, kind))
     await audit.record(
         session,
-        action=f"employee.{'promoted' if kind is JobChange.PROMOTION else 'transferred'}",
+        action=JOB_CHANGE_ACTIONS[kind],
         entity_type="employee",
         entity_id=employee.id,
         before=before,

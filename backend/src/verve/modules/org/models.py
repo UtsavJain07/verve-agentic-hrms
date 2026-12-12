@@ -36,6 +36,7 @@ class JobChange(StrEnum):
     JOIN = "join"
     TRANSFER = "transfer"
     PROMOTION = "promotion"
+    DEMOTION = "demotion"
     EXIT = "exit"
 
 
@@ -166,6 +167,8 @@ class Compensation(Entity, Base):
         annual_ctc: Annual cost to company.
         currency: ISO 4217 currency code.
         reason: Why the pay changed, such as `annual revision`.
+        structure_id: The salary structure that splits it; `None` means whichever structure is
+            the default when payroll is computed.
     """
 
     __tablename__ = "compensations"
@@ -176,6 +179,9 @@ class Compensation(Entity, Base):
     annual_ctc: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     currency: Mapped[str] = mapped_column(CHAR(3))
     reason: Mapped[str]
+    # The database holds the foreign key to app.salary_structures (migration 0010). It is left
+    # out here, so code that writes pay revisions does not need the payroll tables loaded.
+    structure_id: Mapped[uuid.UUID | None]
 
 
 class JobHistory(Entity, Base):

@@ -237,7 +237,7 @@ async def verify(session: AsyncSession) -> AuditVerifyResult:
     """Recompute the hash chain and report the first event that does not match.
 
     Args:
-        session: A session whose role may read the whole audit log.
+        session: A system session: the chain includes events a reader may not see.
 
     Returns:
         Whether the chain is intact, how many events were checked, and the first broken one.
