@@ -1,0 +1,117 @@
+# Golden payslip 12. A high earner in March, with surcharge and its marginal relief.
+# March 2027: the year's last month, so the whole of the tax still due is deducted.
+# Taxable income is just above 1,00,00,000, where surcharge rises from 10% to 15%,
+# and marginal relief limits it.
+# Worked step by step from the FY2026-27 rules file (the Income-tax Act, 2025, new regime;
+# the Code on Social Security, 2020). Amounts in rupees, to the paisa.
+case: 12
+title: "A high earner in March, with surcharge and its marginal relief"
+person:
+  state: KA
+  joined: 2019-04-01
+  left: null
+  has_bank: true
+structure: {name: Standard, basic_pct: "0.50", hra_pct_of_basic: "0.40", employer_pf_in_ctc: true}
+pay: # annual CTC from each date
+  - {from: 2019-04-01, annual_ctc: "10200000.00"}
+months:
+  # The year to date of each month comes from the months before it this year,
+  # each paid in full at the pay then in force.
+  - month: "2027-03"
+    computed_on: 2027-04-01
+    holidays: []
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "9323640.00"
+      tds_paid: "2797222.00"
+      previous: {month: "2027-02", net: "589931.00", tds: "253769.00", esi_eligible: false}
+      esi_period_eligible: false
+    expected:
+      days: {working: "23", eligible: "23", lop: "0", paid: "23"}
+      monthly_ctc: "850000.00"
+      earnings: {BASIC: "425000.00", HRA: "170000.00", SPECIAL: "252000.00"}
+      deductions: {PF_EE: "3000.00", PT: "200.00", TDS: "253768.00"}
+      employer: {PF_ER: "3000.00"}
+      gross: "847000.00"
+      total_deductions: "256968.00"
+      net: "590032.00"
+      employer_total: "3000.00"
+      ctc: "850000.00"
+      esi_eligible: false
+      tax:
+        projected_income: "10170640.00"
+        standard_deduction: "75000.00"
+        taxable_income: "10095640.00"
+        slab_tax: "2608692.00"
+        rebate: "0.00"
+        marginal_relief: "0.00"
+        surcharge: "324948.00"
+        cess: "117345.60"
+        annual_tax: "3050990.00"
+        tds_to_date: "2797222.00"
+        months_left: 1
+        tds: "253768.00"
+      anomalies: []
+    worked: |
+      Days. March 2027 has 23 weekdays: 23 working days. They are employed all month: 23 eligible
+        days. No loss of pay: 23 paid days.
+
+      Full month: annual CTC 1,02,00,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 1,02,00,000.00 / 12 = 8,50,000.00
+        Basic = 50% x 8,50,000.00 = 4,25,000.00
+        HRA = 40% x 4,25,000.00 = 1,70,000.00
+        Employer PF = 12% x min(4,25,000.00, 25,000.00) = 12% x 25,000.00 = 3,000.00
+        Special allowance = 8,50,000.00 - 4,25,000.00 - 1,70,000.00 - 3,000.00 = 2,52,000.00
+        Full-month gross = 4,25,000.00 + 1,70,000.00 + 2,52,000.00 = 8,47,000.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        4,25,000.00 + 1,70,000.00 + 2,52,000.00 = 8,47,000.00.
+
+      Provident fund on the earned basic, capped at the 25,000.00 ceiling: 12% x min(4,25,000.00,
+        25,000.00) = 12% x 25,000.00 = 3,000.00. PF_EE and PF_ER (EPF and EPS together) are
+        3,000.00 each.
+
+      State insurance. Full-month basic 4,25,000.00 is above the 21,000.00 ceiling, and no earlier
+        month of the October to March contribution period had cover: no ESI lines.
+
+      Professional tax (Karnataka). Gross 8,47,000.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Projected income = 93,23,640.00 paid in April to February + 8,47,000.00 this month =
+            1,01,70,640.00
+        Taxable income = 1,01,70,640.00 - 75,000.00 standard deduction = 1,00,95,640.00 (a
+            multiple of 10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 8,00,000 at 5% = 20,000.00
+          8,00,000 to 12,00,000 at 10% = 40,000.00
+          12,00,000 to 16,00,000 at 15% = 60,000.00
+          16,00,000 to 20,00,000 at 20% = 80,000.00
+          20,00,000 to 24,00,000 at 25% = 1,00,000.00
+          24,00,000 to 1,00,95,640 at 30% = 23,08,692.00
+          total 26,08,692.00
+        No rebate: taxable income is above 12,00,000, and by more than the slab tax, so there is
+            no marginal relief either: tax 26,08,692.00.
+        Surcharge: taxable income is above 1,00,00,000 (and within 2,00,00,000), so 15% x
+            26,08,692.00 = 3,91,303.80.
+        Marginal relief: tax and surcharge may exceed those on 1,00,00,000 by no more than the
+            income above it. On 1,00,00,000 the tax is 25,80,000.00, with its 10% surcharge
+            2,58,000.00 (which the relief above 50,00,000 does not limit): together 28,38,000.00.
+            The limit is 28,38,000.00 + 95,640.00 = 29,33,640.00.
+          Surcharge = 29,33,640.00 - 26,08,692.00 = 3,24,948.00 (relief 66,355.80).
+        Cess = 4% x (26,08,692.00 + 3,24,948.00) = 4% x 29,33,640.00 = 1,17,345.60
+        Annual tax = 29,33,640.00 + 1,17,345.60 = 30,50,985.60, to the nearest 10: 30,50,990.00
+        TDS = (30,50,990.00 - 27,97,222.00 deducted in April to February) / 1 month left (March) =
+            2,53,768.00
+
+      Totals. Deductions = 3,000.00 + 200.00 + 2,53,768.00 = 2,56,968.00; net = 8,47,000.00 -
+        2,56,968.00 = 5,90,032.00.
+        Employer: 3,000.00.
+        Out of the CTC: gross 8,47,000.00 + employer PF 3,000.00 = 8,50,000.00.
+
+      Checks. Net pay moved 0.02% from 5,89,931.00 in February (the limit is 20%); TDS moved 0.00%
+        from 2,53,769.00 (a rise of more than 50% is flagged).
+        None is raised.

@@ -1,0 +1,108 @@
+# Golden payslip 01. Karnataka, a full month at mid-level pay, with TDS mid-year.
+# October 2026: the PF wage ceiling is 25,000 all month; six months of the year are
+# paid and taxed already.
+# Worked step by step from the FY2026-27 rules file (the Income-tax Act, 2025, new regime;
+# the Code on Social Security, 2020). Amounts in rupees, to the paisa.
+case: 1
+title: "Karnataka, a full month at mid-level pay, with TDS mid-year"
+person:
+  state: KA
+  joined: 2023-06-01
+  left: null
+  has_bank: true
+structure: {name: Standard, basic_pct: "0.50", hra_pct_of_basic: "0.40", employer_pf_in_ctc: true}
+pay: # annual CTC from each date
+  - {from: 2023-06-01, annual_ctc: "1920000.00"}
+months:
+  # The year to date of each month comes from the months before it this year,
+  # each paid in full at the pay then in force.
+  - month: "2026-10"
+    computed_on: 2026-11-01
+    holidays: [2026-10-02]
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "948640.00"
+      tds_paid: "85404.00"
+      previous: {month: "2026-09", net: "141039.00", tds: "14041.00", esi_eligible: false}
+      esi_period_eligible: null
+    expected:
+      days: {working: "21", eligible: "21", lop: "0", paid: "21"}
+      monthly_ctc: "160000.00"
+      earnings: {BASIC: "80000.00", HRA: "32000.00", SPECIAL: "45000.00"}
+      deductions: {PF_EE: "3000.00", PT: "200.00", TDS: "14041.00"}
+      employer: {PF_ER: "3000.00"}
+      gross: "157000.00"
+      total_deductions: "17241.00"
+      net: "139759.00"
+      employer_total: "3000.00"
+      ctc: "160000.00"
+      esi_eligible: false
+      tax:
+        projected_income: "1890640.00"
+        standard_deduction: "75000.00"
+        taxable_income: "1815640.00"
+        slab_tax: "163128.00"
+        rebate: "0.00"
+        marginal_relief: "0.00"
+        surcharge: "0.00"
+        cess: "6525.12"
+        annual_tax: "169650.00"
+        tds_to_date: "85404.00"
+        months_left: 6
+        tds: "14041.00"
+      anomalies: []
+    worked: |
+      Days. October 2026 has 22 weekdays, less the office holiday on 2 October: 21 working days.
+        They are employed all month: 21 eligible days. No loss of pay: 21 paid days.
+
+      Full month: annual CTC 19,20,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 19,20,000.00 / 12 = 1,60,000.00
+        Basic = 50% x 1,60,000.00 = 80,000.00
+        HRA = 40% x 80,000.00 = 32,000.00
+        Employer PF = 12% x min(80,000.00, 25,000.00) = 12% x 25,000.00 = 3,000.00
+        Special allowance = 1,60,000.00 - 80,000.00 - 32,000.00 - 3,000.00 = 45,000.00
+        Full-month gross = 80,000.00 + 32,000.00 + 45,000.00 = 1,57,000.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        80,000.00 + 32,000.00 + 45,000.00 = 1,57,000.00.
+
+      Provident fund on the earned basic, capped at the 25,000.00 ceiling: 12% x min(80,000.00,
+        25,000.00) = 12% x 25,000.00 = 3,000.00. PF_EE and PF_ER (EPF and EPS together) are
+        3,000.00 each.
+
+      State insurance. Full-month basic 80,000.00 is above the 21,000.00 ceiling, and no earlier
+        month of the October to March contribution period had cover: no ESI lines.
+
+      Professional tax (Karnataka). Gross 1,57,000.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Projected income = 9,48,640.00 paid in April to September + 1,57,000.00 this month + 5 x
+            1,57,000.00 for November to March = 18,90,640.00
+        Taxable income = 18,90,640.00 - 75,000.00 standard deduction = 18,15,640.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 8,00,000 at 5% = 20,000.00
+          8,00,000 to 12,00,000 at 10% = 40,000.00
+          12,00,000 to 16,00,000 at 15% = 60,000.00
+          16,00,000 to 18,15,640 at 20% = 43,128.00
+          total 1,63,128.00
+        No rebate: taxable income is above 12,00,000, and by more than the slab tax, so there is
+            no marginal relief either: tax 1,63,128.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 1,63,128.00 = 6,525.12
+        Annual tax = 1,63,128.00 + 6,525.12 = 1,69,653.12, to the nearest 10: 1,69,650.00
+        TDS = (1,69,650.00 - 85,404.00 deducted in April to September) / 6 months left (October to
+            March) = 14,041.00
+
+      Totals. Deductions = 3,000.00 + 200.00 + 14,041.00 = 17,241.00; net = 1,57,000.00 -
+        17,241.00 = 1,39,759.00.
+        Employer: 3,000.00.
+        Out of the CTC: gross 1,57,000.00 + employer PF 3,000.00 = 1,60,000.00.
+
+      Checks. Net pay moved -0.91% from 1,41,039.00 in September (the limit is 20%); TDS moved
+        0.00% from 14,041.00 (a rise of more than 50% is flagged).
+        None is raised.

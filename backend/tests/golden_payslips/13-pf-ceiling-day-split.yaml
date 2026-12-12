@@ -1,0 +1,163 @@
+# Golden payslip 13. September 2026, when the PF wage ceiling rises mid-month.
+# September 2026: the PF wage ceiling is 15,000 to 16 September and 25,000 from 17
+# September (S.O. 5109(E)). The month is split by calendar days, 16/30 and 14/30, in
+# the employee's and employer's PF and in the special allowance. The tax projection
+# counts October to March at the ceiling in force on 30 September, 25,000, unsplit.
+# Worked step by step from the FY2026-27 rules file (the Income-tax Act, 2025, new regime;
+# the Code on Social Security, 2020). Amounts in rupees, to the paisa.
+case: 13
+title: "September 2026, when the PF wage ceiling rises mid-month"
+person:
+  state: KA
+  joined: 2022-01-10
+  left: null
+  has_bank: true
+structure: {name: Standard, basic_pct: "0.50", hra_pct_of_basic: "0.40", employer_pf_in_ctc: true}
+pay: # annual CTC from each date
+  - {from: 2022-01-10, annual_ctc: "1800000.00"}
+months:
+  # The year to date of each month comes from the months before it this year,
+  # each paid in full at the pay then in force.
+  - month: "2026-09"
+    computed_on: 2026-10-01
+    holidays: []
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "741000.00"
+      tds_paid: "60963.00"
+      previous: {month: "2026-08", net: "134007.00", tds: "12193.00", esi_eligible: false}
+      esi_period_eligible: false
+    expected:
+      days: {working: "22", eligible: "22", lop: "0", paid: "22"}
+      monthly_ctc: "150000.00"
+      earnings: {BASIC: "75000.00", HRA: "30000.00", SPECIAL: "42640.00"}
+      deductions: {PF_EE: "2360.00", PT: "200.00", TDS: "11961.00"}
+      employer: {PF_ER: "2360.00"}
+      gross: "147640.00"
+      total_deductions: "14521.00"
+      net: "133119.00"
+      employer_total: "2360.00"
+      ctc: "150000.00"
+      esi_eligible: false
+      tax:
+        projected_income: "1770640.00"
+        standard_deduction: "75000.00"
+        taxable_income: "1695640.00"
+        slab_tax: "139128.00"
+        rebate: "0.00"
+        marginal_relief: "0.00"
+        surcharge: "0.00"
+        cess: "5565.12"
+        annual_tax: "144690.00"
+        tds_to_date: "60963.00"
+        months_left: 7
+        tds: "11961.00"
+      anomalies: []
+      bases:
+        PF_EE:
+          rate: "0.12"
+          base: "19666.67"
+          cap: "19666.67"
+          rounding: {step: "1", mode: half_up}
+          source: epf
+          wage: "75000.00"
+          month_days: 30
+          ceilings:
+            - from: "2026-09-01"
+              to: "2026-09-16"
+              days: 16
+              ceiling: "15000.00"
+              source: pf_ceiling_15k
+            - from: "2026-09-17"
+              to: "2026-09-30"
+              days: 14
+              ceiling: "25000.00"
+              source: pf_ceiling_25k
+        PF_ER:
+          rate: "0.12"
+          base: "19666.67"
+          cap: "19666.67"
+          rounding: {step: "1", mode: half_up}
+          source: epf
+          wage: "75000.00"
+          month_days: 30
+          ceilings:
+            - from: "2026-09-01"
+              to: "2026-09-16"
+              days: 16
+              ceiling: "15000.00"
+              source: pf_ceiling_15k
+            - from: "2026-09-17"
+              to: "2026-09-30"
+              days: 14
+              ceiling: "25000.00"
+              source: pf_ceiling_25k
+          note: "EPF and EPS together; EPS membership is not recorded"
+          in_ctc: true
+    worked: |
+      Days. September 2026 has 22 weekdays: 22 working days. They are employed all month: 22
+        eligible days. No loss of pay: 22 paid days.
+
+      Full month: annual CTC 18,00,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 18,00,000.00 / 12 = 1,50,000.00
+        Basic = 50% x 1,50,000.00 = 75,000.00
+        HRA = 40% x 75,000.00 = 30,000.00
+        Employer PF: the PF wage ceiling is 15,000.00 to 16 September and 25,000.00 from 17
+          September, so the month's 30 days are capped part by part:
+          capped PF wage = (16 x min(75,000.00, 15,000.00) + 14 x min(75,000.00, 25,000.00)) / 30
+            = (2,40,000.00 + 3,50,000.00) / 30 = 19,666.666...
+          Employer PF = 12% x 19,666.666... = 2,360.00
+        Special allowance = 1,50,000.00 - 75,000.00 - 30,000.00 - 2,360.00 = 42,640.00
+        (At 15,000.00 all month, as in August, the employer PF would be 1,800.00 and the special
+          allowance 43,200.00; at 25,000.00, as from October, 3,000.00 and 42,000.00.)
+        Full-month gross = 75,000.00 + 30,000.00 + 42,640.00 = 1,47,640.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        75,000.00 + 30,000.00 + 42,640.00 = 1,47,640.00.
+
+      Provident fund on the earned basic, 75,000.00, capped part by part as above: (16 x
+        min(75,000.00, 15,000.00) + 14 x min(75,000.00, 25,000.00)) / 30 = 19,666.666...; 12% of
+        it = 2,360.00. Nothing is rounded before the contribution. PF_EE and PF_ER (EPF and EPS
+        together) are 2,360.00 each.
+
+      State insurance. Full-month basic 75,000.00 is above the 21,000.00 ceiling, and no earlier
+        month of the April to September contribution period had cover: no ESI lines.
+
+      Professional tax (Karnataka). Gross 1,47,640.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Later months are projected on the pay in force at the end of September, under the PF wage
+            ceiling in force on 30 September, 25,000.00, for the whole month, with no day split:
+            employer PF = 12% x min(75,000.00, 25,000.00) = 3,000.00, so the special allowance is
+            1,50,000.00 - 75,000.00 - 30,000.00 - 3,000.00 = 42,000.00 and the full-month gross
+            1,47,000.00.
+        Projected income = 7,41,000.00 paid in April to August + 1,47,640.00 this month + 6 x
+            1,47,000.00 for October to March = 17,70,640.00
+        Taxable income = 17,70,640.00 - 75,000.00 standard deduction = 16,95,640.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 8,00,000 at 5% = 20,000.00
+          8,00,000 to 12,00,000 at 10% = 40,000.00
+          12,00,000 to 16,00,000 at 15% = 60,000.00
+          16,00,000 to 16,95,640 at 20% = 19,128.00
+          total 1,39,128.00
+        No rebate: taxable income is above 12,00,000, and by more than the slab tax, so there is
+            no marginal relief either: tax 1,39,128.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 1,39,128.00 = 5,565.12
+        Annual tax = 1,39,128.00 + 5,565.12 = 1,44,693.12, to the nearest 10: 1,44,690.00
+        TDS = (1,44,690.00 - 60,963.00 deducted in April to August) / 7 months left (September to
+            March) = 11,961.00
+
+      Totals. Deductions = 2,360.00 + 200.00 + 11,961.00 = 14,521.00; net = 1,47,640.00 -
+        14,521.00 = 1,33,119.00.
+        Employer: 2,360.00.
+        Out of the CTC: gross 1,47,640.00 + employer PF 2,360.00 = 1,50,000.00.
+
+      Checks. Net pay moved -0.66% from 1,34,007.00 in August (the limit is 20%); TDS moved -1.90%
+        from 12,193.00 (a rise of more than 50% is flagged).
+        None is raised.

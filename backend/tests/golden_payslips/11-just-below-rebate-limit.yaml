@@ -1,0 +1,100 @@
+# Golden payslip 11. Taxable income just below the rebate limit: no tax after the rebate.
+# April 2026: taxable income of 11,99,400 is within the 12,00,000 limit of s.156.
+# Worked step by step from the FY2026-27 rules file (the Income-tax Act, 2025, new regime;
+# the Code on Social Security, 2020). Amounts in rupees, to the paisa.
+case: 11
+title: "Taxable income just below the rebate limit: no tax after the rebate"
+person:
+  state: KA
+  joined: 2024-08-01
+  left: null
+  has_bank: true
+structure: {name: Standard, basic_pct: "0.50", hra_pct_of_basic: "0.40", employer_pf_in_ctc: true}
+pay: # annual CTC from each date
+  - {from: 2024-08-01, annual_ctc: "1296000.00"}
+months:
+  - month: "2026-04"
+    computed_on: 2026-05-01
+    holidays: []
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "0.00"
+      tds_paid: "0.00"
+      previous: null
+      esi_period_eligible: null
+    expected:
+      days: {working: "22", eligible: "22", lop: "0", paid: "22"}
+      monthly_ctc: "108000.00"
+      earnings: {BASIC: "54000.00", HRA: "21600.00", SPECIAL: "30600.00"}
+      deductions: {PF_EE: "1800.00", PT: "200.00", TDS: "0.00"}
+      employer: {PF_ER: "1800.00"}
+      gross: "106200.00"
+      total_deductions: "2000.00"
+      net: "104200.00"
+      employer_total: "1800.00"
+      ctc: "108000.00"
+      esi_eligible: false
+      tax:
+        projected_income: "1274400.00"
+        standard_deduction: "75000.00"
+        taxable_income: "1199400.00"
+        slab_tax: "59940.00"
+        rebate: "59940.00"
+        marginal_relief: "0.00"
+        surcharge: "0.00"
+        cess: "0.00"
+        annual_tax: "0.00"
+        tds_to_date: "0.00"
+        months_left: 12
+        tds: "0.00"
+      anomalies: []
+    worked: |
+      Days. April 2026 has 22 weekdays: 22 working days. They are employed all month: 22 eligible
+        days. No loss of pay: 22 paid days.
+
+      Full month: annual CTC 12,96,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 12,96,000.00 / 12 = 1,08,000.00
+        Basic = 50% x 1,08,000.00 = 54,000.00
+        HRA = 40% x 54,000.00 = 21,600.00
+        Employer PF = 12% x min(54,000.00, 15,000.00) = 12% x 15,000.00 = 1,800.00
+        Special allowance = 1,08,000.00 - 54,000.00 - 21,600.00 - 1,800.00 = 30,600.00
+        Full-month gross = 54,000.00 + 21,600.00 + 30,600.00 = 1,06,200.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        54,000.00 + 21,600.00 + 30,600.00 = 1,06,200.00.
+
+      Provident fund on the earned basic, capped at the 15,000.00 ceiling: 12% x min(54,000.00,
+        15,000.00) = 12% x 15,000.00 = 1,800.00. PF_EE and PF_ER (EPF and EPS together) are
+        1,800.00 each.
+
+      State insurance. Full-month basic 54,000.00 is above the 21,000.00 ceiling, and no earlier
+        month of the April to September contribution period had cover: no ESI lines.
+
+      Professional tax (Karnataka). Gross 1,06,200.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Projected income = 1,06,200.00 this month + 11 x 1,06,200.00 for May to March =
+            12,74,400.00 (April is the first month of the year)
+        Taxable income = 12,74,400.00 - 75,000.00 standard deduction = 11,99,400.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 8,00,000 at 5% = 20,000.00
+          8,00,000 to 11,99,400 at 10% = 39,940.00
+          total 59,940.00
+        Rebate (s.156): taxable income is within 12,00,000, so the rebate, up to 60,000.00, takes
+            the slab tax of 59,940.00: tax 0.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 0.00 = 0.00
+        Annual tax = nil.
+        TDS = 0.00 / 12 months left (April to March) = 0.00
+
+      Totals. Deductions = 1,800.00 + 200.00 + 0.00 = 2,000.00; net = 1,06,200.00 - 2,000.00 =
+        1,04,200.00.
+        Employer: 1,800.00.
+        Out of the CTC: gross 1,06,200.00 + employer PF 1,800.00 = 1,08,000.00.
+
+      Checks. No payslip last month to compare with; none of the other checks fires.

@@ -1,0 +1,123 @@
+# Golden payslip 08. An exit mid-month, with one month left in the projection.
+# December 2026: their last day is 15 December, known since April (a fixed-term
+# contract), so every projection this year has stopped at December. The holiday on
+# 25 December is after they leave but still counts among the month's working days.
+# Worked step by step from the FY2026-27 rules file (the Income-tax Act, 2025, new regime;
+# the Code on Social Security, 2020). Amounts in rupees, to the paisa.
+case: 8
+title: "An exit mid-month, with one month left in the projection"
+person:
+  state: KA
+  joined: 2024-04-01
+  left: 2026-12-15
+  has_bank: true
+structure: {name: Standard, basic_pct: "0.50", hra_pct_of_basic: "0.40", employer_pf_in_ctc: true}
+pay: # annual CTC from each date
+  - {from: 2024-04-01, annual_ctc: "4800000.00"}
+months:
+  # The year to date of each month comes from the months before it this year,
+  # each paid in full at the pay then in force.
+  - month: "2026-12"
+    computed_on: 2027-01-01
+    holidays: [2026-12-25]
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "3182640.00"
+      tds_paid: "583870.00"
+      previous: {month: "2026-11", net: "321019.00", tds: "72781.00", esi_eligible: false}
+      esi_period_eligible: false
+    expected:
+      days: {working: "22", eligible: "11", lop: "0", paid: "11"}
+      monthly_ctc: "400000.00"
+      earnings: {BASIC: "100000.00", HRA: "40000.00", SPECIAL: "58500.00"}
+      deductions: {PF_EE: "3000.00", PT: "200.00", TDS: "10850.00"}
+      employer: {PF_ER: "3000.00"}
+      gross: "198500.00"
+      total_deductions: "14050.00"
+      net: "184450.00"
+      employer_total: "3000.00"
+      ctc: "201500.00"
+      esi_eligible: false
+      tax:
+        projected_income: "3381140.00"
+        standard_deduction: "75000.00"
+        taxable_income: "3306140.00"
+        slab_tax: "571842.00"
+        rebate: "0.00"
+        marginal_relief: "0.00"
+        surcharge: "0.00"
+        cess: "22873.68"
+        annual_tax: "594720.00"
+        tds_to_date: "583870.00"
+        months_left: 1
+        tds: "10850.00"
+      anomalies:
+        - rule: net_change
+          severity: medium
+          details:
+            change: "-0.4254"
+            net: "184450.00"
+            previous_net: "321019.00"
+            previous_period: "2026-11"
+            threshold: "0.20"
+    worked: |
+      Days. December 2026 has 23 weekdays, less the office holiday on 25 December: 22 working
+        days. Their last day is 15 December, so 11 of them are eligible (1 to 15 December). No
+        loss of pay: 11 paid days.
+
+      Full month: annual CTC 48,00,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 48,00,000.00 / 12 = 4,00,000.00
+        Basic = 50% x 4,00,000.00 = 2,00,000.00
+        HRA = 40% x 2,00,000.00 = 80,000.00
+        Employer PF = 12% x min(2,00,000.00, 25,000.00) = 12% x 25,000.00 = 3,000.00
+        Special allowance = 4,00,000.00 - 2,00,000.00 - 80,000.00 - 3,000.00 = 1,17,000.00
+        Full-month gross = 2,00,000.00 + 80,000.00 + 1,17,000.00 = 3,97,000.00
+
+      Earned, each component prorated over the month's 22 working days and rounded to the paisa:
+        Basic = 2,00,000.00 x 11 / 22 = 1,00,000.00
+        HRA = 80,000.00 x 11 / 22 = 40,000.00
+        Special = 1,17,000.00 x 11 / 22 = 58,500.00
+        Gross = 1,00,000.00 + 40,000.00 + 58,500.00 = 1,98,500.00
+
+      Provident fund on the earned basic, capped at the 25,000.00 ceiling: 12% x min(1,00,000.00,
+        25,000.00) = 12% x 25,000.00 = 3,000.00. PF_EE and PF_ER (EPF and EPS together) are
+        3,000.00 each.
+
+      State insurance. Full-month basic 2,00,000.00 is above the 21,000.00 ceiling, and no earlier
+        month of the October to March contribution period had cover: no ESI lines.
+
+      Professional tax (Karnataka). Gross 1,98,500.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Projected income = 31,82,640.00 paid in April to November + 1,98,500.00 this month =
+            33,81,140.00 (no later months: they leave in December)
+        Taxable income = 33,81,140.00 - 75,000.00 standard deduction = 33,06,140.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 8,00,000 at 5% = 20,000.00
+          8,00,000 to 12,00,000 at 10% = 40,000.00
+          12,00,000 to 16,00,000 at 15% = 60,000.00
+          16,00,000 to 20,00,000 at 20% = 80,000.00
+          20,00,000 to 24,00,000 at 25% = 1,00,000.00
+          24,00,000 to 33,06,140 at 30% = 2,71,842.00
+          total 5,71,842.00
+        No rebate: taxable income is above 12,00,000, and by more than the slab tax, so there is
+            no marginal relief either: tax 5,71,842.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 5,71,842.00 = 22,873.68
+        Annual tax = 5,71,842.00 + 22,873.68 = 5,94,715.68, to the nearest 10: 5,94,720.00
+        TDS = (5,94,720.00 - 5,83,870.00 deducted in April to November) / 1 month left (December)
+            = 10,850.00
+
+      Totals. Deductions = 3,000.00 + 200.00 + 10,850.00 = 14,050.00; net = 1,98,500.00 -
+        14,050.00 = 1,84,450.00.
+        Employer: 3,000.00.
+        Out of the CTC: gross 1,98,500.00 + employer PF 3,000.00 = 2,01,500.00.
+
+      Checks. Net pay moved -42.54% from 3,21,019.00 in November (the limit is 20%); TDS moved
+        -85.09% from 72,781.00 (a rise of more than 50% is flagged).
+        Raised: net_change (medium).

@@ -1,0 +1,107 @@
+# Golden payslip 10. Marginal relief: taxable income just above the rebate limit.
+# June 2026: taxable income of 12,11,400 is 11,400 above the 12,00,000 limit of the
+# s.156 rebate, so the tax is limited to 11,400 before cess.
+# Worked step by step from the FY2026-27 rules file (the Income-tax Act, 2025, new regime;
+# the Code on Social Security, 2020). Amounts in rupees, to the paisa.
+case: 10
+title: "Marginal relief: taxable income just above the rebate limit"
+person:
+  state: MH
+  joined: 2024-03-11
+  left: null
+  has_bank: true
+structure: {name: Standard, basic_pct: "0.50", hra_pct_of_basic: "0.40", employer_pf_in_ctc: true}
+pay: # annual CTC from each date
+  - {from: 2024-03-11, annual_ctc: "1308000.00"}
+months:
+  # The year to date of each month comes from the months before it this year,
+  # each paid in full at the pay then in force.
+  - month: "2026-06"
+    computed_on: 2026-07-01
+    holidays: []
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "214400.00"
+      tds_paid: "1976.00"
+      previous: {month: "2026-05", net: "104212.00", tds: "988.00", esi_eligible: false}
+      esi_period_eligible: false
+    expected:
+      days: {working: "22", eligible: "22", lop: "0", paid: "22"}
+      monthly_ctc: "109000.00"
+      earnings: {BASIC: "54500.00", HRA: "21800.00", SPECIAL: "30900.00"}
+      deductions: {PF_EE: "1800.00", PT: "200.00", TDS: "988.00"}
+      employer: {PF_ER: "1800.00"}
+      gross: "107200.00"
+      total_deductions: "2988.00"
+      net: "104212.00"
+      employer_total: "1800.00"
+      ctc: "109000.00"
+      esi_eligible: false
+      tax:
+        projected_income: "1286400.00"
+        standard_deduction: "75000.00"
+        taxable_income: "1211400.00"
+        slab_tax: "61710.00"
+        rebate: "0.00"
+        marginal_relief: "50310.00"
+        surcharge: "0.00"
+        cess: "456.00"
+        annual_tax: "11860.00"
+        tds_to_date: "1976.00"
+        months_left: 10
+        tds: "988.00"
+      anomalies: []
+    worked: |
+      Days. June 2026 has 22 weekdays: 22 working days. They are employed all month: 22 eligible
+        days. No loss of pay: 22 paid days.
+
+      Full month: annual CTC 13,08,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 13,08,000.00 / 12 = 1,09,000.00
+        Basic = 50% x 1,09,000.00 = 54,500.00
+        HRA = 40% x 54,500.00 = 21,800.00
+        Employer PF = 12% x min(54,500.00, 15,000.00) = 12% x 15,000.00 = 1,800.00
+        Special allowance = 1,09,000.00 - 54,500.00 - 21,800.00 - 1,800.00 = 30,900.00
+        Full-month gross = 54,500.00 + 21,800.00 + 30,900.00 = 1,07,200.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        54,500.00 + 21,800.00 + 30,900.00 = 1,07,200.00.
+
+      Provident fund on the earned basic, capped at the 15,000.00 ceiling: 12% x min(54,500.00,
+        15,000.00) = 12% x 15,000.00 = 1,800.00. PF_EE and PF_ER (EPF and EPS together) are
+        1,800.00 each.
+
+      State insurance. Full-month basic 54,500.00 is above the 21,000.00 ceiling, and no earlier
+        month of the April to September contribution period had cover: no ESI lines.
+
+      Professional tax (Maharashtra). Gross 1,07,200.00 exceeds 10,000: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Projected income = 2,14,400.00 paid in April to May + 1,07,200.00 this month + 9 x
+            1,07,200.00 for July to March = 12,86,400.00
+        Taxable income = 12,86,400.00 - 75,000.00 standard deduction = 12,11,400.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 8,00,000 at 5% = 20,000.00
+          8,00,000 to 12,00,000 at 10% = 40,000.00
+          12,00,000 to 12,11,400 at 15% = 1,710.00
+          total 61,710.00
+        Marginal relief (s.156): taxable income is 11,400.00 above 12,00,000, and the tax may not
+            exceed that: relief = 61,710.00 - 11,400.00 = 50,310.00; tax 11,400.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 11,400.00 = 456.00
+        Annual tax = 11,400.00 + 456.00 = 11,856.00, to the nearest 10: 11,860.00
+        TDS = (11,860.00 - 1,976.00 deducted in April to May) / 10 months left (June to March) =
+            988.40 -> 988.00 (to the rupee)
+
+      Totals. Deductions = 1,800.00 + 200.00 + 988.00 = 2,988.00; net = 1,07,200.00 - 2,988.00 =
+        1,04,212.00.
+        Employer: 1,800.00.
+        Out of the CTC: gross 1,07,200.00 + employer PF 1,800.00 = 1,09,000.00.
+
+      Checks. Net pay moved 0.00% from 1,04,212.00 in May (the limit is 20%); TDS moved 0.00% from
+        988.00 (a rise of more than 50% is flagged).
+        None is raised.

@@ -1,0 +1,303 @@
+# Golden payslip 05. ESI at its ceiling, cover to the period's end, then a new period.
+# April 2026: full-month basic is exactly 21,000, the ESI ceiling, and the ceiling
+# is inclusive. A raise from 1 July takes basic to 22,500; cover lasts to the end of
+# the April-September contribution period (September). October starts a new period
+# and basic is above the ceiling, so state insurance stops.
+# Worked step by step from the FY2026-27 rules file (the Income-tax Act, 2025, new regime;
+# the Code on Social Security, 2020). Amounts in rupees, to the paisa.
+case: 5
+title: "ESI at its ceiling, cover to the period's end, then a new period"
+person:
+  state: KA
+  joined: 2025-11-03
+  left: null
+  has_bank: true
+structure: {name: Standard, basic_pct: "0.50", hra_pct_of_basic: "0.40", employer_pf_in_ctc: true}
+pay: # annual CTC from each date
+  - {from: 2025-11-03, annual_ctc: "504000.00"}
+  - {from: 2026-07-01, annual_ctc: "540000.00"}
+months:
+  # The year to date of each month comes from the months before it this year,
+  # each paid in full at the pay then in force.
+  - month: "2026-04"
+    computed_on: 2026-05-01
+    holidays: []
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "0.00"
+      tds_paid: "0.00"
+      previous: null
+      esi_period_eligible: null
+    expected:
+      days: {working: "22", eligible: "22", lop: "0", paid: "22"}
+      monthly_ctc: "42000.00"
+      earnings: {BASIC: "21000.00", HRA: "8400.00", SPECIAL: "10800.00"}
+      deductions: {PF_EE: "1800.00", ESI_EE: "158.00", PT: "200.00", TDS: "0.00"}
+      employer: {PF_ER: "1800.00", ESI_ER: "683.00"}
+      gross: "40200.00"
+      total_deductions: "2158.00"
+      net: "38042.00"
+      employer_total: "2483.00"
+      ctc: "42000.00"
+      esi_eligible: true
+      tax:
+        projected_income: "482400.00"
+        standard_deduction: "75000.00"
+        taxable_income: "407400.00"
+        slab_tax: "370.00"
+        rebate: "370.00"
+        marginal_relief: "0.00"
+        surcharge: "0.00"
+        cess: "0.00"
+        annual_tax: "0.00"
+        tds_to_date: "0.00"
+        months_left: 12
+        tds: "0.00"
+      anomalies: []
+    worked: |
+      Days. April 2026 has 22 weekdays: 22 working days. They are employed all month: 22 eligible
+        days. No loss of pay: 22 paid days.
+
+      Full month: annual CTC 5,04,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 5,04,000.00 / 12 = 42,000.00
+        Basic = 50% x 42,000.00 = 21,000.00
+        HRA = 40% x 21,000.00 = 8,400.00
+        Employer PF = 12% x min(21,000.00, 15,000.00) = 12% x 15,000.00 = 1,800.00
+        Special allowance = 42,000.00 - 21,000.00 - 8,400.00 - 1,800.00 = 10,800.00
+        Full-month gross = 21,000.00 + 8,400.00 + 10,800.00 = 40,200.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        21,000.00 + 8,400.00 + 10,800.00 = 40,200.00.
+
+      Provident fund on the earned basic, capped at the 15,000.00 ceiling: 12% x min(21,000.00,
+        15,000.00) = 12% x 15,000.00 = 1,800.00. PF_EE and PF_ER (EPF and EPS together) are
+        1,800.00 each.
+
+      State insurance. Full-month basic 21,000.00 is equal to the 21,000.00 ceiling, and the
+        ceiling is inclusive, so they are covered. On the earned basic, 21,000.00: ESI_EE = 0.75%
+        x 21,000.00 = 157.50 -> 158.00 (up to the rupee); ESI_ER = 3.25% x 21,000.00 = 682.50 ->
+        683.00 (up to the rupee), paid on top of the CTC.
+
+      Professional tax (Karnataka). Gross 40,200.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Projected income = 40,200.00 this month + 11 x 40,200.00 for May to March = 4,82,400.00
+            (April is the first month of the year)
+        Taxable income = 4,82,400.00 - 75,000.00 standard deduction = 4,07,400.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 4,07,400 at 5% = 370.00
+          total 370.00
+        Rebate (s.156): taxable income is within 12,00,000, so the rebate, up to 60,000.00, takes
+            the slab tax of 370.00: tax 0.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 0.00 = 0.00
+        Annual tax = nil.
+        TDS = 0.00 / 12 months left (April to March) = 0.00
+
+      Totals. Deductions = 1,800.00 + 158.00 + 200.00 + 0.00 = 2,158.00; net = 40,200.00 -
+        2,158.00 = 38,042.00.
+        Employer: 1,800.00 + 683.00 = 2,483.00.
+        Out of the CTC: gross 40,200.00 + employer PF 1,800.00 = 42,000.00; the employer's ESI,
+          683.00, is paid on top.
+
+      Checks. No payslip last month to compare with; none of the other checks fires.
+
+  - month: "2026-09"
+    computed_on: 2026-10-01
+    holidays: []
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "207000.00"
+      tds_paid: "0.00"
+      previous: {month: "2026-08", net: "41031.00", tds: "0.00", esi_eligible: true}
+      esi_period_eligible: true
+    expected:
+      days: {working: "22", eligible: "22", lop: "0", paid: "22"}
+      monthly_ctc: "45000.00"
+      earnings: {BASIC: "22500.00", HRA: "9000.00", SPECIAL: "11280.00"}
+      deductions: {PF_EE: "2220.00", ESI_EE: "169.00", PT: "200.00", TDS: "0.00"}
+      employer: {PF_ER: "2220.00", ESI_ER: "732.00"}
+      gross: "42780.00"
+      total_deductions: "2589.00"
+      net: "40191.00"
+      employer_total: "2952.00"
+      ctc: "45000.00"
+      esi_eligible: true
+      tax:
+        projected_income: "503580.00"
+        standard_deduction: "75000.00"
+        taxable_income: "428580.00"
+        slab_tax: "1429.00"
+        rebate: "1429.00"
+        marginal_relief: "0.00"
+        surcharge: "0.00"
+        cess: "0.00"
+        annual_tax: "0.00"
+        tds_to_date: "0.00"
+        months_left: 7
+        tds: "0.00"
+      anomalies: []
+    worked: |
+      Days. September 2026 has 22 weekdays: 22 working days. They are employed all month: 22
+        eligible days. No loss of pay: 22 paid days.
+
+      Full month: annual CTC 5,40,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 5,40,000.00 / 12 = 45,000.00
+        Basic = 50% x 45,000.00 = 22,500.00
+        HRA = 40% x 22,500.00 = 9,000.00
+        Employer PF: the PF wage ceiling is 15,000.00 to 16 September and 25,000.00 from 17
+          September, so the month's 30 days are capped part by part:
+          capped PF wage = (16 x min(22,500.00, 15,000.00) + 14 x min(22,500.00, 25,000.00)) / 30
+            = (2,40,000.00 + 3,15,000.00) / 30 = 18,500.00
+          Employer PF = 12% x 18,500.00 = 2,220.00
+        Special allowance = 45,000.00 - 22,500.00 - 9,000.00 - 2,220.00 = 11,280.00
+        (At 15,000.00 all month, as in August, the employer PF would be 1,800.00 and the special
+          allowance 11,700.00; at 25,000.00, as from October, 2,700.00 and 10,800.00.)
+        Full-month gross = 22,500.00 + 9,000.00 + 11,280.00 = 42,780.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        22,500.00 + 9,000.00 + 11,280.00 = 42,780.00.
+
+      Provident fund on the earned basic, 22,500.00, capped part by part as above: (16 x
+        min(22,500.00, 15,000.00) + 14 x min(22,500.00, 25,000.00)) / 30 = 18,500.00; 12% of it =
+        2,220.00. Nothing is rounded before the contribution. PF_EE and PF_ER (EPF and EPS
+        together) are 2,220.00 each.
+
+      State insurance. Full-month basic 22,500.00 is above the 21,000.00 ceiling, but they were
+        covered earlier in the April to September contribution period, and cover lasts to its end.
+        On the earned basic, 22,500.00: ESI_EE = 0.75% x 22,500.00 = 168.75 -> 169.00 (up to the
+        rupee); ESI_ER = 3.25% x 22,500.00 = 731.25 -> 732.00 (up to the rupee), paid on top of
+        the CTC.
+
+      Professional tax (Karnataka). Gross 42,780.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Later months are projected on the pay in force at the end of September, under the PF wage
+            ceiling in force on 30 September, 25,000.00, for the whole month, with no day split:
+            employer PF = 12% x min(22,500.00, 25,000.00) = 2,700.00, so the special allowance is
+            45,000.00 - 22,500.00 - 9,000.00 - 2,700.00 = 10,800.00 and the full-month gross
+            42,300.00.
+        Projected income = 2,07,000.00 paid in April to August + 42,780.00 this month + 6 x
+            42,300.00 for October to March = 5,03,580.00
+        Taxable income = 5,03,580.00 - 75,000.00 standard deduction = 4,28,580.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 4,28,580 at 5% = 1,429.00
+          total 1,429.00
+        Rebate (s.156): taxable income is within 12,00,000, so the rebate, up to 60,000.00, takes
+            the slab tax of 1,429.00: tax 0.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 0.00 = 0.00
+        Annual tax = nil.
+        TDS = 0.00 / 7 months left (September to March) = 0.00
+
+      Totals. Deductions = 2,220.00 + 169.00 + 200.00 + 0.00 = 2,589.00; net = 42,780.00 -
+        2,589.00 = 40,191.00.
+        Employer: 2,220.00 + 732.00 = 2,952.00.
+        Out of the CTC: gross 42,780.00 + employer PF 2,220.00 = 45,000.00; the employer's ESI,
+          732.00, is paid on top.
+
+      Checks. Net pay moved -2.05% from 41,031.00 in August (the limit is 20%).
+        None is raised.
+
+  - month: "2026-10"
+    computed_on: 2026-11-01
+    holidays: [2026-10-02]
+    attendance: # every other eligible working day has a present record
+      absent: []
+      unpaid_leave: {}
+      paid_leave: []
+    year_to_date:
+      taxable_paid: "249780.00"
+      tds_paid: "0.00"
+      previous: {month: "2026-09", net: "40191.00", tds: "0.00", esi_eligible: true}
+      esi_period_eligible: null
+    expected:
+      days: {working: "21", eligible: "21", lop: "0", paid: "21"}
+      monthly_ctc: "45000.00"
+      earnings: {BASIC: "22500.00", HRA: "9000.00", SPECIAL: "10800.00"}
+      deductions: {PF_EE: "2700.00", PT: "200.00", TDS: "0.00"}
+      employer: {PF_ER: "2700.00"}
+      gross: "42300.00"
+      total_deductions: "2900.00"
+      net: "39400.00"
+      employer_total: "2700.00"
+      ctc: "45000.00"
+      esi_eligible: false
+      tax:
+        projected_income: "503580.00"
+        standard_deduction: "75000.00"
+        taxable_income: "428580.00"
+        slab_tax: "1429.00"
+        rebate: "1429.00"
+        marginal_relief: "0.00"
+        surcharge: "0.00"
+        cess: "0.00"
+        annual_tax: "0.00"
+        tds_to_date: "0.00"
+        months_left: 6
+        tds: "0.00"
+      anomalies:
+        - rule: esi_flip
+          severity: medium
+          details:
+            esi_eligible: "false"
+            previous_esi_eligible: "true"
+            previous_period: "2026-09"
+    worked: |
+      Days. October 2026 has 22 weekdays, less the office holiday on 2 October: 21 working days.
+        They are employed all month: 21 eligible days. No loss of pay: 21 paid days.
+
+      Full month: annual CTC 5,40,000.00, Standard structure (basic 50% of the CTC, HRA 40% of
+        basic, the employer's PF inside the CTC).
+        Monthly CTC = 5,40,000.00 / 12 = 45,000.00
+        Basic = 50% x 45,000.00 = 22,500.00
+        HRA = 40% x 22,500.00 = 9,000.00
+        Employer PF = 12% x min(22,500.00, 25,000.00) = 12% x 22,500.00 = 2,700.00
+        Special allowance = 45,000.00 - 22,500.00 - 9,000.00 - 2,700.00 = 10,800.00
+        Full-month gross = 22,500.00 + 9,000.00 + 10,800.00 = 42,300.00
+
+      Earned. Every working day is paid, so each component is its full-month figure: gross =
+        22,500.00 + 9,000.00 + 10,800.00 = 42,300.00.
+
+      Provident fund on the earned basic, capped at the 25,000.00 ceiling: 12% x min(22,500.00,
+        25,000.00) = 12% x 22,500.00 = 2,700.00. PF_EE and PF_ER (EPF and EPS together) are
+        2,700.00 each.
+
+      State insurance. Full-month basic 22,500.00 is above the 21,000.00 ceiling, and no earlier
+        month of the October to March contribution period had cover: no ESI lines.
+
+      Professional tax (Karnataka). Gross 42,300.00 is 25,000 or more: 200.00.
+
+      Income tax (new regime; professional tax is not deducted from salary).
+        Projected income = 2,49,780.00 paid in April to September + 42,300.00 this month + 5 x
+            42,300.00 for November to March = 5,03,580.00
+        Taxable income = 5,03,580.00 - 75,000.00 standard deduction = 4,28,580.00 (a multiple of
+            10 already)
+        Slab tax (nil up to 4,00,000):
+          4,00,000 to 4,28,580 at 5% = 1,429.00
+          total 1,429.00
+        Rebate (s.156): taxable income is within 12,00,000, so the rebate, up to 60,000.00, takes
+            the slab tax of 1,429.00: tax 0.00.
+        No surcharge: taxable income is within 50,00,000.
+        Cess = 4% x 0.00 = 0.00
+        Annual tax = nil.
+        TDS = 0.00 / 6 months left (October to March) = 0.00
+
+      Totals. Deductions = 2,700.00 + 200.00 + 0.00 = 2,900.00; net = 42,300.00 - 2,900.00 =
+        39,400.00.
+        Employer: 2,700.00.
+        Out of the CTC: gross 42,300.00 + employer PF 2,700.00 = 45,000.00.
+
+      Checks. Net pay moved -1.97% from 40,191.00 in September (the limit is 20%); state insurance
+        applied last month and not this month.
+        Raised: esi_flip (medium).
