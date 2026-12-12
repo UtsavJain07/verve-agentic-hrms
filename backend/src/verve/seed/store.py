@@ -1,9 +1,10 @@
 """Writes the planned demo company to a database, as the schema owner.
 
 The demo data comes in parts: the company itself (people, teams, pay, sign-ins), then time and
-leave. The seed runs in one transaction with an explicit `system` context, a frozen clock at the
-anchor date and seeded id factories, so the same seed and anchor give byte-identical rows. It
-writes one audit event describing the run.
+leave, then payroll, then talent (grades, reviews, goals and announcements). The seed runs in one
+transaction with an explicit `system` context, a frozen clock at the anchor date and seeded id
+factories, so the same seed and anchor give byte-identical rows. It writes one audit event
+describing the run.
 
 A database that already has data is refused, emptied first (`reset`), or given only the parts
 it lacks (`if_empty`): a company seeded before a part existed gets that part on upgrade. People
@@ -17,7 +18,7 @@ from datetime import date
 from enum import StrEnum
 from typing import Final
 
-from sqlalchemy import func, select, text
+from sqlalchemy import TextClause, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verve.core.clock import FrozenClock
@@ -46,6 +47,8 @@ from verve.seed.company import (
     PersonPlan,
     plan_company,
 )
+from verve.seed.payroll import store_payroll
+from verve.seed.talent import store_talent
 from verve.seed.timeoff import store_time_and_leave
 
 SEED_STATEMENT_TIMEOUT_MS: Final = 120_000
@@ -58,6 +61,21 @@ SEEDED_TABLES: Final = (
     "app.notification_preferences",
     "app.domain_events",
     "app.approvals",
+    "app.payslip_lines",
+    "app.payslips",
+    "app.payroll_anomalies",
+    "app.payroll_run_totals",
+    "app.payroll_runs",
+    "app.bank_change_requests",
+    "app.salary_structures",
+    "app.announcement_reactions",
+    "app.announcements",
+    "app.ninebox_placements",
+    "app.reviews",
+    "app.key_results",
+    "app.goals",
+    "app.review_cycles",
+    "app.grades",
     "app.availability",
     "app.leave_requests",
     "app.leave_ledger",
@@ -85,10 +103,21 @@ class SeedPart(StrEnum):
 
     COMPANY = "company"
     TIME_AND_LEAVE = "time-and-leave"
+    PAYROLL = "payroll"
+    TALENT = "talent"
+
+
+def _seeded(part: SeedPart) -> TextClause:
+    """Whether an earlier seed run wrote `part`, by its audit event."""
+    return text(
+        "SELECT EXISTS (SELECT 1 FROM audit.audit_log WHERE action = 'seed.generated' "
+        "AND after -> 'parts' @> jsonb_build_array(CAST(:part AS text)))"
+    ).bindparams(part=part.value)
 
 
 # A part is present when any of the tables only it (or HR) fills has rows. Attendance is not one
-# of them: anyone can clock in.
+# of them: anyone can clock in. Payroll and talent are present when a seed run wrote them: their
+# tables come with later migrations, and people fill them as soon as they use those features.
 _PRESENT: Final = {
     SeedPart.COMPANY: text(
         "SELECT EXISTS (SELECT 1 FROM app.employees) OR EXISTS (SELECT 1 FROM app.users) "
@@ -98,6 +127,8 @@ _PRESENT: Final = {
         "SELECT EXISTS (SELECT 1 FROM app.leave_types) OR EXISTS (SELECT 1 FROM app.holidays) "
         "OR EXISTS (SELECT 1 FROM app.leave_ledger)"
     ),
+    SeedPart.PAYROLL: _seeded(SeedPart.PAYROLL),
+    SeedPart.TALENT: _seeded(SeedPart.TALENT),
 }
 # Whether the people in the database came from the seed; only then may parts be added to them.
 _SEEDED_BEFORE: Final = text(
@@ -216,8 +247,15 @@ async def store_parts(session: AsyncSession, plan: CompanyPlan, parts: tuple[See
     people = len(plan.people)
     if SeedPart.COMPANY in parts:
         await store_company(session, plan)
+    elif SeedPart.TIME_AND_LEAVE not in parts:
+        # Payroll and talent cover everyone the database already holds.
+        people = await session.scalar(select(func.count()).select_from(Employee)) or 0
     if SeedPart.TIME_AND_LEAVE in parts:
         people = await store_time_and_leave(session, seed=plan.seed, anchor=plan.anchor)
+    if SeedPart.PAYROLL in parts:
+        await store_payroll(session, seed=plan.seed, anchor=plan.anchor)
+    if SeedPart.TALENT in parts:
+        await store_talent(session, seed=plan.seed, anchor=plan.anchor)
     await audit.record(
         session,
         action="seed.generated",

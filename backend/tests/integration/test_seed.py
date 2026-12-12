@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import random
 import secrets
 from collections.abc import Callable, Iterator
 from datetime import date
@@ -24,20 +25,25 @@ from testkit.databases import (
 )
 from testkit.rls import sessions_on
 from verve import cli
+from verve.core.clock import FrozenClock
 from verve.core.context import system_context
-from verve.core.db import libpq_url, transaction
+from verve.core.db import libpq_url, make_engine, make_session_factory, transaction
+from verve.core.ids import IdFactory
 from verve.core.security import PasswordHasher
 from verve.modules.audit import service as audit
 from verve.modules.identity.personas import PERSONA_EMAILS
 from verve.modules.identity.schemas import Persona
 from verve.ops.migrations import run_migrations
+from verve.seed.company import plan_company
 from verve.seed.store import (
+    SEED_STATEMENT_TIMEOUT_MS,
     SEEDED_TABLES,
     DatabaseNotEmptyError,
     SeedOutcome,
     SeedPart,
     SeedResult,
     seed_database,
+    store_parts,
 )
 
 ANCHOR: Final = date(2026, 10, 26)
@@ -54,6 +60,28 @@ FILLED_BY_USE: Final = {
     "app.email_outbox",
     "app.domain_events",
 }
+# Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
+MAY_BE_EMPTY: Final = {"app.payroll_anomalies"}
+# The tables of the payroll and talent parts, which came after the company, time and leave.
+PAYROLL_AND_TALENT_TABLES: Final = frozenset(
+    {
+        "app.salary_structures",
+        "app.payroll_runs",
+        "app.payroll_run_totals",
+        "app.payroll_anomalies",
+        "app.payslips",
+        "app.payslip_lines",
+        "app.bank_change_requests",
+        "app.grades",
+        "app.review_cycles",
+        "app.goals",
+        "app.key_results",
+        "app.reviews",
+        "app.ninebox_placements",
+        "app.announcements",
+        "app.announcement_reactions",
+    }
+)
 PRIYA: Final = PERSONA_EMAILS[Persona.PRIYA]
 ARJUN: Final = PERSONA_EMAILS[Persona.ARJUN]
 UNREACHABLE: Final = "postgresql://verve_owner:unused@127.0.0.1:1/verve"
@@ -113,6 +141,23 @@ def count(database: Database, query: str) -> int:
     return int(row[0])
 
 
+async def store_only(database: Database, parts: tuple[SeedPart, ...], seed: int = 7) -> None:
+    """Write only `parts` of the demo company, as a version that had no others did."""
+    plan = plan_company(seed, SIZE, ANCHOR)
+    engine = make_engine(database.owner_url)
+    clock = FrozenClock(ANCHOR)
+    # The same predictable ids as the seed, which exists to reproduce the same rows.
+    ids = IdFactory(clock, random.Random(f"{seed}:seed"), "seed")
+    sessions = make_session_factory(
+        engine, clock=clock, ids=ids, statement_timeout_ms=SEED_STATEMENT_TIMEOUT_MS
+    )
+    try:
+        async with transaction(sessions, system_context("seed")) as session:
+            await store_parts(session, plan, parts)
+    finally:
+        await engine.dispose()
+
+
 async def seed_company(
     database: Database,
     seed: int = 7,
@@ -139,9 +184,10 @@ async def test_the_same_seed_and_anchor_give_identical_rows(migrated: Migrated) 
     assert results == [SeedResult(SeedOutcome.SEEDED, SIZE, ALL_PARTS)] * 3
     digests = table_digests(first)
     assert table_digests(second) == digests
-    assert {table for table, (rows, _) in digests.items() if rows == 0} == FILLED_BY_USE
+    empty = {table for table, (rows, _) in digests.items() if rows == 0}
+    assert FILLED_BY_USE <= empty <= FILLED_BY_USE | MAY_BE_EMPTY
     different = table_digests(other)
-    assert all(different[table] != digests[table] for table in set(digests) - FILLED_BY_USE)
+    assert all(different[table] != digests[table] for table in set(digests) - empty)
 
 
 async def test_if_empty_leaves_a_database_with_data_alone(company: Database) -> None:
@@ -187,7 +233,7 @@ async def test_reset_replaces_people_sessions_and_the_audit_log(company: Databas
                 "seed": 9,
                 "anchor_date": "2026-10-26",
                 "people": 20,
-                "parts": ["company", "time-and-leave"],
+                "parts": ["company", "time-and-leave", "payroll", "talent"],
             },
         )
     ]
@@ -247,7 +293,7 @@ async def test_the_seed_is_one_audited_event_on_an_unbroken_chain(company: Datab
                 "seed": 42,
                 "anchor_date": "2026-10-26",
                 "people": 150,
-                "parts": ["company", "time-and-leave"],
+                "parts": ["company", "time-and-leave", "payroll", "talent"],
             },
         )
     ]
@@ -408,7 +454,7 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
         assert fetch_all(
             upgraded[0].owner_url,
             "SELECT after -> 'parts' FROM audit.audit_log ORDER BY seq",
-        ) == [(["company", "time-and-leave"],), (["time-and-leave"],)]
+        ) == [(["company", "time-and-leave", "payroll", "talent"],), (["time-and-leave"],)]
         again = await seed_database(
             upgraded[0].owner_url, seed=42, size=150, anchor=ANCHOR, if_empty=True
         )
@@ -416,6 +462,41 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
     finally:
         for database in upgraded:
             drop_database(admin_url, database.name)
+
+
+async def test_if_empty_adds_payroll_and_talent_to_a_company_seeded_before_them(
+    migrated: Migrated,
+) -> None:
+    older, at_once = [await asyncio.to_thread(migrated) for _ in range(2)]
+    # A company seeded by a version without payroll and talent: only the parts there were then.
+    await store_only(older, (SeedPart.COMPANY, SeedPart.TIME_AND_LEAVE))
+    before = table_digests(older)
+
+    result = await seed_company(older, if_empty=True)
+    await seed_company(at_once)
+
+    assert result == SeedResult(SeedOutcome.SEEDED, SIZE, (SeedPart.PAYROLL, SeedPart.TALENT))
+    after = table_digests(older)
+    # The new parts write as many rows as when the company is seeded at once (their ids and
+    # times differ, because the seed's clock had been read less often by then) ...
+    counts = {table: rows for table, (rows, _) in after.items() if table != "audit.audit_log"}
+    assert counts == {
+        table: rows
+        for table, (rows, _) in table_digests(at_once).items()
+        if table != "audit.audit_log"
+    }
+    # ... and leave the earlier parts alone, except the approvals they add (payroll runs and the
+    # pending bank-account change) and the bank account that change clears.
+    earlier = set(after) - PAYROLL_AND_TALENT_TABLES
+    assert {table for table in earlier if after[table] != before[table]} == {
+        "app.approvals",
+        "app.employee_private",
+        "audit.audit_log",
+    }
+    assert fetch_all(
+        older.owner_url, "SELECT after -> 'parts' FROM audit.audit_log ORDER BY seq"
+    ) == [(["company", "time-and-leave"],), (["payroll", "talent"],)]
+    assert await seed_company(older, if_empty=True) == SeedResult(SeedOutcome.SKIPPED, 0)
 
 
 async def test_if_empty_never_adds_demo_data_to_people_the_seed_did_not_create(
