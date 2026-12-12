@@ -9,10 +9,12 @@ import {
   CircleCheck,
   FlaskConical,
   Layers,
+  Megaphone,
   Palette,
   Plug,
   ScrollText,
   ShieldCheck,
+  Target,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -98,10 +100,35 @@ const LIVE: readonly LiveItem[] = [
     span: "sm:col-span-2",
     link: { href: "/app/leave", label: "Plan some leave" },
   },
+  {
+    title: "Payroll",
+    description:
+      "Pay worked out from cited statutory rules. A second HR user finalizes each run, and then the database refuses any change to it.",
+    icon: Banknote,
+    accent: "marigold",
+    span: "sm:col-span-2",
+    link: { href: "/app/payslips", label: "Read a payslip" },
+  },
+  {
+    title: "Performance",
+    description:
+      "Goals with key results and check-ins, self and manager reviews each cycle, and a nine-box grid where nobody sees their own placement.",
+    icon: Target,
+    accent: "terracotta",
+    span: "sm:col-span-2",
+    link: { href: "/app/performance", label: "Check in on a goal" },
+  },
+  {
+    title: "Announcements",
+    description:
+      "Posts for the whole company, a department or an office, with drafts, scheduled publishing, a pinned post and reactions.",
+    icon: Megaphone,
+    accent: "jade",
+    span: "sm:col-span-2",
+  },
 ];
 
 const COMING: readonly ComingItem[] = [
-  { title: "Payroll", description: "Rule-driven pay runs that a second person signs off.", icon: Banknote },
   { title: "Recruiting", description: "Openings, a hiring pipeline, interviews and offers.", icon: Briefcase },
   { title: "MCP server", description: "Verve's tools for other AI clients, behind personal access tokens.", icon: Plug },
   {
