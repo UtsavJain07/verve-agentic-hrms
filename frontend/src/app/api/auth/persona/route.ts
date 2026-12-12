@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 import { readSessionSecretOrNull } from "@/lib/server/config";
 import { internalErrorProblem, invalidBodyProblem } from "@/lib/server/problems";

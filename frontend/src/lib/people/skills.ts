@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /*
  * Skills are typed as one comma-separated line ("Python, SQL, Hiring") and
