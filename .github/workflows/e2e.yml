@@ -37,6 +37,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
+      # The runner image's Docker tools change weekly; a failed run's log then shows what ran.
+      - name: Show the Docker, Compose and Buildx versions
+        run: |
+          docker version
+          docker compose version
+          docker buildx version
       - name: Start the stack with fresh secrets and the seeded company
         run: make up
       - name: Give the persona a one-off password for the classic sign-in form
@@ -47,7 +53,7 @@ jobs:
           echo "E2E_CLASSIC_PASSWORD=${password}" >> "${GITHUB_ENV}"
       - run: pnpm --dir frontend install --frozen-lockfile
       - run: pnpm --dir frontend exec playwright install --with-deps chromium
-      - name: Sign-in and add-employee journeys, with accessibility checks
+      - name: Browser journeys, with accessibility checks
         run: make e2e
       - name: Save the stack's logs
         if: failure()
