@@ -19,6 +19,7 @@ export function CommandCenterSkeleton() {
           ))}
         </div>
       </div>
+      <Skeleton className="h-44 rounded-card" />
       <div className="grid gap-grout lg:grid-cols-5">
         <Skeleton className="h-96 rounded-card lg:col-span-3" />
         <Skeleton className="h-96 rounded-card lg:col-span-2" />

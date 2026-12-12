@@ -1,0 +1,38 @@
+/*
+ * The reaction bar's small pop: when someone adds a reaction its emoji
+ * swells and settles on the snappy curve (transform only). With reduced
+ * motion it brightens from half-transparent instead.
+ */
+
+.emoji {
+  display: inline-block;
+  line-height: 1;
+}
+
+.pop {
+  animation: pop var(--transition-duration-enter) var(--ease-snappy);
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.45) rotate(-8deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop {
+    animation: fade var(--transition-duration-ui) ease-out;
+  }
+}
