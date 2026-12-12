@@ -1,0 +1,156 @@
+# A broken payroll rules file for tests: an anomaly threshold of 0.
+# The line marked "broken here" is the one the problem names. Everything else is the valid
+# test fixture: made-up numbers, not real rules, never to be used to pay anyone.
+fy: "2026-27"
+effective_from: 2026-04-01
+effective_to: 2027-03-31
+currency: INR
+regime: new
+disclaimer: "Test fixture with made-up numbers; not real rules and not tax advice."
+
+sources:
+  - id: fixture_wages
+    title: "Made-up wage rules for tests"
+    url: "https://example.com/fixture/wages"
+    checked_on: 2026-12-10
+  - id: fixture_pf
+    title: "Made-up provident fund rules for tests"
+    url: "https://example.com/fixture/provident-fund"
+    checked_on: 2026-12-10
+  - id: fixture_esi
+    title: "Made-up state insurance rules for tests"
+    url: "https://example.com/fixture/state-insurance"
+    checked_on: 2026-12-10
+  - id: fixture_pt_ka
+    title: "Made-up professional tax for KA, for tests"
+    url: "https://example.com/fixture/professional-tax/ka"
+    checked_on: 2026-12-10
+  - id: fixture_pt_mh
+    title: "Made-up professional tax for MH, for tests"
+    url: "https://example.com/fixture/professional-tax/mh"
+    checked_on: 2026-12-10
+  - id: fixture_pt_hr
+    title: "Made-up professional tax for HR, for tests"
+    url: "https://example.com/fixture/professional-tax/hr"
+    checked_on: 2026-12-10
+  - id: fixture_income_tax
+    title: "Made-up income tax rules for tests"
+    url: "https://example.com/fixture/income-tax"
+    checked_on: 2026-12-10
+
+labels:
+  BASIC: Basic pay
+  HRA: House rent allowance
+  SPECIAL: Special allowance
+  PF_EE: Provident fund
+  ESI_EE: State insurance
+  PT: Professional tax
+  TDS: Income tax (fixture)
+  PF_ER: Employer's provident fund
+  ESI_ER: Employer's state insurance
+
+rounding:
+  monthly_ctc: {step: "0.01", mode: half_up}
+  earnings: {step: "0.01", mode: half_up}
+
+code_wages:
+  source: fixture_wages
+  min_basic_share: "0.30"
+
+pf:
+  source: fixture_pf
+  wages: [BASIC]
+  wage_ceiling:
+    - {from: 2026-04-01, amount: "20000.00", source: fixture_pf}
+  cap_for_all: true
+  employee_rate: "0.10"
+  employer:
+    rate: "0.10"
+    split:
+      - {name: pension, rate: "0.06"}
+      - {name: provident_fund, rate: "0.04"}
+  rounding: {step: "1", mode: half_up}
+
+esi:
+  source: fixture_esi
+  wages: [BASIC, HRA, SPECIAL]
+  wage_ceiling: "30000.00"
+  eligibility: contractual
+  contribution_period_starts: [4, 10]
+  covered_to_period_end: true
+  employee_rate: "0.01"
+  employer_rate: "0.03"
+  employee_rounding: {step: "1", mode: up}
+  employer_rounding: {step: "1", mode: up}
+
+professional_tax:
+  basis: earned
+  rounding: {step: "1", mode: half_up}
+  states:
+    KA:
+      source: fixture_pt_ka
+      levied: true
+      includes: to
+      slabs:
+        - {from: "0", to: "20000", amount: "0"}
+        - {from: "20000", amount: "150"}
+    MH:
+      source: fixture_pt_mh
+      levied: true
+      includes: to
+      slabs:
+        - {from: "0", to: "10000", amount: "0"}
+        - {from: "10000", to: "15000", amount: "100"}
+        - {from: "15000", amount: "200", february: "400"}
+    HR:
+      source: fixture_pt_hr
+      levied: true
+      includes: to
+      slabs:
+        - {from: "0", to: "40000", amount: "0"}
+        - {from: "40000", amount: "50"}
+
+income_tax:
+  source: fixture_income_tax
+  standard_deduction: "40000"
+  income_rounding: {step: "10", mode: down}
+  slabs:
+    - {from: "0", to: "500000", rate: "0"}
+    - {from: "500000", to: "1000000", rate: "0.10"}
+    - {from: "1000000", to: "2000000", rate: "0.20"}
+    - {from: "2000000", rate: "0.25"}
+  rebate:
+    section: "Fixture rebate"
+    income_limit: "1000000"
+    max_rebate: "50000"
+    marginal_relief: true
+  surcharge:
+    marginal_relief: true
+    bands:
+      - {from: "0", to: "4000000", rate: "0"}
+      - {from: "4000000", to: "8000000", rate: "0.05"}
+      - {from: "8000000", rate: "0.10"}
+  cess_rate: "0.05"
+  tax_rounding: {step: "1", mode: half_up}
+  pt_deductible: false
+  tds:
+    section: "Fixture salary deduction"
+    rounding: {step: "1", mode: half_up}
+
+lop:
+  basis: working_days
+  absent_without_leave: true
+
+proration:
+  basis: working_days
+  zero_working_days: calendar_days
+
+anomalies:
+  net_change: {threshold: "0", severity: medium}  # broken here
+  net_not_positive: {severity: high}
+  lop_over: {days: "5", severity: low}
+  tds_jump: {threshold: "0.50", severity: medium}
+  esi_flip: {severity: medium}
+  missing_bank: {severity: high}
+  proration_mismatch: {severity: high}
+  compute_error: {severity: high}

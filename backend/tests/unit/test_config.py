@@ -27,7 +27,9 @@ from verve.core.config import (
     LlmMode,
     MaintenanceSettings,
     OwnerSettings,
+    PayrollRulesSettings,
     Settings,
+    WorkerSettings,
     read_secret,
     url_scheme,
 )
@@ -41,6 +43,7 @@ SETTINGS_CLASSES = (
     OwnerSettings,
     MaintenanceSettings,
     AdminSettings,
+    PayrollRulesSettings,
 )
 
 
@@ -94,6 +97,7 @@ def test_defaults() -> None:
     assert settings.refresh_token_ttl == REFRESH_TOKEN_TTL
     assert settings.refresh_grace == REFRESH_GRACE
     assert settings.statement_timeout_ms == STATEMENT_TIMEOUT_MS
+    assert settings.payroll_rules_dir is None
 
 
 @pytest.mark.parametrize("settings_class", SETTINGS_CLASSES)
@@ -314,6 +318,28 @@ def test_other_redis_urls_are_rejected() -> None:
 def test_web_concurrency_must_be_positive() -> None:
     with pytest.raises(ValidationError, match="greater than or equal to 1"):
         Settings(_env_file=None, web_concurrency=0)
+
+
+def test_the_payroll_rules_folder_must_be_an_existing_folder(tmp_path: Path) -> None:
+    rules_file = tmp_path / "FY2026-27.yaml"
+    rules_file.write_text("fy: 2026-27\n")
+
+    assert PayrollRulesSettings(_env_file=None, payroll_rules_dir=tmp_path).payroll_rules_dir == (
+        tmp_path
+    )
+    for not_a_folder in (tmp_path / "missing", rules_file):
+        with pytest.raises(ValidationError, match="payroll_rules_dir"):
+            PayrollRulesSettings(_env_file=None, payroll_rules_dir=not_a_folder)
+
+
+def test_the_api_and_the_worker_read_the_payroll_rules_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PAYROLL_RULES_DIR", str(tmp_path))
+
+    assert Settings(_env_file=None).payroll_rules_dir == tmp_path
+    worker = WorkerSettings(_env_file=None, database_url=postgres_url())
+    assert worker.payroll_rules_dir == tmp_path
 
 
 def test_owner_and_admin_settings_require_their_urls() -> None:

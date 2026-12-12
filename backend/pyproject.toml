@@ -1,6 +1,6 @@
 [project]
 name = "verve"
-version = "0.3.0"
+version = "0.4.0"
 description = "Verve API: an agentic HRMS on FastAPI and PostgreSQL."
 license = "MIT"
 requires-python = ">=3.13"

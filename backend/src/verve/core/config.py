@@ -4,6 +4,7 @@ Each process reads only what it needs:
 
 - `Settings` for the API,
 - `WorkerSettings` for `verve worker`, which runs the job queue and the outbox relay,
+- `PayrollRulesSettings` for `verve payroll check-rules` (the API and the worker read it too),
 - `OwnerSettings` for `verve migrate`, which runs as the schema owner,
 - `MaintenanceSettings` for `verve seed` and `verve users`, which also need the clock settings,
 - `AdminSettings` for `verve db bootstrap`, which creates the database roles.
@@ -20,7 +21,7 @@ from typing import Annotated, Final, Self, cast
 
 from dotenv import dotenv_values
 from fastapi import Depends, Request
-from pydantic import AfterValidator, Field, SecretStr, model_validator
+from pydantic import AfterValidator, DirectoryPath, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -153,7 +154,18 @@ class ClockSettings(CommonSettings):
         return self
 
 
-class Settings(ClockSettings):
+class PayrollRulesSettings(CommonSettings):
+    """Where a process finds the payroll rules files.
+
+    Attributes:
+        payroll_rules_dir: An existing folder of `FY*.yaml` rules files; unset means the rules
+            the package ships. Tests and local stacks may point it at test fixture rules.
+    """
+
+    payroll_rules_dir: DirectoryPath | None = None
+
+
+class Settings(ClockSettings, PayrollRulesSettings):
     """Settings of the API process.
 
     Attributes:
@@ -169,6 +181,7 @@ class Settings(ClockSettings):
         database_url_direct: The app role's direct (not pooled) URL, for `LISTEN` when realtime
             events go through Postgres (no Redis). Defaults to `database_url`.
         run_worker_in_process: Reserved for the single-process demo; ignored, with a log line.
+        payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
     """
 
     app_commit: str = "unknown"
@@ -229,7 +242,7 @@ class Settings(ClockSettings):
         return self
 
 
-class WorkerSettings(ClockSettings):
+class WorkerSettings(ClockSettings, PayrollRulesSettings):
     """Settings of `verve worker`: the job queue's worker and the outbox relay in one process.
 
     Attributes:
@@ -239,6 +252,7 @@ class WorkerSettings(ClockSettings):
         redis_url: Optional Redis URL; realtime events go through Redis pub/sub when it is set,
             else through Postgres `NOTIFY`.
         worker_concurrency: How many jobs run at the same time.
+        payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
     """
 
     database_url: PostgresUrl

@@ -1,0 +1,218 @@
+# Payroll rules for the financial year 2026-27: the tax year 2026-27 under the Income-tax Act,
+# 2025, and provident fund and state insurance under the Code on Social Security, 2020.
+# Simplified and illustrative, not tax advice: everyone is resident and on the new tax regime,
+# with no income from a previous employer, no disability ceilings and no exemptions. Every number
+# is a quoted decimal or an integer; each section names an official source listed below, and the
+# comments cite the provision or notification behind each value. All checked on 2026-12-10.
+fy: "2026-27"
+effective_from: 2026-04-01
+effective_to: 2027-03-31
+currency: INR
+regime: new # s.202(1): the default regime
+disclaimer: "Simplified and illustrative; not tax advice."
+
+sources:
+  - id: ita2025
+    title: "Income-tax Act, 2025 (No. 30 of 2025), Gazette 21 Aug 2025"
+    url: "https://egazette.gov.in/WriteReadData/2025/265620.pdf"
+    checked_on: 2026-12-10
+  - id: ita2025_amended
+    title: "Income-tax Act, 2025 as amended by Finance Act, 2026 (CBDT)"
+    url: "https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf"
+    checked_on: 2026-12-10
+  - id: fa2026
+    title: "Finance Act, 2026 (No. 4 of 2026), Gazette 30 Mar 2026"
+    url: "https://egazette.gov.in/WriteReadData/2026/271439.pdf"
+    checked_on: 2026-12-10
+  - id: itr2026
+    title: "Income-tax Rules, 2026 (G.S.R. 198(E), 20 Mar 2026)"
+    url: "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-03/En-Notified-IT-Rules-2026-20-03-2026.pdf"
+    checked_on: 2026-12-10
+  - id: cbdt_faq_tax
+    title: "CBDT FAQs on Computation of Tax"
+    url: "https://www.incometaxindia.gov.in/documents/d/guest/faqs-on-computation-of-tax"
+    checked_on: 2026-12-10
+  - id: coss
+    title: "Code on Social Security, 2020 (No. 36 of 2020)"
+    url: "https://egazette.gov.in/WriteReadData/2020/222111.pdf"
+    checked_on: 2026-12-10
+  - id: cow
+    title: "Code on Wages, 2019 (No. 29 of 2019)"
+    url: "https://egazette.gov.in/WriteReadData/2019/210356.pdf"
+    checked_on: 2026-12-10
+  - id: mole_faq
+    title: "MoLE FAQs on four Labour Codes and Central Rules (as on 25.10.2026)"
+    url: "https://www.labour.gov.in/static/uploads/2026/11/da640b1558a315e81e22ce5ac12f463f.pdf"
+    checked_on: 2026-12-10
+  - id: epf
+    title: "Employees' Provident Funds Scheme, 2026 (G.S.R. 525(E), 29 Jun 2026)"
+    url: "https://egazette.gov.in/WriteReadData/2026/273957.pdf"
+    checked_on: 2026-12-10
+  - id: eps
+    title: "Employees' Pension Scheme, 2026 (G.S.R. 527(E), 29 Jun 2026)"
+    url: "https://egazette.gov.in/WriteReadData/2026/273951.pdf"
+    checked_on: 2026-12-10
+  - id: pf_ceiling_15k
+    title: "S.O. 2702(E), 29 May 2026 (PF wage ceiling ₹15,000)"
+    url: "https://egazette.gov.in/WriteReadData/2026/273002.pdf"
+    checked_on: 2026-12-10
+  - id: pf_ceiling_25k
+    title: "S.O. 5109(E), 17 Sep 2026 (PF wage ceiling ₹25,000)"
+    url: "https://www.labour.gov.in/static/uploads/2026/09/2b0f1dbbd3769fc388416186ec145328.pdf"
+    checked_on: 2026-12-10
+  - id: epfo_wc_faq
+    title: "EPFO FAQs: revision of wage ceiling"
+    url: "https://pmvbry-cdn.epfindia.gov.in/wp-content/uploads/2026/09/EPFO_Wage_Ceiling_FAQs.pdf"
+    checked_on: 2026-12-10
+  - id: esic
+    title: "Social Security (Central) Rules, 2026 (G.S.R. 344(E), 8 May 2026), rule 19"
+    url: "https://esic.gov.in/attachments/actfile/The_Social_Security_Central_Rules_2026_1787043858.pdf"
+    checked_on: 2026-12-10
+  - id: esi_ceiling
+    title: "S.O. 6339(E), 20 Nov 2026 (ESI wage ceiling ₹21,000)"
+    url: "https://egazette.gov.in/WriteReadData/2026/278112.pdf"
+    checked_on: 2026-12-10
+  - id: esi_rules_1950
+    title: "ESI (Central) Rules, 1950, rule 50 (ESIC compilation)"
+    url: "https://esic.gov.in/attachments/actfile/35df0691b900c1d011c6ceb7913eb1d6.pdf"
+    checked_on: 2026-12-10
+  - id: esi_regs
+    title: "ESI (General) Regulations, 1950, reg. 4"
+    url: "https://esic.gov.in/attachments/actfile/04423ea7329d664985893d3b2822ea72.pdf"
+    checked_on: 2026-12-10
+  - id: pt_ka
+    title: "Karnataka Acts 33 of 2025 and 14 of 2023 (PT Schedule)"
+    url: "https://gst.karnataka.gov.in/Documents/General/ptnotificationact29323.pdf"
+    checked_on: 2026-12-10
+  - id: pt_mh
+    title: "Maharashtra Act XIX of 2023 (PT Schedule I entry 1)"
+    url: "https://www.mahagst.gov.in/public/uploads/mvatservices/1760521417PT%20Amendment%20Act,%202023_English.pdf"
+    checked_on: 2026-12-10
+  - id: pt_hr
+    title: "Haryana Excise & Taxation Department (no PT listed)"
+    url: "https://haryanatax.gov.in/"
+    checked_on: 2026-12-10
+
+labels:
+  BASIC: Basic pay
+  HRA: House rent allowance
+  SPECIAL: Special allowance
+  PF_EE: Provident fund
+  ESI_EE: Employees' state insurance
+  PT: Professional tax
+  TDS: Income tax (TDS u/s 392)
+  PF_ER: Employer's provident fund (EPF and EPS)
+  ESI_ER: Employer's state insurance
+
+rounding: # no statute fixes these: to the paisa, half up
+  monthly_ctc: {step: "0.01", mode: half_up}
+  earnings: {step: "0.01", mode: half_up}
+
+# Provident fund and state insurance are charged on "wages" as the Code on Social Security, 2020
+# s.2(88) defines them: basic pay, dearness allowance and retaining allowance, of which Verve pays
+# only basic (MoLE FAQs Q1, Q2, Q5, Q123). The s.2(88) proviso adds excluded payments above
+# one-half of all remuneration back to wages; Verve does not work out that add-back, so it
+# refuses pay whose structure puts basic below one-half of the CTC.
+code_wages:
+  source: coss
+  min_basic_share: "0.50"
+
+pf:
+  source: epf
+  wages: [BASIC] # s.2(88) wages: basic pay (EPF Scheme, 2026 para 2(2))
+  wage_ceiling:
+    # A month with a change is split by calendar days, each part capped at its own ceiling
+    # (EPFO FAQs Q7-Q9): September 2026 is 16/30 at ₹15,000 and 14/30 at ₹25,000.
+    - {from: 2026-04-01, amount: "15000.00", source: pf_ceiling_15k} # S.O. 2702(E)
+    - {from: 2026-09-17, amount: "25000.00", source: pf_ceiling_25k} # S.O. 5109(E)
+  cap_for_all: true # para 18(3): limited to the ceiling; the para 9(4) option is not taken up
+  employee_rate: "0.12" # para 18(2)
+  employer:
+    rate: "0.12" # para 18(2): the pension share (EPS para 4(1)) is part of it
+    split: [] # EPS membership is not recorded, so the line is not split
+    note: "EPF and EPS together; EPS membership is not recorded"
+  rounding: {step: "1", mode: half_up} # para 18(5): the nearest rupee, fifty paise or more up
+
+esi:
+  source: esic
+  wages: [BASIC] # s.2(88) wages (MoLE FAQs Q123)
+  wage_ceiling: "21000.00" # S.O. 6339(E); ESI (Central) Rules, 1950 r.50: at most ₹21,000 a month
+  eligibility: contractual # the full-month wages of any pay in force during the month
+  contribution_period_starts: [4, 10] # ESI (General) Regulations, 1950 reg. 4
+  covered_to_period_end: true # r.50 proviso; MoLE FAQs Q124
+  employee_rate: "0.0075" # Social Security (Central) Rules, 2026 r.19(1)(b)
+  employer_rate: "0.0325" # r.19(1)(a); paid on top of the CTC (Code on Social Security s.31(3))
+  employee_rounding: {step: "1", mode: up} # r.19(1): rounded to the next higher rupee
+  employer_rounding: {step: "1", mode: up}
+
+professional_tax:
+  basis: earned # the month's salary as paid: Karnataka Act s.2(j), Maharashtra Act s.2(h)
+  rounding: {step: "1", mode: half_up} # the amounts are whole rupees
+  states:
+    KA:
+      source: pt_ka
+      levied: true
+      includes: from # Schedule Sl. 1: salary for a month of "Rs. 25,000-00 and above"
+      slabs:
+        - {from: "0", to: "25000.00", amount: "0"}
+        - {from: "25000.00", amount: "200", february: "300"} # Act 33 of 2025
+    MH:
+      source: pt_mh
+      levied: true
+      includes: to # Schedule I entry 1(i): "exceed ... but do not exceed"
+      slabs: # entry 1(i) applies to everyone: Verve does not record gender
+        - {from: "0", to: "7500.00", amount: "0"}
+        - {from: "7500.00", to: "10000.00", amount: "175"}
+        - {from: "10000.00", amount: "200", february: "300"}
+    HR:
+      source: pt_hr
+      levied: false # Haryana levies no professional tax on salaries
+
+income_tax:
+  source: ita2025
+  standard_deduction: "75000.00" # s.19(1) Table Sl. 2(a): ₹75,000, or the salary if less
+  income_rounding: {step: "10", mode: half_up} # s.516: total income to the nearest ₹10
+  slabs: # s.202(1)
+    - {from: "0", to: "400000", rate: "0"}
+    - {from: "400000", to: "800000", rate: "0.05"}
+    - {from: "800000", to: "1200000", rate: "0.10"}
+    - {from: "1200000", to: "1600000", rate: "0.15"}
+    - {from: "1600000", to: "2000000", rate: "0.20"}
+    - {from: "2000000", to: "2400000", rate: "0.25"}
+    - {from: "2400000", rate: "0.30"}
+  rebate: # s.156(2): nil tax up to ₹12,00,000, then marginal relief
+    section: "156"
+    income_limit: "1200000"
+    max_rebate: "60000"
+    marginal_relief: true
+  surcharge: # Finance Act, 2026 s.3(4)(b), (12)(b) Table Sl. 10; relief s.3(5), (13)
+    marginal_relief: true
+    bands:
+      - {from: "0", to: "5000000", rate: "0"}
+      - {from: "5000000", to: "10000000", rate: "0.10"}
+      - {from: "10000000", to: "20000000", rate: "0.15"}
+      - {from: "20000000", rate: "0.25"}
+  cess_rate: "0.04" # Finance Act, 2026 s.3(15), (16): on tax and surcharge; no marginal relief
+  tax_rounding: {step: "10", mode: half_up} # s.516: the tax payable to the nearest ₹10
+  pt_deductible: false # s.202(2)(a)(iv) excludes s.19(1) Table Sl. 1
+  tds:
+    section: "392" # s.392(1), (5)(c): the average rate on the estimated salary of the year
+    rounding: {step: "1", mode: half_up} # the Income-tax Rules, 2026 set none: to the rupee
+
+lop: # deductions for absence as the Code on Wages, 2019 s.18(2)(b) and s.20 allow
+  basis: working_days
+  absent_without_leave: true
+
+proration: # by working days, the most s.20(2) allows; calendar days where a month has none
+  basis: working_days
+  zero_working_days: calendar_days
+
+anomalies:
+  net_change: {threshold: "0.20", severity: medium}
+  net_not_positive: {severity: high}
+  lop_over: {days: "5", severity: low}
+  tds_jump: {threshold: "0.50", severity: medium}
+  esi_flip: {severity: medium}
+  missing_bank: {severity: high}
+  proration_mismatch: {severity: high}
+  compute_error: {severity: high}

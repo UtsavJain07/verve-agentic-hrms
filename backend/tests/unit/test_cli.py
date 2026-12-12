@@ -5,6 +5,7 @@ import json
 import secrets
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from typer.testing import CliRunner
 
 from testkit.cli import plain
 from verve import cli
+from verve.core import payroll_rules
 from verve.core.clock import FrozenClock
 from verve.core.ids import IdFactory
 from verve.jobs.worker import WorkerStartupError
@@ -27,6 +29,16 @@ CLIENT_COMPONENTS = {
     "Adjustment",
     "AdminUser",
     "AdminUserUpdate",
+    "Announcement",
+    "AnnouncementCreate",
+    "AnnouncementPriority",
+    "AnnouncementStatus",
+    "AnnouncementUpdate",
+    "AnomalyAccept",
+    "AnomalyCounts",
+    "AnomalyRule",
+    "AnomalySeverity",
+    "AnomalyStatus",
     "AppProfile",
     "Approval",
     "ApprovalDetail",
@@ -37,12 +49,21 @@ CLIENT_COMPONENTS = {
     "AttendanceMonth",
     "AttendanceSource",
     "AttendanceStatus",
+    "AudienceKind",
     "AuditActor",
     "AuditEvent",
     "AuditVerifyResult",
     "AvailabilityStatus",
     "Balance",
     "Balances",
+    "BankChangeCreate",
+    "BankChangeRequest",
+    "BankChangeStatus",
+    "BankChangeSubject",
+    "BulkAnomalyAccept",
+    "BulkAnomalyItem",
+    "BulkAnomalyItemResult",
+    "BulkAnomalyResult",
     "BulkDecisionRequest",
     "BulkDecisionResult",
     "BulkItem",
@@ -54,6 +75,10 @@ CLIENT_COMPONENTS = {
     "ClockInfo",
     "ClockRequest",
     "Compensation",
+    "CompensationCreate",
+    "ComponentTotal",
+    "CycleKind",
+    "CycleStatus",
     "DashboardSummary",
     "DayCoverage",
     "Decision",
@@ -61,6 +86,7 @@ CLIENT_COMPONENTS = {
     "Department",
     "DepartmentCreate",
     "DepartmentHeadcount",
+    "DepartmentPay",
     "DepartmentRef",
     "DepartmentUpdate",
     "Email",
@@ -74,6 +100,11 @@ CLIENT_COMPONENTS = {
     "EmploymentType",
     "EntryType",
     "ExitRequest",
+    "Goal",
+    "GoalCreate",
+    "GoalStatus",
+    "GoalUpdate",
+    "Grade",
     "Half",
     "Holiday",
     "ImpactBrief",
@@ -81,6 +112,9 @@ CLIENT_COMPONENTS = {
     "Job",
     "JobStatus",
     "JobsCheckResult",
+    "KeyResult",
+    "KeyResultCreate",
+    "KeyResultUpdate",
     "LeaveApplication",
     "LeaveRange",
     "LeaveRequest",
@@ -90,6 +124,7 @@ CLIENT_COMPONENTS = {
     "LeaveTypeRef",
     "LeaveTypeUpdate",
     "LedgerItem",
+    "LineKind",
     "LiveResponse",
     "LlmMode",
     "Location",
@@ -98,23 +133,47 @@ CLIENT_COMPONENTS = {
     "LocationRef",
     "LoginRequest",
     "ManagerRef",
+    "ManagerReviewSubmit",
     "Me",
     "MetaResponse",
     "MigrationCheckResult",
+    "NineBox",
+    "NineBoxCandidate",
+    "NineBoxPlace",
+    "NineBoxPlacement",
     "NotificationItem",
     "NotificationPage",
     "NotificationPreferences",
     "OrgNode",
     "OwnLeave",
     "Page_AdminUser_",
+    "Page_Announcement_",
     "Page_Approval_",
     "Page_AuditEvent_",
     "Page_Email_",
     "Page_EmployeeCard_",
+    "Page_Goal_",
     "Page_Job_",
     "Page_LeaveRequest_",
     "Page_LedgerItem_",
+    "Page_PayrollRun_",
+    "Page_PayslipListItem_",
+    "Page_Review_",
+    "Page_RunPayslipRow_",
     "PasswordChange",
+    "PayrollAction",
+    "PayrollAnomaly",
+    "PayrollRuleSource",
+    "PayrollRules",
+    "PayrollRun",
+    "PayrollRunCreate",
+    "PayrollRunReopen",
+    "PayrollRunStatus",
+    "PayrollRunSubject",
+    "PayrollRunSubmit",
+    "Payslip",
+    "PayslipLine",
+    "PayslipListItem",
     "PeopleSort",
     "Permission",
     "Persona",
@@ -126,6 +185,9 @@ CLIENT_COMPONENTS = {
     "PrivateSelfUpdate",
     "Problem",
     "ProblemFieldError",
+    "PublishRequest",
+    "ReactionCount",
+    "ReactionKind",
     "ReadAllResult",
     "ReadyChecks",
     "ReadyResponse",
@@ -136,14 +198,28 @@ CLIENT_COMPONENTS = {
     "RegularisationStatus",
     "RegularisationSubject",
     "RequestStatus",
+    "Review",
+    "ReviewCycle",
+    "ReviewCycleCreate",
+    "ReviewCycleUpdate",
+    "ReviewStatus",
     "Role",
+    "RunPayslipRow",
+    "RunSummary",
+    "SalaryStructure",
+    "SalaryStructureCreate",
+    "SalaryStructureUpdate",
+    "SelfReviewSubmit",
+    "StructureRef",
     "SubjectType",
+    "TaxProjection",
     "TeamBoard",
     "TeamCalendar",
     "TeamMemberDay",
     "TokenPair",
     "Topic",
     "Transfer",
+    "UserRef",
     "WorkMode",
 }
 # (method, path) -> operation id: the web client's function names.
@@ -154,6 +230,15 @@ CLIENT_OPERATIONS = {
     ("get", "/admin/users"): "list_admin_users",
     ("patch", "/admin/users/{user_id}"): "update_admin_user",
     ("post", "/admin/users/{user_id}/revoke-sessions"): "revoke_user_sessions",
+    ("get", "/announcements"): "list_announcements",
+    ("post", "/announcements"): "create_announcement",
+    ("delete", "/announcements/{announcement_id}"): "delete_announcement",
+    ("get", "/announcements/{announcement_id}"): "get_announcement",
+    ("patch", "/announcements/{announcement_id}"): "update_announcement",
+    ("post", "/announcements/{announcement_id}/archive"): "archive_announcement",
+    ("post", "/announcements/{announcement_id}/publish"): "publish_announcement",
+    ("delete", "/announcements/{announcement_id}/reactions/{kind}"): "remove_reaction",
+    ("put", "/announcements/{announcement_id}/reactions/{kind}"): "add_reaction",
     ("get", "/approvals"): "list_approvals",
     ("post", "/approvals/decide"): "decide_approvals",
     ("get", "/approvals/{approval_id}"): "get_approval",
@@ -178,6 +263,7 @@ CLIENT_OPERATIONS = {
     ("get", "/departments"): "list_departments",
     ("post", "/departments"): "create_department",
     ("patch", "/departments/{department_id}"): "update_department",
+    ("get", "/grades"): "list_grades",
     ("get", "/health/live"): "health_live",
     ("get", "/health/ready"): "health_ready",
     ("get", "/holidays"): "list_holidays",
@@ -196,6 +282,9 @@ CLIENT_OPERATIONS = {
     ("patch", "/leave/types/{leave_type_id}"): "update_leave_type",
     ("get", "/locations"): "list_locations",
     ("post", "/locations"): "create_location",
+    ("get", "/me/bank-account-changes"): "list_my_bank_changes",
+    ("post", "/me/bank-account-changes"): "request_bank_change",
+    ("post", "/me/bank-account-changes/{change_id}/cancel"): "cancel_bank_change",
     ("patch", "/me/private"): "update_my_private",
     ("get", "/meta"): "get_meta",
     ("get", "/notifications"): "list_notifications",
@@ -204,15 +293,52 @@ CLIENT_OPERATIONS = {
     ("post", "/notifications/read-all"): "read_all_notifications",
     ("post", "/notifications/{notification_id}/read"): "read_notification",
     ("get", "/org/tree"): "get_org_tree",
+    ("post", "/payroll/anomalies/accept"): "accept_payroll_anomalies",
+    ("post", "/payroll/anomalies/{anomaly_id}/accept"): "accept_payroll_anomaly",
+    ("get", "/payroll/rules/{fy}"): "get_payroll_rules",
+    ("get", "/payroll/runs"): "list_payroll_runs",
+    ("post", "/payroll/runs"): "create_payroll_run",
+    ("get", "/payroll/runs/{run_id}"): "get_payroll_run",
+    ("get", "/payroll/runs/{run_id}/anomalies"): "list_payroll_anomalies",
+    ("post", "/payroll/runs/{run_id}/compute"): "compute_payroll_run",
+    ("post", "/payroll/runs/{run_id}/finalize"): "finalize_payroll_run",
+    ("post", "/payroll/runs/{run_id}/mark-paid"): "mark_payroll_run_paid",
+    ("get", "/payroll/runs/{run_id}/payslips"): "list_run_payslips",
+    ("post", "/payroll/runs/{run_id}/reopen"): "reopen_payroll_run",
+    ("post", "/payroll/runs/{run_id}/submit-review"): "submit_payroll_run",
+    ("get", "/payroll/runs/{run_id}/summary"): "get_payroll_run_summary",
+    ("get", "/payroll/structures"): "list_salary_structures",
+    ("post", "/payroll/structures"): "create_salary_structure",
+    ("patch", "/payroll/structures/{structure_id}"): "update_salary_structure",
+    ("get", "/payslips"): "list_payslips",
+    ("get", "/payslips/{payslip_id}"): "get_payslip",
     ("get", "/people"): "list_people",
     ("post", "/people"): "create_employee",
     ("get", "/people/{employee_id}"): "get_employee",
     ("patch", "/people/{employee_id}"): "update_employee",
     ("get", "/people/{employee_id}/compensation"): "list_compensation",
+    ("post", "/people/{employee_id}/compensation"): "create_compensation",
     ("post", "/people/{employee_id}/exit"): "exit_employee",
     ("get", "/people/{employee_id}/private"): "get_employee_private",
     ("get", "/people/{employee_id}/timeline"): "get_employee_timeline",
     ("post", "/people/{employee_id}/transfer"): "transfer_employee",
+    ("get", "/performance/cycles"): "list_review_cycles",
+    ("post", "/performance/cycles"): "create_review_cycle",
+    ("patch", "/performance/cycles/{cycle_id}"): "update_review_cycle",
+    ("post", "/performance/cycles/{cycle_id}/activate"): "activate_review_cycle",
+    ("post", "/performance/cycles/{cycle_id}/close"): "close_review_cycle",
+    ("get", "/performance/cycles/{cycle_id}/reviews"): "list_reviews",
+    ("get", "/performance/goals"): "list_goals",
+    ("post", "/performance/goals"): "create_goal",
+    ("get", "/performance/goals/{goal_id}"): "get_goal",
+    ("patch", "/performance/goals/{goal_id}"): "update_goal",
+    ("post", "/performance/goals/{goal_id}/key-results"): "create_key_result",
+    ("patch", "/performance/key-results/{key_result_id}"): "update_key_result",
+    ("get", "/performance/ninebox"): "get_ninebox",
+    ("put", "/performance/ninebox/{cycle_id}/{employee_id}"): "place_on_ninebox",
+    ("get", "/performance/reviews/{review_id}"): "get_review",
+    ("post", "/performance/reviews/{review_id}/manager"): "submit_manager_review",
+    ("post", "/performance/reviews/{review_id}/self"): "submit_self_review",
     ("get", "/stream"): "stream_events",
 }
 # Signing in, refreshing and signing out work without an access token.
@@ -452,7 +578,7 @@ def test_migrate_upgrades_the_owners_database(
 
     assert result.exit_code == 0, result.output
     assert run_migrations.calls == [((url,), {})]
-    assert "The database is at the latest migration, 0009." in plain(result.stdout)
+    assert "The database is at the latest migration, 0013." in plain(result.stdout)
 
 
 def test_migrate_needs_the_owner_url(runner: CliRunner) -> None:
@@ -535,11 +661,139 @@ def test_preflight_prints_each_check(
     assert url not in plain(result.output)
 
 
+def check_rules(runner: CliRunner, *options: str, **env: str) -> tuple[int, str, str]:
+    """Run `verve payroll check-rules`; return its exit code, output and errors, uncoloured."""
+    result = runner.invoke(cli.app, ["payroll", "check-rules", *options], env=env)
+    return result.exit_code, plain(result.stdout), plain(result.stderr)
+
+
+class FakeBook:
+    """A rules book as the command reads it: the years it covers, and each year's version."""
+
+    def __init__(self, versions: dict[str, str]) -> None:
+        self.versions = versions
+
+    @property
+    def years(self) -> tuple[str, ...]:
+        return tuple(sorted(self.versions))
+
+    def get(self, fy: str) -> Any:
+        return SimpleNamespace(version=self.versions[fy]) if fy in self.versions else None
+
+
+def fake_rules(
+    monkeypatch: pytest.MonkeyPatch, problems: list[str], versions: dict[str, str]
+) -> list[Path]:
+    """Have the rules check find `problems` and the load `versions`; return the folders read."""
+    read: list[Path] = []
+
+    def check_rules_dir(folder: Path) -> list[str]:
+        read.append(folder)
+        return problems
+
+    def load_rules_dir(folder: Path) -> FakeBook:
+        read.append(folder)
+        return FakeBook(versions)
+
+    monkeypatch.setattr(cli, "check_rules_dir", check_rules_dir)
+    monkeypatch.setattr(cli, "load_rules_dir", load_rules_dir)
+    return read
+
+
+def test_check_rules_says_when_a_folder_has_no_rules_files(
+    runner: CliRunner, tmp_path: Path
+) -> None:
+    assert check_rules(runner, "--dir", str(tmp_path)) == (
+        0,
+        f"{tmp_path} has no payroll rules files.\n",
+        "",
+    )
+
+
+def test_check_rules_prints_every_problem_and_fails(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    problems = [
+        "FY2026-27.yaml, line 12, tax.slabs: the slabs must be contiguous.",
+        "FY2027-28.yaml, line 3, fy: 2027-28 does not match the file name.",
+    ]
+    read = fake_rules(monkeypatch, problems, {})
+
+    code, output, _ = check_rules(runner, "--dir", str(tmp_path))
+
+    assert (code, output.splitlines()) == (1, problems)
+    # Nothing is loaded from a folder with problems.
+    assert read == [tmp_path]
+
+
+def test_check_rules_gives_the_rules_version_of_each_year(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    versions = {"2027-28": "FY2027-28+0123456789ab", "2026-27": "FY2026-27+ba9876543210"}
+    read = fake_rules(monkeypatch, [], versions)
+
+    code, output, _ = check_rules(runner, "--dir", str(tmp_path))
+
+    assert code == 0
+    assert output.splitlines() == [
+        "FY 2026-27: OK, rules version FY2026-27+ba9876543210",
+        "FY 2027-28: OK, rules version FY2027-28+0123456789ab",
+    ]
+    assert read == [tmp_path, tmp_path]
+
+
+def test_check_rules_checks_the_configured_folder_by_default(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    read = fake_rules(monkeypatch, [], {})
+
+    assert check_rules(runner, PAYROLL_RULES_DIR=str(tmp_path)) == (
+        0,
+        f"{tmp_path} has no payroll rules files.\n",
+        "",
+    )
+    assert read == [tmp_path, tmp_path]
+
+
+def test_check_rules_checks_the_shipped_rules_when_no_folder_is_configured(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    monkeypatch.setattr(payroll_rules, "default_rules_dir", lambda: shipped)
+
+    assert check_rules(runner) == (0, f"{shipped} has no payroll rules files.\n", "")
+
+
+@pytest.mark.parametrize(
+    ("options", "env", "message"),
+    [
+        (("--dir", "missing"), {}, "does not exist"),
+        ((), {"PAYROLL_RULES_DIR": "missing"}, "PAYROLL_RULES_DIR: Path does not point to a"),
+    ],
+)
+def test_check_rules_refuses_a_folder_that_does_not_exist(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    options: tuple[str, ...],
+    env: dict[str, str],
+    message: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    code, output, errors = check_rules(runner, *options, **env)
+
+    assert (code, output) == (2, "")
+    assert message in " ".join(errors.split())
+
+
 def test_no_arguments_shows_help(runner: CliRunner) -> None:
     result = runner.invoke(cli.app, [])
 
     assert "serve" in plain(result.output)
     assert "openapi" in plain(result.output)
+    assert "payroll" in plain(result.output)
 
 
 SEEDED = SeedResult(SeedOutcome.SEEDED, 150)

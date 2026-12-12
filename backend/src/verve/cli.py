@@ -1,4 +1,4 @@
-"""The `verve` command line: the API, the worker, migrations, the seed, users, the client schema.
+"""The `verve` command line: the API, the worker, migrations, the seed, users, payroll, the schema.
 
 Commands that change data (`seed`, `users set-password`) connect with `DATABASE_URL_DIRECT` and
 run in an explicit `system` context, and what they change is recorded in the audit log.
@@ -25,15 +25,18 @@ from verve.core.config import (
     AppProfile,
     MaintenanceSettings,
     OwnerSettings,
+    PayrollRulesSettings,
     Settings,
     WorkerSettings,
     read_secret,
 )
 from verve.core.ids import ids_from_settings
 from verve.core.logging import configure_logging
+from verve.core.payroll_rules import rules_dir
 from verve.jobs.worker import WorkerStartupError, run_worker
 from verve.main import client_openapi, create_app
 from verve.modules.identity.schemas import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
+from verve.modules.payroll.rules import check_rules_dir, load_rules_dir
 from verve.ops.bootstrap import bootstrap
 from verve.ops.migrations import head_revision, run_migrations
 from verve.ops.preflight import run_preflight
@@ -70,6 +73,12 @@ users_app = typer.Typer(
     pretty_exceptions_show_locals=False,
 )
 app.add_typer(users_app, name="users")
+payroll_app = typer.Typer(
+    help="Check the payroll rules files.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(payroll_app, name="payroll")
 
 
 @app.command()
@@ -137,8 +146,8 @@ def seed_command(
         bool,
         typer.Option(
             "--if-empty",
-            help="Add only the parts of the demo data the database lacks (time and leave, for a "
-            "company seeded by an older version); do nothing if it has them all.",
+            help="Add only the parts of the demo data the database lacks (time and leave, payroll "
+            "or talent, for a company seeded by an older version); do nothing if it has them all.",
         ),
     ] = False,
     reset: Annotated[
@@ -233,6 +242,38 @@ def read_password() -> str:
         typer.echo("The passwords do not match.", err=True)
         raise typer.Exit(code=2)
     return password
+
+
+@payroll_app.command("check-rules")
+def payroll_check_rules(
+    directory: Annotated[
+        Path | None,
+        typer.Option(
+            "--dir",
+            exists=True,
+            file_okay=False,
+            help="The folder to check. Default: PAYROLL_RULES_DIR, else the rules the backend "
+            "ships with.",
+        ),
+    ] = None,
+) -> None:
+    """Check every payroll rules file (FY*.yaml) of a folder, as the API does at startup."""
+    folder = (
+        directory
+        if directory is not None
+        else rules_dir(_load(PayrollRulesSettings).payroll_rules_dir)
+    )
+    problems = check_rules_dir(folder)
+    for problem in problems:
+        typer.echo(problem)
+    if problems:
+        raise typer.Exit(code=1)
+    book = load_rules_dir(folder)
+    if not book.years:
+        typer.echo(f"{folder} has no payroll rules files.")
+    for fy in book.years:
+        if (rules := book.get(fy)) is not None:
+            typer.echo(f"FY {fy}: OK, rules version {rules.version}")
 
 
 @app.command()
