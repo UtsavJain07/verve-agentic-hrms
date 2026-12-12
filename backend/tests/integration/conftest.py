@@ -21,6 +21,7 @@ import pytest
 from fastapi import FastAPI
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
+from testcontainers.core.config import testcontainers_config
 
 from testkit import AppRunner, LogCapture, SettingsMaker, bearer
 from testkit.databases import (
@@ -32,6 +33,7 @@ from testkit.databases import (
     set_role_passwords,
 )
 from testkit.jobs import Jobs, company_jobs
+from testkit.reaper import hold_reaper
 from testkit.rls import persona_principals
 from verve.core.clock import load_anchor_date
 from verve.core.config import AppProfile
@@ -50,6 +52,18 @@ COMPANY_ANCHOR: Final = load_anchor_date(
 REDIS_IMAGE: Final = "redis:8-alpine"
 REDIS_PORT: Final = 6379
 
+# However pytest ends, even killed with no teardown, Ryuk (the reaper testcontainers starts next
+# to the first container) removes this session's containers within seconds. Ryuk reaches Docker
+# through a socket mounted into its own container, so the mount must name the socket as the
+# Docker daemon sees it: /var/run/docker.sock, on Linux and inside Docker Desktop alike. The
+# client's own path on a Mac (~/.docker/run/docker.sock) can't be mounted, and Ryuk would then
+# exit without removing anything. TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE still wins (rootless
+# Docker needs it). Each fixture that starts a container first calls `hold_reaper`, which makes
+# sure Ryuk has acknowledged this session (testcontainers itself never checks).
+testcontainers_config.ryuk_docker_socket = os.environ.get(
+    "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock"
+)
+
 
 @pytest.fixture(scope="session")
 def admin_url() -> Iterator[str]:
@@ -58,6 +72,7 @@ def admin_url() -> Iterator[str]:
     if url:
         yield url
         return
+    hold_reaper()
     container = PostgresContainer(
         POSTGRES_IMAGE,
         username="verve_admin",
@@ -76,6 +91,7 @@ def redis_url() -> Iterator[str]:
     if url:
         yield url
         return
+    hold_reaper()
     with RedisContainer(REDIS_IMAGE) as container:
         host = container.get_container_host_ip()
         yield f"redis://{host}:{container.get_exposed_port(REDIS_PORT)}/0"
