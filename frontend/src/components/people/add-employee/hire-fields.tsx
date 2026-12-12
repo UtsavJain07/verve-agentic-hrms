@@ -12,13 +12,9 @@ import { EMPLOYMENT_TYPE_LABELS } from "@/lib/people/labels";
 import { departmentsOptions, locationsOptions } from "@/lib/people/queries";
 import { ROLE_LABELS } from "@/lib/session/viewer";
 
-import {
-  EMPLOYMENT_TYPES,
-  GRADE_SUGGESTIONS,
-  ROLES,
-  type HireFormInput,
-  type HireFormValues,
-} from "./hire-schema";
+import { LadderGradeField } from "../grade-field";
+
+import { EMPLOYMENT_TYPES, ROLES, type HireFormInput, type HireFormValues } from "./hire-schema";
 import { ManagerPicker } from "./manager-picker";
 
 export type HireForm = UseFormReturn<HireFormInput, unknown, HireFormValues>;
@@ -66,19 +62,7 @@ export function HireFields({ form }: { form: HireForm }) {
 
       <FormSection legend="Their job">
         <TextField label="Job title" autoComplete="off" error={errors.title?.message} {...register("title")} />
-        <TextField
-          label="Grade"
-          autoComplete="off"
-          list={`${id}-grades`}
-          placeholder="L3"
-          error={errors.grade?.message}
-          {...register("grade")}
-        />
-        <datalist id={`${id}-grades`}>
-          {GRADE_SUGGESTIONS.map((grade) => (
-            <option key={grade} value={grade} />
-          ))}
-        </datalist>
+        <LadderGradeField error={errors.grade?.message} registration={register("grade")} />
         <SelectField
           label="Department"
           disabled={departments.isPending}

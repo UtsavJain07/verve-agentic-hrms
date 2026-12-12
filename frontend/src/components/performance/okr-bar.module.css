@@ -1,0 +1,52 @@
+/*
+ * A goal's or key result's progress: a fill that grows out of the left edge
+ * of its track. The fill is scaled, never resized, so only transform
+ * animates: on first view it grows from nothing on the tile spring's curve,
+ * and after a check-in it moves to the new value on the same curve. With
+ * reduced motion it fades in at its value and changes without moving.
+ */
+
+.track {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: var(--surface-3);
+  box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.1);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  background-color: var(--terracotta);
+  transform-origin: left center;
+  transform: scaleX(var(--progress, 0));
+  transition: transform var(--transition-duration-enter) var(--ease-tile);
+  animation: grow var(--transition-duration-hero) var(--ease-tile) backwards;
+  animation-delay: calc(var(--stagger, 0) * 45ms);
+}
+
+.done .fill {
+  background-color: var(--jade);
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+    animation-name: fade;
+    animation-duration: var(--transition-duration-ui);
+    animation-timing-function: ease-out;
+    animation-delay: 0ms;
+  }
+}

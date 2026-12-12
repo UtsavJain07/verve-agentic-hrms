@@ -6,6 +6,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
+import { LadderGradeField } from "@/components/people/grade-field";
+import { QueryProvider } from "@/components/providers/query-provider";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { TextField } from "@/components/ui/text-field";
 import { api } from "@/lib/api/client";
@@ -84,7 +86,9 @@ export default function EditEmployeeDialog({ employee, onClose, returnFocus }: E
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Job title" autoComplete="off" error={errors.title?.message} {...form.register("title")} />
-        <TextField label="Grade" autoComplete="off" error={errors.grade?.message} {...form.register("grade")} />
+        <QueryProvider>
+          <LadderGradeField current={employee.grade} error={errors.grade?.message} registration={form.register("grade")} />
+        </QueryProvider>
         <TextField
           label="Preferred name"
           optional

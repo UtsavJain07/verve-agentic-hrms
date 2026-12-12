@@ -1,7 +1,8 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 import type { EmployeeCard, EmployeeCreate, EmploymentType, Role } from "@/lib/api/types";
 import { parseSkills, skillsField } from "@/lib/people/skills";
+import { GRADE_REQUIRED } from "@/lib/performance/grades";
 
 /*
  * The "Add employee" form: its fields, the checks that run before anything
@@ -12,9 +13,6 @@ import { parseSkills, skillsField } from "@/lib/people/skills";
 
 export const EMPLOYMENT_TYPES = ["full_time", "part_time", "contract", "intern"] as const satisfies readonly EmploymentType[];
 export const ROLES = ["employee", "manager", "hr", "admin"] as const satisfies readonly Role[];
-
-/** The grades in use, offered as suggestions; any short label is accepted. */
-export const GRADE_SUGGESTIONS = ["L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "L9"] as const;
 
 /** The manager as the picker shows them; only the id is sent. */
 export type ManagerChoice = Pick<EmployeeCard, "id" | "name" | "code" | "title" | "tile_color">;
@@ -37,7 +35,8 @@ export const hireFormSchema = z.object({
     .max(254, "Keep this to 254 characters or fewer.")
     .regex(EMAIL_SHAPE, "Enter an email such as name@example.com."),
   title: requiredText(120, "Enter their job title."),
-  grade: requiredText(20, "Enter their grade, such as L3."),
+  // A list of the ladder's grades while it has any, else a short label (see components/people/grade-field.tsx).
+  grade: requiredText(20, GRADE_REQUIRED),
   department_id: z.string().min(1, "Choose a department."),
   location_id: z.string().min(1, "Choose an office."),
   manager: z.custom<ManagerChoice>().nullable(),

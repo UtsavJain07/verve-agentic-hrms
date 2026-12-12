@@ -1,7 +1,8 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 import type { Employee, EmployeeUpdate } from "@/lib/api/types";
 import { parseSkills, skillsField } from "@/lib/people/skills";
+import { GRADE_REQUIRED } from "@/lib/performance/grades";
 
 /*
  * HR corrects a person's record: the name they go by, title, grade, skills
@@ -14,7 +15,7 @@ const EMAIL_SHAPE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const editEmployeeSchema = z.object({
   preferred_name: z.string().trim().max(100, "Keep this to 100 characters or fewer."),
   title: z.string().trim().min(1, "Enter their job title.").max(120, "Keep this to 120 characters or fewer."),
-  grade: z.string().trim().min(1, "Enter their grade, such as L3.").max(20, "Keep this to 20 characters or fewer."),
+  grade: z.string().trim().min(1, GRADE_REQUIRED).max(20, "Keep this to 20 characters or fewer."),
   work_email: z
     .string()
     .trim()
