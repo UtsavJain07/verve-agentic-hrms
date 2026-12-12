@@ -18,6 +18,9 @@ export default defineConfig({
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/setup.ts"],
+    // Longer than the setup's 5-second wait for the page, so a test that waits too long reports
+    // what it was waiting for instead of a bare timeout.
+    testTimeout: 20_000,
     restoreMocks: true,
     unstubGlobals: true,
     unstubEnvs: true,

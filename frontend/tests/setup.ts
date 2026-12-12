@@ -1,7 +1,15 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 
 import { matchMedia, resetMediaQueries } from "./support/media";
+
+/*
+ * How long `findBy…` and `waitFor` keep trying. Drawers and dialogs load their
+ * code when first opened, and on a busy machine (CI, or every test file at once)
+ * that can take longer than the default second. A real failure still fails,
+ * only later.
+ */
+configure({ asyncUtilTimeout: 5000 });
 
 /*
  * Browser features jsdom lacks, replaced with small fakes. Only the jsdom
