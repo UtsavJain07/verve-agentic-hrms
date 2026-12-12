@@ -38,7 +38,7 @@ test("HR adds an employee, finds them in the directory and on the org chart unde
   await dialog.getByLabel("Last name", { exact: true }).fill(lastName);
   await dialog.getByRole("textbox", { name: "Work email" }).fill(email);
   await dialog.getByLabel("Job title", { exact: true }).fill("Data Analyst");
-  await dialog.getByLabel("Grade", { exact: true }).fill("L3");
+  await dialog.getByLabel("Grade", { exact: true }).selectOption("L3");
   await dialog.getByLabel("Department", { exact: true }).selectOption({ label: "Engineering" });
   await dialog.getByLabel("Office", { exact: true }).selectOption({ index: 1 });
   await dialog.getByRole("combobox", { name: "Manager (optional)" }).fill("Arjun");
