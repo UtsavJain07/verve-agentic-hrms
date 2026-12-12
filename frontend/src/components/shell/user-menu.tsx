@@ -12,7 +12,7 @@ import { initialsOf } from "@/lib/people/names";
 import { ROLE_LABELS } from "@/lib/session/viewer";
 import { cn } from "@/lib/utils";
 
-import { ADMIN_NAV, BOTTOM_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo } from "./navigation";
+import { ADMIN_NAV, BOTTOM_NAV, GROWTH_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo } from "./navigation";
 
 const ITEM =
   "flex h-10 w-full items-center gap-3 rounded-tile px-3 text-md text-fg-muted transition-colors duration-hover hover:bg-surface-3 hover:text-fg";
@@ -31,9 +31,14 @@ export function UserMenu() {
   const name = viewer.employee?.name ?? viewer.email;
   const color = viewer.employee?.tileColor ?? "#8c9bb0";
   // On phones, every page the bottom bar has no room for.
-  const extraLinks = [...WORKSPACE_NAV, ...visibleTo(viewer, TIME_NAV), ...visibleTo(viewer, ADMIN_NAV), ...SYSTEM_NAV].filter(
-    (link) => !BOTTOM_NAV.includes(link),
-  );
+  const extraLinks = [
+    ...WORKSPACE_NAV,
+    ...visibleTo(viewer, TIME_NAV),
+    ...visibleTo(viewer, PAY_NAV),
+    ...GROWTH_NAV,
+    ...visibleTo(viewer, ADMIN_NAV),
+    ...SYSTEM_NAV,
+  ].filter((link) => !BOTTOM_NAV.includes(link));
 
   /** Links navigate inside the app, so the open menu is closed by hand. */
   const close = () => menuRef.current?.hidePopover();

@@ -43,6 +43,86 @@ const MESSAGES: Record<string, ProblemMessage> = {
     title: "You are not clocked in",
     detail: "Clock in first, or you have already clocked out today.",
   },
+  "payroll-run-exists": {
+    title: "There is already a run for that month",
+    detail: "Each month has one payroll run. Open the existing one instead.",
+  },
+  "period-not-open": {
+    title: "Payroll is not open for that month",
+    detail: "Runs can be created for the current or the previous month only.",
+  },
+  "no-rules-for-period": {
+    title: "No payroll rules cover that month",
+    detail: "Pay can be computed only for a financial year with a verified rules file.",
+  },
+  "payroll-run-state": {
+    title: "The run has moved on",
+    detail: "Its status changed, so that step is not available now. Reload to see where it stands.",
+  },
+  "open-anomalies": {
+    title: "Some checks still need a look",
+    detail: "Fix or accept the run's high-severity anomalies first.",
+  },
+  "rules-changed": {
+    title: "The payroll rules have changed",
+    detail: "The run was computed under an earlier rules file. Compute it again before going on.",
+  },
+  "four-eyes": {
+    title: "Someone else must finalize this run",
+    detail: "The person who computed or submitted a run cannot also finalize it.",
+  },
+  "anomaly-not-open": {
+    title: "This anomaly is already settled",
+    detail: "It was accepted or fixed while you were looking.",
+  },
+  "record-final": {
+    title: "This record is final",
+    detail: "Finalized payroll records cannot be changed.",
+  },
+  "structure-invalid": {
+    title: "That salary structure does not add up",
+    detail: "Basic and allowances must fit inside the CTC.",
+  },
+  "compensation-date": {
+    title: "Choose another date for this pay change",
+    detail: "It must be on or after the joining date, and no earlier than the first day of last month.",
+  },
+  "bank-change-pending": {
+    title: "A bank change is already waiting",
+    detail: "HR has to decide it, or you can cancel it, before you ask for another.",
+  },
+  "unknown-grade": {
+    title: "That grade is not on the ladder",
+    detail: "Choose one of the company's grades.",
+  },
+  "cycle-state": {
+    title: "The review cycle has moved on",
+    detail: "Its status changed, so that step is not available now.",
+  },
+  "review-state": {
+    title: "This review has moved on",
+    detail: "The self review comes first, and a submitted review cannot be changed.",
+  },
+  "not-your-review": {
+    title: "This review is not yours to write",
+    detail: "Only the person being reviewed writes the self review.",
+  },
+  "ninebox-out-of-scope": {
+    title: "This person is outside your calibration",
+    detail: "You can place people in your own team, and never yourself.",
+  },
+  "announcement-state": {
+    title: "The announcement has moved on",
+    detail: "Its status changed, so that step is not available now. A published post keeps its audience and priority.",
+  },
+  "audience-invalid": {
+    title: "That audience does not exist",
+    detail: "Choose departments or locations from the list.",
+  },
+  "publish-in-past": {
+    title: "Pick a later time",
+    detail: "A scheduled post must go out at least a minute from now.",
+  },
   "validation-failed": {
     title: "Some details need another look",
     detail: "Check what you entered and try again.",

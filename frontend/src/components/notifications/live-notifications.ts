@@ -1,8 +1,10 @@
 import { api } from "@/lib/api/client";
+import type { SseMessage } from "@/lib/notifications/sse-parser";
 import { getQueryClient } from "@/lib/query-client";
-import { parseStreamNotification } from "@/lib/notifications/events";
-import { RESYNC_KEYS, invalidationsFor } from "@/lib/notifications/invalidation";
+import { PAYROLL_PROGRESS_EVENT, parsePayrollProgress, parseStreamNotification } from "@/lib/notifications/events";
+import { RESYNC_KEYS, invalidationsFor, payrollProgressInvalidation } from "@/lib/notifications/invalidation";
 import { ResumableEventSource } from "@/lib/notifications/resumable-event-source";
+import { publish } from "@/lib/notifications/stream-bus";
 import { useNotificationStore } from "@/lib/notifications/unread-store";
 
 /*
@@ -13,6 +15,8 @@ import { useNotificationStore } from "@/lib/notifications/unread-store";
  *   - reads the title out to screen readers;
  *   - marks the data the notification is about as stale, so open pages
  *     (the approvals inbox, the leave balances) fetch it again.
+ * A payroll run's progress marks the run as stale and goes on to the pages
+ * that follow it, through the stream bus.
  * After a reconnection it catches up the same way, since events may have
  * been missed while the stream was away.
  */
@@ -24,6 +28,15 @@ async function fetchUnreadCount(): Promise<number | null> {
     return data?.unread ?? null;
   } catch {
     return null;
+  }
+}
+
+/** Refetches the run that moved on, and tells the pages that follow it. */
+function payrollProgress(message: SseMessage): void {
+  const progress = parsePayrollProgress(message.data);
+  if (progress !== null) {
+    void getQueryClient().invalidateQueries({ queryKey: payrollProgressInvalidation(progress.run_id) });
+    publish(PAYROLL_PROGRESS_EVENT, progress);
   }
 }
 
@@ -54,6 +67,10 @@ export function startLiveNotifications(): () => void {
       }
     },
     onMessage: (message) => {
+      if (message.event === PAYROLL_PROGRESS_EVENT) {
+        payrollProgress(message);
+        return;
+      }
       if (message.event !== "notification") {
         return;
       }

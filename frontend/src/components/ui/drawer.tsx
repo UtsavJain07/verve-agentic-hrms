@@ -30,7 +30,7 @@ interface DrawerProps {
  * A panel that slides in over the page: from the right on wide screens, and
  * as a sheet from the bottom on phones. It is a modal dialog, so focus stays
  * inside until it closes, Escape closes it, and focus then goes back to where
- * it was.
+ * it was. It never prints: on paper only the page beneath shows.
  */
 export function Drawer({ eyebrow, title, description, onClose, returnFocus, onSubmit, footer, holdsInput = false, className, children }: DrawerProps) {
   const body = (
@@ -50,7 +50,7 @@ export function Drawer({ eyebrow, title, description, onClose, returnFocus, onSu
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-bg/70 backdrop-blur-sm data-[state=open]:animate-[fade-in_var(--transition-duration-ui)_ease-out]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-bg/70 backdrop-blur-sm data-[state=open]:animate-[fade-in_var(--transition-duration-ui)_ease-out] print:hidden" />
         <Dialog.Content
           onInteractOutside={holdsInput ? (event) => event.preventDefault() : undefined}
           onCloseAutoFocus={(event) => {
@@ -61,7 +61,7 @@ export function Drawer({ eyebrow, title, description, onClose, returnFocus, onSu
           }}
           className={cn(
             "enter-drawer fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col overflow-hidden rounded-t-card border-t border-grout-strong bg-surface-2 shadow-glaze",
-            "md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[min(32rem,100vw)] md:rounded-none md:rounded-l-card md:border-t-0 md:border-l",
+            "md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[min(32rem,100vw)] md:rounded-none md:rounded-l-card md:border-t-0 md:border-l print:hidden",
             className,
           )}
         >

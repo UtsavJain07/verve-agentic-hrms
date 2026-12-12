@@ -18,7 +18,7 @@ const WHAT_YOU_SEE: Record<Persona, string> = {
   priya: "The directory, your own profile and private details.",
   arjun: "Your team's profiles and their private details.",
   meera: "Hiring, every profile, the audit log.",
-  rohan: "People operations and the audit log.",
+  rohan: "People operations, finalizing payroll and the audit log.",
   kabir: "User accounts and roles, and audited pay reads.",
 };
 

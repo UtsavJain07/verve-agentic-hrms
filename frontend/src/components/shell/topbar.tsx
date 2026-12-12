@@ -35,8 +35,8 @@ function CurrentBreadcrumb() {
 /** The bar above every app page: where you are, search (⌘K), the theme switch, notifications and the account menu. */
 export function Topbar() {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-grout bg-bg/85 px-4 backdrop-blur-md sm:px-6 lg:px-10">
-      <BrandLink className="md:hidden" />
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-grout bg-bg/85 px-4 backdrop-blur-md sm:px-6 lg:px-10 print:hidden">
+      <BrandLink className="md:hidden" prefetch={false} />
       {/* Pages whose address holds an id learn it per request: until then the trail starts at "Workspace". */}
       <Suspense fallback={<Breadcrumb trail={[]} />}>
         <CurrentBreadcrumb />

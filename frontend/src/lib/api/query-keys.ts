@@ -13,6 +13,39 @@ export interface PeopleListParams {
   sort?: "name" | "code" | "join_date";
 }
 
+/** The filters of a payroll run's anomalies. */
+export interface AnomalyFilters {
+  status?: string;
+  severity?: string;
+}
+
+/** The filters of a payroll run's payslip table. */
+export interface RunPayslipsParams {
+  department?: string;
+  q?: string;
+}
+
+/** Whose payslips, for which financial year ("2026-27"). */
+export interface PayslipsParams {
+  employee?: string;
+  fy?: string;
+}
+
+/** Whose goals, for which review cycle. */
+export interface GoalsParams {
+  employee?: string;
+  cycle?: string;
+  scope?: "mine" | "team" | "all";
+}
+
+/** Which reviews of a cycle: your own, the ones you write, your team's or everyone's. */
+export type ReviewScope = "mine" | "to_write" | "team" | "all";
+
+/** Which announcements: published ones by default; drafts and scheduled ones for their managers. */
+export interface AnnouncementsParams {
+  status?: string;
+}
+
 export const queryKeys = {
   people: {
     all: ["people"] as const,
@@ -64,4 +97,41 @@ export const queryKeys = {
   },
   adminEmails: ["admin-emails"] as const,
   adminJobs: (status: string) => ["admin-jobs", status] as const,
+  payroll: {
+    all: ["payroll"] as const,
+    runs: ["payroll", "runs"] as const,
+    /** A run, and below it what is computed for it, so refetching the run refreshes them too. */
+    run: (id: string) => ["payroll", "run", id] as const,
+    summary: (id: string) => ["payroll", "run", id, "summary"] as const,
+    anomalies: (id: string, filters: AnomalyFilters) => ["payroll", "run", id, "anomalies", filters] as const,
+    runPayslips: (id: string, params: RunPayslipsParams) => ["payroll", "run", id, "payslips", params] as const,
+    structures: ["payroll", "structures"] as const,
+    rules: (fy: string) => ["payroll", "rules", fy] as const,
+  },
+  payslips: {
+    all: ["payslips"] as const,
+    list: (params: PayslipsParams) => ["payslips", "list", params] as const,
+    detail: (id: string) => ["payslips", "detail", id] as const,
+  },
+  bankChanges: ["bank-changes"] as const,
+  performance: {
+    all: ["performance"] as const,
+    cycles: ["performance", "cycles"] as const,
+    /** Every goal list and goal, to refresh them together. */
+    allGoals: ["performance", "goals"] as const,
+    goals: (params: GoalsParams) => ["performance", "goals", "list", params] as const,
+    goal: (id: string) => ["performance", "goals", "detail", id] as const,
+    /** Every review list and review, to refresh them together. */
+    allReviews: ["performance", "reviews"] as const,
+    reviews: (cycle: string, scope: ReviewScope) => ["performance", "reviews", "list", cycle, scope] as const,
+    review: (id: string) => ["performance", "reviews", "detail", id] as const,
+    /** One cycle's grid, for one department or (null) the whole company. */
+    ninebox: (cycle: string, department: string | null) => ["performance", "ninebox", cycle, department ?? "all"] as const,
+  },
+  announcements: {
+    all: ["announcements"] as const,
+    list: (params: AnnouncementsParams) => ["announcements", "list", params] as const,
+    detail: (id: string) => ["announcements", "detail", id] as const,
+  },
+  grades: ["grades"] as const,
 } as const;

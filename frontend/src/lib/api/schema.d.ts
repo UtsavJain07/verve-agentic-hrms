@@ -130,6 +130,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Announcements
+         * @description List the feed: the pinned post first, then the newest; or the posts of one status.
+         */
+        get: operations["list_announcements"];
+        put?: never;
+        /**
+         * Create Announcement
+         * @description Save a new post as a draft.
+         */
+        post: operations["create_announcement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements/{announcement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Announcement
+         * @description Return one post you may see, with its `ETag`.
+         */
+        get: operations["get_announcement"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Announcement
+         * @description Delete a draft; posts that went out are archived instead.
+         */
+        delete: operations["delete_announcement"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Announcement
+         * @description Change a post, or pin or unpin it; needs `If-Match` (audited).
+         */
+        patch: operations["update_announcement"];
+        trace?: never;
+    };
+    "/announcements/{announcement_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Announcement
+         * @description Take a scheduled or published post down; it loses its pin.
+         */
+        post: operations["archive_announcement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements/{announcement_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Announcement
+         * @description Publish a draft or scheduled post now, or schedule it for `publish_at`; pin it if asked.
+         */
+        post: operations["publish_announcement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements/{announcement_id}/reactions/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add Reaction
+         * @description React to a published post; doing it again changes nothing. Returns the counts.
+         */
+        put: operations["add_reaction"];
+        post?: never;
+        /**
+         * Remove Reaction
+         * @description Take a reaction back; doing it again changes nothing. Returns the counts.
+         */
+        delete: operations["remove_reaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/approvals": {
         parameters: {
             query?: never;
@@ -586,6 +702,26 @@ export interface paths {
         patch: operations["update_department"];
         trace?: never;
     };
+    "/grades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Grades
+         * @description List the grade ladder, lowest rank first; empty while grades are free text.
+         */
+        get: operations["list_grades"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -898,6 +1034,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/bank-account-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Bank Changes
+         * @description List your bank-account change requests, newest first.
+         */
+        get: operations["list_my_bank_changes"];
+        put?: never;
+        /**
+         * Request Bank Change
+         * @description Ask to be paid into another account; HR decides (409 while another request waits).
+         */
+        post: operations["request_bank_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/bank-account-changes/{change_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Bank Change
+         * @description Cancel your request while it waits for HR.
+         */
+        post: operations["cancel_bank_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/private": {
         parameters: {
             query?: never;
@@ -1042,6 +1222,354 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll/anomalies/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Payroll Anomalies
+         * @description Accept several anomalies with one note; each is accepted, or fails, on its own.
+         */
+        post: operations["accept_payroll_anomalies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/anomalies/{anomaly_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Payroll Anomaly
+         * @description Accept an open anomaly of a computed run, with a note.
+         */
+        post: operations["accept_payroll_anomaly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/rules/{fy}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payroll Rules
+         * @description Return a financial year's payroll rules as loaded, with their version and sources.
+         */
+        get: operations["get_payroll_rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Payroll Runs
+         * @description List payroll runs, newest month first.
+         */
+        get: operations["list_payroll_runs"];
+        put?: never;
+        /**
+         * Create Payroll Run
+         * @description Create the run of the current or the previous month, in `draft`.
+         */
+        post: operations["create_payroll_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payroll Run
+         * @description Return a run, with its `ETag` and the steps you may take.
+         */
+        get: operations["get_payroll_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Payroll Anomalies
+         * @description List a run's anomalies: high severity first, then by employee code.
+         */
+        get: operations["list_payroll_anomalies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/compute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute Payroll Run
+         * @description Compute a draft or computed run again, in the background; progress arrives by `/stream`.
+         */
+        post: operations["compute_payroll_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finalize Payroll Run
+         * @description Finalize a run in review and release its payslips; never by who computed or submitted it.
+         */
+        post: operations["finalize_payroll_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Payroll Run Paid
+         * @description Record that a finalized run has been paid.
+         */
+        post: operations["mark_payroll_run_paid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/payslips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Run Payslips
+         * @description List a run's payslips, by employee code.
+         */
+        get: operations["list_run_payslips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Payroll Run
+         * @description Take a run in review back to `draft`; its approval is cancelled.
+         */
+        post: operations["reopen_payroll_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/submit-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Payroll Run
+         * @description Send a computed run for review by another HR user (409 while a high anomaly is open).
+         */
+        post: operations["submit_payroll_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/runs/{run_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payroll Run Summary
+         * @description Return a run's totals, by department and by pay component.
+         */
+        get: operations["get_payroll_run_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/structures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Salary Structures
+         * @description List every salary structure, the default first, then by name.
+         */
+        get: operations["list_salary_structures"];
+        put?: never;
+        /**
+         * Create Salary Structure
+         * @description Add a salary structure; a new default replaces the old one.
+         */
+        post: operations["create_salary_structure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll/structures/{structure_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Salary Structure
+         * @description Change a salary structure; needs `If-Match`. Final payroll runs keep their figures.
+         */
+        patch: operations["update_salary_structure"];
+        trace?: never;
+    };
+    "/payslips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Payslips
+         * @description List someone's payslips, newest month first: yours once released, or anyone's (HR).
+         */
+        get: operations["list_payslips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payslips/{payslip_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payslip
+         * @description Return a payslip in full: the person as they were, every line and the tax projection.
+         */
+        get: operations["get_payslip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people": {
         parameters: {
             query?: never;
@@ -1105,7 +1633,14 @@ export interface paths {
          */
         get: operations["list_compensation"];
         put?: never;
-        post?: never;
+        /**
+         * Create Compensation
+         * @description Record a pay revision (HR) from a date; the history keeps every earlier one.
+         *
+         *     It starts on or after the join date and not before the first day of the previous month;
+         *     without a structure, the default one splits it when payroll is computed.
+         */
+        post: operations["create_compensation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1195,6 +1730,304 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/performance/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Review Cycles
+         * @description List the review cycles, the latest half first.
+         */
+        get: operations["list_review_cycles"];
+        put?: never;
+        /**
+         * Create Review Cycle
+         * @description Create the review cycle of a half year as a draft (HR); one per half.
+         */
+        post: operations["create_review_cycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/cycles/{cycle_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Review Cycle
+         * @description Rename a cycle, or change a draft's due dates (HR); needs `If-Match`.
+         */
+        patch: operations["update_review_cycle"];
+        trace?: never;
+    };
+    "/performance/cycles/{cycle_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Review Cycle
+         * @description Open a draft cycle (HR): everyone working here who joined by its last day gets a review.
+         *
+         *     Each reviewer is the person's manager at that moment; HR reviews those without one.
+         */
+        post: operations["activate_review_cycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/cycles/{cycle_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Review Cycle
+         * @description Close an active cycle (HR): it takes no more reviews.
+         */
+        post: operations["close_review_cycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/cycles/{cycle_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reviews
+         * @description List the reviews of a cycle, by the reviewee's name.
+         */
+        get: operations["list_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Goals
+         * @description List goals with their key results and progress, the soonest due first.
+         */
+        get: operations["list_goals"];
+        put?: never;
+        /**
+         * Create Goal
+         * @description Set a goal for yourself, someone in your reporting subtree, or (HR) anyone.
+         */
+        post: operations["create_goal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/goals/{goal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Goal
+         * @description Return one goal with its key results, with its `ETag`.
+         */
+        get: operations["get_goal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Goal
+         * @description Change a goal, or mark it done or dropped; needs `If-Match`.
+         */
+        patch: operations["update_goal"];
+        trace?: never;
+    };
+    "/performance/goals/{goal_id}/key-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Key Result
+         * @description Add a key result to a goal.
+         */
+        post: operations["create_key_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/key-results/{key_result_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Key Result
+         * @description Change a key result; a check-in sends only `current_value`. Needs `If-Match`.
+         */
+        patch: operations["update_key_result"];
+        trace?: never;
+    };
+    "/performance/ninebox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ninebox
+         * @description Return the 9-box of a cycle: your reporting subtree, or (HR and admins) everyone.
+         */
+        get: operations["get_ninebox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/ninebox/{cycle_id}/{employee_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Place On Ninebox
+         * @description Place someone on the 9-box, or move them (audited).
+         *
+         *     Moving someone already placed needs `If-Match` with the placement's version.
+         */
+        put: operations["place_on_ninebox"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review
+         * @description Return one review, with its `ETag`.
+         */
+        get: operations["get_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/reviews/{review_id}/manager": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Manager Review
+         * @description Submit the reviewer's assessment, which completes the review; the reviewee is told.
+         *
+         *     The reviewer submits it, or HR when the person has no reviewer or the reviewer has left.
+         */
+        post: operations["submit_manager_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/reviews/{review_id}/self": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Self Review
+         * @description Submit your own assessment; your reviewer (or HR) is told.
+         */
+        post: operations["submit_self_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stream": {
         parameters: {
             query?: never;
@@ -1204,7 +2037,7 @@ export interface paths {
         };
         /**
          * Stream Events
-         * @description Stream your new notifications as server-sent events, for up to ten minutes.
+         * @description Stream your new notifications and payroll progress as server-sent events (ten minutes).
          */
         get: operations["stream_events"];
         put?: never;
@@ -1351,6 +2184,178 @@ export interface components {
             role?: components["schemas"]["Role"] | null;
         };
         /**
+         * Announcement
+         * @description A company announcement.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         title: Its title.
+         *         body_md: Its text, in Markdown.
+         *         priority: `normal` or `important`; important posts also notify their audience.
+         *         pinned: Whether it is the pinned post (or, while scheduled, will be once it is out).
+         *         audience: `everyone`, `departments` or `locations`.
+         *         audience_ids: The departments or offices it is for; empty for everyone.
+         *         audience_names: Their names, in the same order.
+         *         status: `draft`, `scheduled`, `published` or `archived`.
+         *         publish_at: When a scheduled post goes out.
+         *         published_at: When it went out.
+         *         author: Who wrote it, if they are an employee.
+         *         reactions: The reactions it has, one entry per kind that anyone used.
+         *         created_at: When it was written.
+         *         updated_at: When it last changed.
+         *         version: For `If-Match`.
+         */
+        Announcement: {
+            audience: components["schemas"]["AudienceKind"];
+            /** Audience Ids */
+            audience_ids: string[];
+            /** Audience Names */
+            audience_names: string[];
+            author: components["schemas"]["EmployeeCard"] | null;
+            /** Body Md */
+            body_md: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Pinned */
+            pinned: boolean;
+            priority: components["schemas"]["AnnouncementPriority"];
+            /** Publish At */
+            publish_at: string | null;
+            /** Published At */
+            published_at: string | null;
+            /** Reactions */
+            reactions: components["schemas"]["ReactionCount"][];
+            status: components["schemas"]["AnnouncementStatus"];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * AnnouncementCreate
+         * @description A new post, saved as a draft; publishing (now or later) and pinning come next.
+         *
+         *     Attributes:
+         *         title: Its title, 3 to 140 characters.
+         *         body_md: Its text in Markdown, up to 20,000 characters.
+         *         priority: `important` also notifies the audience when it is published.
+         *         audience: Who it is for.
+         *         audience_ids: The departments (or offices) it is for; empty for everyone.
+         */
+        AnnouncementCreate: {
+            /** @default everyone */
+            audience: components["schemas"]["AudienceKind"];
+            /**
+             * Audience Ids
+             * @description The departments or offices the post is for; empty for everyone.
+             */
+            audience_ids?: string[];
+            /** Body Md */
+            body_md: string;
+            /** @default normal */
+            priority: components["schemas"]["AnnouncementPriority"];
+            /** Title */
+            title: string;
+        };
+        /**
+         * AnnouncementPriority
+         * @description How much a post matters: an important one also notifies its audience.
+         * @enum {string}
+         */
+        AnnouncementPriority: "normal" | "important";
+        /**
+         * AnnouncementStatus
+         * @description Where a post stands: being written, waiting for its time, out, or taken down.
+         * @enum {string}
+         */
+        AnnouncementStatus: "draft" | "scheduled" | "published" | "archived";
+        /**
+         * AnnouncementUpdate
+         * @description Changes to a post; only the fields sent change.
+         *
+         *     The audience and the priority change only before the post is published. The pin applies to
+         *     scheduled and published posts: pinning one unpins the current pinned post.
+         *
+         *     Attributes:
+         *         title: Its title.
+         *         body_md: Its text.
+         *         priority: `normal` or `important`.
+         *         pinned: Whether it is the pinned post.
+         *         audience: Who it is for; send `audience_ids` with it.
+         *         audience_ids: The departments or offices it is for.
+         */
+        AnnouncementUpdate: {
+            audience?: components["schemas"]["AudienceKind"] | null;
+            /** Audience Ids */
+            audience_ids?: string[] | null;
+            /** Body Md */
+            body_md?: string | null;
+            /** Pinned */
+            pinned?: boolean | null;
+            priority?: components["schemas"]["AnnouncementPriority"] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * AnomalyAccept
+         * @description Accepting an open anomaly of a computed run (HR).
+         *
+         *     Attributes:
+         *         note: Why it is fine, 10-500 characters.
+         */
+        AnomalyAccept: {
+            /** Note */
+            note: string;
+        };
+        /**
+         * AnomalyCounts
+         * @description Open anomalies of a run, by severity.
+         *
+         *     Attributes:
+         *         high: Open high-severity anomalies; while there are any the run cannot go to review.
+         *         medium: Open medium-severity anomalies.
+         *         low: Open low-severity anomalies.
+         */
+        AnomalyCounts: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Medium */
+            medium: number;
+        };
+        /**
+         * AnomalyRule
+         * @description Why a person's payslip of a run looks unusual.
+         * @enum {string}
+         */
+        AnomalyRule: "net_change" | "net_not_positive" | "lop_over" | "tds_jump" | "esi_flip" | "missing_bank" | "proration_mismatch" | "compute_error";
+        /**
+         * AnomalySeverity
+         * @description How much an anomaly matters; an open `high` one blocks sending the run for review.
+         * @enum {string}
+         */
+        AnomalySeverity: "low" | "medium" | "high";
+        /**
+         * AnomalyStatus
+         * @description Where an anomaly stands: still to look at, accepted with a note, or gone on a recompute.
+         * @enum {string}
+         */
+        AnomalyStatus: "open" | "accepted" | "fixed";
+        /**
          * AppProfile
          * @description The settings profile of a running process.
          * @enum {string}
@@ -1376,11 +2381,14 @@ export interface components {
          *         created_at: When it was opened.
          *         leave: The leave request, for leave approvals.
          *         regularisation: The correction, for attendance corrections.
+         *         payroll_run: The run, for payroll approvals.
+         *         bank_change: The change, for bank-account changes.
          *         version: For `If-Match`.
          */
         Approval: {
             approver: components["schemas"]["EmployeeCard"] | null;
             approver_rule: components["schemas"]["ApproverRule"];
+            bank_change?: components["schemas"]["BankChangeSubject"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1404,6 +2412,7 @@ export interface components {
             id: string;
             kind: components["schemas"]["ApprovalKind"];
             leave?: components["schemas"]["LeaveSubject"] | null;
+            payroll_run?: components["schemas"]["PayrollRunSubject"] | null;
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
             status: components["schemas"]["ApprovalStatus"];
@@ -1426,6 +2435,7 @@ export interface components {
         ApprovalDetail: {
             approver: components["schemas"]["EmployeeCard"] | null;
             approver_rule: components["schemas"]["ApproverRule"];
+            bank_change?: components["schemas"]["BankChangeSubject"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1450,6 +2460,7 @@ export interface components {
             impact?: components["schemas"]["ImpactBrief"] | null;
             kind: components["schemas"]["ApprovalKind"];
             leave?: components["schemas"]["LeaveSubject"] | null;
+            payroll_run?: components["schemas"]["PayrollRunSubject"] | null;
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
             status: components["schemas"]["ApprovalStatus"];
@@ -1565,6 +2576,12 @@ export interface components {
          * @enum {string}
          */
         AttendanceStatus: "present" | "wfh" | "half_day" | "absent" | "on_leave" | "holiday" | "weekend" | "needs_regularisation";
+        /**
+         * AudienceKind
+         * @description Who a post is for: everyone, some departments, or some offices.
+         * @enum {string}
+         */
+        AudienceKind: "everyone" | "departments" | "locations";
         /**
          * AuditActor
          * @description Who made a change.
@@ -1722,6 +2739,158 @@ export interface components {
             items: components["schemas"]["Balance"][];
             /** Year */
             year: number;
+        };
+        /**
+         * BankChangeCreate
+         * @description A request to be paid into another bank account; HR decides it.
+         *
+         *     Attributes:
+         *         account_number: The new account number, 9-18 digits. Only its masked form is kept.
+         *         reason: Why, for HR.
+         */
+        BankChangeCreate: {
+            /** Account Number */
+            account_number: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * BankChangeRequest
+         * @description A bank-account change request.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         employee_id: The person.
+         *         account_masked: The new account number, all but its last four digits masked.
+         *         reason: Why.
+         *         status: Where it stands.
+         *         decided_by: Who approved or rejected it.
+         *         decided_at: When it was approved, rejected or cancelled.
+         *         created_at: When it was asked for.
+         *         version: Its version.
+         */
+        BankChangeRequest: {
+            /** Account Masked */
+            account_masked: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            decided_by: components["schemas"]["UserRef"] | null;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string | null;
+            status: components["schemas"]["BankChangeStatus"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * BankChangeStatus
+         * @description Where a bank-account change request stands.
+         * @enum {string}
+         */
+        BankChangeStatus: "pending" | "approved" | "rejected" | "cancelled";
+        /**
+         * BankChangeSubject
+         * @description The bank-account change an approval decides.
+         *
+         *     Attributes:
+         *         account_masked: The new account number, all but its last four digits masked.
+         *         reason: Why the person asks.
+         *         status: Where the request stands.
+         */
+        BankChangeSubject: {
+            /** Account Masked */
+            account_masked: string;
+            /** Reason */
+            reason: string | null;
+            status: components["schemas"]["BankChangeStatus"];
+        };
+        /**
+         * BulkAnomalyAccept
+         * @description Accepting several anomalies with one note; each is accepted, or fails, on its own.
+         *
+         *     Attributes:
+         *         items: The anomalies, with the versions that were read.
+         *         note: Why they are fine, 10-500 characters.
+         */
+        BulkAnomalyAccept: {
+            /** Items */
+            items: components["schemas"]["BulkAnomalyItem"][];
+            /** Note */
+            note: string;
+        };
+        /**
+         * BulkAnomalyItem
+         * @description One anomaly of a bulk accept, with the version that was read.
+         *
+         *     Attributes:
+         *         id: The anomaly.
+         *         version: Its version when it was read.
+         */
+        BulkAnomalyItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * BulkAnomalyItemResult
+         * @description What happened to one anomaly of a bulk accept.
+         *
+         *     Attributes:
+         *         id: The anomaly.
+         *         status: The HTTP status the same accept alone would have had.
+         *         anomaly: The accepted anomaly, when it succeeded.
+         *         problem_type: The problem type, when it failed, such as
+         *             `urn:verve:problem:anomaly-not-open`.
+         *         detail: What went wrong, when it failed.
+         */
+        BulkAnomalyItemResult: {
+            anomaly?: components["schemas"]["PayrollAnomaly"] | null;
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Problem Type */
+            problem_type?: string | null;
+            /** Status */
+            status: number;
+        };
+        /**
+         * BulkAnomalyResult
+         * @description The results of a bulk accept, in the order of the request.
+         *
+         *     Attributes:
+         *         results: One result per item.
+         *         succeeded: How many were accepted.
+         *         failed: How many were not.
+         */
+        BulkAnomalyResult: {
+            /** Failed */
+            failed: number;
+            /** Results */
+            results: components["schemas"]["BulkAnomalyItemResult"][];
+            /** Succeeded */
+            succeeded: number;
         };
         /**
          * BulkDecisionRequest
@@ -1882,6 +3051,8 @@ export interface components {
          *         annual_ctc: Annual cost to company, as a decimal string such as `"1850000.00"`.
          *         currency: ISO 4217 currency code.
          *         reason: Why the pay changed.
+         *         structure: The salary structure that splits it; `null` means whichever structure is
+         *             the default when payroll is computed.
          */
         Compensation: {
             /** Annual Ctc */
@@ -1900,7 +3071,66 @@ export interface components {
             id: string;
             /** Reason */
             reason: string;
+            structure?: components["schemas"]["StructureRef"] | null;
         };
+        /**
+         * CompensationCreate
+         * @description A new pay revision (HR); the history keeps every earlier one.
+         *
+         *     Attributes:
+         *         effective_from: The first day it applies: on or after the join date, and not before
+         *             the first day of the previous month.
+         *         annual_ctc: Annual cost to company in rupees, such as `"1850000.00"`.
+         *         structure_id: An active salary structure; left out, the default one applies.
+         *         reason: Why the pay changes, such as `annual revision`.
+         */
+        CompensationCreate: {
+            /** Annual Ctc */
+            annual_ctc: number | string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Reason */
+            reason: string;
+            /** Structure Id */
+            structure_id?: string | null;
+        };
+        /**
+         * ComponentTotal
+         * @description A run's total of one payslip line, such as `BASIC` or `PF_EE`.
+         *
+         *     Attributes:
+         *         kind: Earning, deduction or employer contribution.
+         *         code: The line's code.
+         *         label: Its label.
+         *         employees: Payslips with the line.
+         *         amount: The total.
+         */
+        ComponentTotal: {
+            /** Amount */
+            amount: string;
+            /** Code */
+            code: string;
+            /** Employees */
+            employees: number;
+            kind: components["schemas"]["LineKind"];
+            /** Label */
+            label: string;
+        };
+        /**
+         * CycleKind
+         * @description Which half of the year a review cycle covers: January to June, or July to December.
+         * @enum {string}
+         */
+        CycleKind: "h1" | "h2";
+        /**
+         * CycleStatus
+         * @description Where a review cycle stands: being prepared, open for reviews, or over.
+         * @enum {string}
+         */
+        CycleStatus: "draft" | "active" | "closed";
         /**
          * DashboardSummary
          * @description The Command Center's headline numbers; all of them are public directory facts.
@@ -2044,6 +3274,42 @@ export interface components {
             department: components["schemas"]["DepartmentRef"];
             /** Headcount */
             headcount: number;
+        };
+        /**
+         * DepartmentPay
+         * @description A run's totals for one department.
+         *
+         *     Attributes:
+         *         department_id: The department, as it was on the payslips.
+         *         department_name: Its name then.
+         *         employees: Payslips.
+         *         gross: Gross pay.
+         *         deductions: Deductions.
+         *         net: Net pay.
+         *         employer: The employer's contributions.
+         *         ctc: The month's cost within CTC: gross pay plus the employer contributions inside CTC
+         *             (the employer's ESI share is paid on top).
+         */
+        DepartmentPay: {
+            /** Ctc */
+            ctc: string;
+            /** Deductions */
+            deductions: string;
+            /**
+             * Department Id
+             * Format: uuid
+             */
+            department_id: string;
+            /** Department Name */
+            department_name: string;
+            /** Employees */
+            employees: number;
+            /** Employer */
+            employer: string;
+            /** Gross */
+            gross: string;
+            /** Net */
+            net: string;
         };
         /**
          * DepartmentRef
@@ -2399,6 +3665,131 @@ export interface components {
             reason: string;
         };
         /**
+         * Goal
+         * @description Someone's goal and its key results.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         employee: Whose goal it is.
+         *         cycle_id: The review cycle it counts towards, if any.
+         *         title: What is to be achieved.
+         *         description: More about it.
+         *         status: `active`, `done` or `dropped`.
+         *         due_on: When it should be achieved.
+         *         progress: The mean progress of its key results, `"0.0"` to `"100.0"`.
+         *         key_results: Its key results, in order.
+         *         can_edit: Whether you may change it and its key results: it is yours, someone's in your
+         *             reporting subtree, or you are in HR.
+         *         created_at: When it was set.
+         *         updated_at: When it last changed.
+         *         version: For `If-Match`.
+         */
+        Goal: {
+            /** Can Edit */
+            can_edit: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Cycle Id */
+            cycle_id: string | null;
+            /** Description */
+            description: string | null;
+            /** Due On */
+            due_on: string | null;
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Key Results */
+            key_results: components["schemas"]["KeyResult"][];
+            /** Progress */
+            progress: string;
+            status: components["schemas"]["GoalStatus"];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * GoalCreate
+         * @description A new goal, for yourself, someone in your reporting subtree, or (HR) anyone.
+         *
+         *     Key results are added to it afterwards, one by one.
+         *
+         *     Attributes:
+         *         title: What is to be achieved.
+         *         description: More about it.
+         *         employee_id: Whose goal it is; yours when left out.
+         *         cycle_id: The review cycle it counts towards, if any.
+         *         due_on: When it should be achieved.
+         */
+        GoalCreate: {
+            /** Cycle Id */
+            cycle_id?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Due On */
+            due_on?: string | null;
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * GoalStatus
+         * @description Whether a goal is being worked on, achieved, or given up.
+         * @enum {string}
+         */
+        GoalStatus: "active" | "done" | "dropped";
+        /**
+         * GoalUpdate
+         * @description Changes to a goal. Goals are never deleted: a goal given up is `dropped`.
+         *
+         *     Attributes:
+         *         title: What is to be achieved.
+         *         description: More about it; `null` clears it.
+         *         cycle_id: The review cycle it counts towards; `null` clears it.
+         *         due_on: When it should be achieved; `null` clears it.
+         *         status: `active`, `done` or `dropped`.
+         */
+        GoalUpdate: {
+            /** Cycle Id */
+            cycle_id?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Due On */
+            due_on?: string | null;
+            status?: components["schemas"]["GoalStatus"] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * Grade
+         * @description A grade of the ladder.
+         *
+         *     Attributes:
+         *         code: The grade, such as `L4`.
+         *         rank: Its place on the ladder: a higher rank is a more senior grade.
+         *         name: What the grade is called.
+         */
+        Grade: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Rank */
+            rank: number;
+        };
+        /**
          * Half
          * @description A half of a working day.
          * @enum {string}
@@ -2534,6 +3925,102 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
             /** Workers */
             workers: number;
+        };
+        /**
+         * KeyResult
+         * @description A measurable result of a goal.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         goal_id: Its goal.
+         *         title: What is measured.
+         *         start_value: Where it started.
+         *         target_value: Where it should get to.
+         *         current_value: Where it is now.
+         *         unit: The unit of the values, such as `%` or `deals`.
+         *         sort_order: Its place among the goal's key results.
+         *         progress: How far it has come from start to target, `"0.0"` to `"100.0"`.
+         *         version: For `If-Match`.
+         */
+        KeyResult: {
+            /** Current Value */
+            current_value: string;
+            /**
+             * Goal Id
+             * Format: uuid
+             */
+            goal_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Progress */
+            progress: string;
+            /** Sort Order */
+            sort_order: number;
+            /** Start Value */
+            start_value: string;
+            /** Target Value */
+            target_value: string;
+            /** Title */
+            title: string;
+            /** Unit */
+            unit: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * KeyResultCreate
+         * @description A new key result of a goal.
+         *
+         *     Attributes:
+         *         title: What is measured.
+         *         start_value: Where it starts.
+         *         target_value: Where it should get to; it must differ from the start.
+         *         current_value: Where it is now; the start value when left out.
+         *         unit: The unit of the values.
+         *         sort_order: Its place among the goal's key results; after the others when left out.
+         */
+        KeyResultCreate: {
+            /** Current Value */
+            current_value?: number | string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Start Value */
+            start_value: number | string;
+            /** Target Value */
+            target_value: number | string;
+            /** Title */
+            title: string;
+            /** Unit */
+            unit?: string | null;
+        };
+        /**
+         * KeyResultUpdate
+         * @description Changes to a key result; a check-in sends only `current_value`.
+         *
+         *     Attributes:
+         *         title: What is measured.
+         *         start_value: Where it started.
+         *         target_value: Where it should get to; it must still differ from the start.
+         *         current_value: Where it is now.
+         *         unit: The unit; `null` clears it.
+         *         sort_order: Its place among the goal's key results.
+         */
+        KeyResultUpdate: {
+            /** Current Value */
+            current_value?: number | string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Start Value */
+            start_value?: number | string | null;
+            /** Target Value */
+            target_value?: number | string | null;
+            /** Title */
+            title?: string | null;
+            /** Unit */
+            unit?: string | null;
         };
         /**
          * LeaveApplication
@@ -2892,6 +4379,12 @@ export interface components {
             ref_type: string | null;
         };
         /**
+         * LineKind
+         * @description What a payslip line is: pay earned, an amount deducted, or the employer's contribution.
+         * @enum {string}
+         */
+        LineKind: "earning" | "deduction" | "employer";
+        /**
          * LiveResponse
          * @description The process is up.
          */
@@ -3026,6 +4519,23 @@ export interface components {
             name: string;
         };
         /**
+         * ManagerReviewSubmit
+         * @description The reviewer's assessment, which completes the review.
+         *
+         *     Attributes:
+         *         rating: Their rating, 1 to 5.
+         *         text: Their assessment, 20 to 5,000 characters.
+         */
+        ManagerReviewSubmit: {
+            /**
+             * Rating
+             * @description 1 (lowest) to 5 (highest).
+             */
+            rating: number;
+            /** Text */
+            text: string;
+        };
+        /**
          * Me
          * @description The signed-in user.
          *
@@ -3093,6 +4603,115 @@ export interface components {
             /** Latency Ms */
             latency_ms: number | null;
             status: components["schemas"]["CheckStatus"];
+        };
+        /**
+         * NineBox
+         * @description The 9-box of a cycle, as far as you may see it.
+         *
+         *     Managers see their reporting subtree, HR and admins everyone; nobody is on their own board.
+         *
+         *     Attributes:
+         *         cycle_id: The cycle.
+         *         department_id: The department it is limited to, if any.
+         *         placements: The people placed.
+         *         unplaced: The people reviewed in the cycle and not placed yet.
+         */
+        NineBox: {
+            /**
+             * Cycle Id
+             * Format: uuid
+             */
+            cycle_id: string;
+            /** Department Id */
+            department_id: string | null;
+            /** Placements */
+            placements: components["schemas"]["NineBoxPlacement"][];
+            /** Unplaced */
+            unplaced: components["schemas"]["NineBoxCandidate"][];
+        };
+        /**
+         * NineBoxCandidate
+         * @description Someone reviewed in the cycle who is not on the 9-box yet.
+         *
+         *     Attributes:
+         *         employee: Who.
+         *         suggested_performance: The performance their completed review suggests (a manager's
+         *             rating of 1-2 is 1, 3 is 2, 4-5 is 3); `null` until it is completed.
+         *         can_place: Whether you may place them.
+         */
+        NineBoxCandidate: {
+            /** Can Place */
+            can_place: boolean;
+            employee: components["schemas"]["EmployeeCard"];
+            /** Suggested Performance */
+            suggested_performance: number | null;
+        };
+        /**
+         * NineBoxPlace
+         * @description Where to place someone, or move them to.
+         *
+         *     Attributes:
+         *         performance: Performance, 1 (low) to 3 (high).
+         *         potential: Potential, 1 (low) to 3 (high).
+         *         note: Why; kept as it is when left out, cleared by `null`.
+         */
+        NineBoxPlace: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Performance
+             * @description 1 (low), 2 (moderate) or 3 (high).
+             */
+            performance: number;
+            /**
+             * Potential
+             * @description 1 (low), 2 (moderate) or 3 (high).
+             */
+            potential: number;
+        };
+        /**
+         * NineBoxPlacement
+         * @description Where someone sits on the 9-box of a cycle.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         cycle_id: The cycle.
+         *         employee: Who is placed.
+         *         performance: Performance, across the grid: 1 (low) to 3 (high).
+         *         potential: Potential, up the grid: 1 (low) to 3 (high).
+         *         note: Why, for the calibration discussion.
+         *         can_place: Whether you may move them: they are in your reporting subtree, or you are in
+         *             HR.
+         *         placed_at: When they were placed or last moved.
+         *         version: For `If-Match`.
+         */
+        NineBoxPlacement: {
+            /** Can Place */
+            can_place: boolean;
+            /**
+             * Cycle Id
+             * Format: uuid
+             */
+            cycle_id: string;
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            /** Performance */
+            performance: number;
+            /**
+             * Placed At
+             * Format: date-time
+             */
+            placed_at: string;
+            /** Potential */
+            potential: number;
+            /** Version */
+            version: number;
         };
         /**
          * NotificationItem
@@ -3213,6 +4832,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[Announcement] */
+        Page_Announcement_: {
+            /** Items */
+            items: components["schemas"]["Announcement"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[Approval] */
         Page_Approval_: {
             /** Items */
@@ -3241,6 +4867,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[Goal] */
+        Page_Goal_: {
+            /** Items */
+            items: components["schemas"]["Goal"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[Job] */
         Page_Job_: {
             /** Items */
@@ -3262,6 +4895,34 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[PayrollRun] */
+        Page_PayrollRun_: {
+            /** Items */
+            items: components["schemas"]["PayrollRun"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[PayslipListItem] */
+        Page_PayslipListItem_: {
+            /** Items */
+            items: components["schemas"]["PayslipListItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[Review] */
+        Page_Review_: {
+            /** Items */
+            items: components["schemas"]["Review"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[RunPayslipRow] */
+        Page_RunPayslipRow_: {
+            /** Items */
+            items: components["schemas"]["RunPayslipRow"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * PasswordChange
          * @description A new password.
@@ -3277,6 +4938,444 @@ export interface components {
             new_password: string;
         };
         /**
+         * PayrollAction
+         * @description A step on a run that the caller may take now.
+         * @enum {string}
+         */
+        PayrollAction: "compute" | "submit_review" | "finalize" | "reopen" | "mark_paid";
+        /**
+         * PayrollAnomaly
+         * @description Something unusual about a person's pay in a run, for HR to look at.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         run_id: The run.
+         *         employee: The person.
+         *         rule: The rule that found it.
+         *         severity: How much it matters; an open `high` one keeps the run from review.
+         *         details: The numbers behind it, as strings: decimals such as `"0.25"`, `"true"` or
+         *             `"false"`, and whole numbers.
+         *         status: Open, accepted with a note, or fixed by a recompute.
+         *         note: Why it was accepted.
+         *         accepted_by: Who accepted it.
+         *         accepted_at: When.
+         *         version: For `If-Match`.
+         */
+        PayrollAnomaly: {
+            /** Accepted At */
+            accepted_at: string | null;
+            accepted_by: components["schemas"]["UserRef"] | null;
+            /** Details */
+            details: {
+                [key: string]: string;
+            };
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            rule: components["schemas"]["AnomalyRule"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            severity: components["schemas"]["AnomalySeverity"];
+            status: components["schemas"]["AnomalyStatus"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * PayrollRuleSource
+         * @description An official source the rules cite.
+         *
+         *     Attributes:
+         *         id: The id rules name it by.
+         *         title: Its title.
+         *         url: Where it is published.
+         *         checked_on: When it was last checked.
+         */
+        PayrollRuleSource: {
+            /**
+             * Checked On
+             * Format: date
+             */
+            checked_on: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * PayrollRules
+         * @description One financial year's payroll rules, as loaded from its rules file.
+         *
+         *     Attributes:
+         *         fy: The financial year, such as `FY2026-27`.
+         *         version: The rules version payslips record.
+         *         effective_from: Its first day.
+         *         effective_to: Its last day.
+         *         sources: The official sources the rules cite.
+         *         rules: The whole parsed rules file.
+         */
+        PayrollRules: {
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /**
+             * Effective To
+             * Format: date
+             */
+            effective_to: string;
+            /** Fy */
+            fy: string;
+            /** Rules */
+            rules: {
+                [key: string]: unknown;
+            };
+            /** Sources */
+            sources: components["schemas"]["PayrollRuleSource"][];
+            /** Version */
+            version: string;
+        };
+        /**
+         * PayrollRun
+         * @description One month's payroll: where it stands, who did what and when, and what the caller may do.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         period: The month, such as `2026-10`.
+         *         fy: Its financial year, such as `FY2026-27`.
+         *         status: Where it stands; `finalized` and `paid` are final.
+         *         rules_version: The rules version of its latest results.
+         *         people: How many payslips its latest results hold.
+         *         progress_done: People computed so far while it is `computing`.
+         *         progress_total: People the running compute covers.
+         *         last_error: Why the latest compute failed, if it did.
+         *         open_anomalies: Open anomalies of its latest results, by severity.
+         *         allowed_actions: The steps the caller may take now. Data checks, such as open
+         *             high-severity anomalies, are made when the step is taken.
+         *         created_by: Who created it.
+         *         created_at: When.
+         *         compute_requested_at: When the latest compute was asked for.
+         *         computed_by: Who asked for the latest compute.
+         *         computed_at: When its results were written.
+         *         submitted_by: Who sent it for review.
+         *         submitted_at: When.
+         *         finalized_by: Who finalized it; never who computed or submitted it.
+         *         finalized_at: When; payslips are released to the people then.
+         *         paid_by: Who marked it paid.
+         *         paid_at: When.
+         *         version: For `If-Match`.
+         */
+        PayrollRun: {
+            /** Allowed Actions */
+            allowed_actions: components["schemas"]["PayrollAction"][];
+            /** Compute Requested At */
+            compute_requested_at: string | null;
+            /** Computed At */
+            computed_at: string | null;
+            computed_by: components["schemas"]["UserRef"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["UserRef"];
+            /** Finalized At */
+            finalized_at: string | null;
+            finalized_by: components["schemas"]["UserRef"] | null;
+            /** Fy */
+            fy: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Error */
+            last_error: string | null;
+            open_anomalies: components["schemas"]["AnomalyCounts"];
+            /** Paid At */
+            paid_at: string | null;
+            paid_by: components["schemas"]["UserRef"] | null;
+            /** People */
+            people: number;
+            /** Period */
+            period: string;
+            /** Progress Done */
+            progress_done: number;
+            /** Progress Total */
+            progress_total: number;
+            /** Rules Version */
+            rules_version: string | null;
+            status: components["schemas"]["PayrollRunStatus"];
+            /** Submitted At */
+            submitted_at: string | null;
+            submitted_by: components["schemas"]["UserRef"] | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * PayrollRunCreate
+         * @description A new payroll run (HR): the current month or the previous one.
+         *
+         *     Attributes:
+         *         period: The month, such as `2026-10`.
+         */
+        PayrollRunCreate: {
+            /** Period */
+            period: string;
+        };
+        /**
+         * PayrollRunReopen
+         * @description Taking a run back from review to draft (HR); the pending approval is cancelled.
+         *
+         *     Attributes:
+         *         note: Why, kept with the cancelled approval and in the audit log.
+         */
+        PayrollRunReopen: {
+            /** Note */
+            note: string;
+        };
+        /**
+         * PayrollRunStatus
+         * @description Where a payroll run stands; `finalized` and `paid` are final.
+         * @enum {string}
+         */
+        PayrollRunStatus: "draft" | "computing" | "computed" | "in_review" | "finalized" | "paid";
+        /**
+         * PayrollRunSubject
+         * @description The payroll run an approval finalizes; no pay figures, since admins see approvals too.
+         *
+         *     Attributes:
+         *         period: The month, such as `2026-10`.
+         *         fy: Its financial year, such as `FY2026-27`.
+         *         status: Where the run stands.
+         *         people: How many payslips it holds.
+         *         open_anomalies: Its open anomalies, by severity, for the finalizer to weigh.
+         *         computed_by: Who computed it; they may not finalize it.
+         *         submitted_by: Who sent it for review; they may not finalize it either.
+         */
+        PayrollRunSubject: {
+            computed_by: components["schemas"]["UserRef"] | null;
+            /** Fy */
+            fy: string;
+            open_anomalies: components["schemas"]["AnomalyCounts"];
+            /** People */
+            people: number;
+            /** Period */
+            period: string;
+            status: components["schemas"]["PayrollRunStatus"];
+            submitted_by: components["schemas"]["UserRef"] | null;
+        };
+        /**
+         * PayrollRunSubmit
+         * @description Sending a computed run for review (HR).
+         *
+         *     Attributes:
+         *         note: A note for the reviewer.
+         */
+        PayrollRunSubmit: {
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * Payslip
+         * @description A payslip in full: the person as they were, every line and the tax projection.
+         *
+         *     Attributes:
+         *         title: The person's title then.
+         *         grade: Their grade then.
+         *         department_id: Their department then.
+         *         department_name: Its name then.
+         *         location_id: Their office then.
+         *         location_name: Its name then.
+         *         state: The office's state, which decided professional tax.
+         *         pan_masked: Their masked PAN then.
+         *         bank_masked: Their masked bank account then.
+         *         structure_id: The salary structure used.
+         *         structure_name: Its name then.
+         *         working_days: Working days of the month at their office.
+         *         eligible_days: Working days within their employment.
+         *         monthly_ctc: A twelfth of their annual CTC.
+         *         employer: The employer's contributions.
+         *         esi_eligible: Whether ESI applied.
+         *         lines: Earnings, deductions, then employer contributions, in payslip order.
+         *         tax: The income-tax projection behind the month's TDS.
+         *         rules_version: The rules version used.
+         */
+        Payslip: {
+            /** Bank Masked */
+            bank_masked: string | null;
+            /** Deductions */
+            deductions: string;
+            /**
+             * Department Id
+             * Format: uuid
+             */
+            department_id: string;
+            /** Department Name */
+            department_name: string;
+            /** Eligible Days */
+            eligible_days: string;
+            /** Employee Code */
+            employee_code: string;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /** Employee Name */
+            employee_name: string;
+            /** Employer */
+            employer: string;
+            /** Esi Eligible */
+            esi_eligible: boolean;
+            /** Fy */
+            fy: string;
+            /** Grade */
+            grade: string;
+            /** Gross */
+            gross: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lines */
+            lines: components["schemas"]["PayslipLine"][];
+            /**
+             * Location Id
+             * Format: uuid
+             */
+            location_id: string;
+            /** Location Name */
+            location_name: string;
+            /** Lop Days */
+            lop_days: string;
+            /** Monthly Ctc */
+            monthly_ctc: string;
+            /** Net */
+            net: string;
+            /** Paid Days */
+            paid_days: string;
+            /** Pan Masked */
+            pan_masked: string | null;
+            /** Period */
+            period: string;
+            /** Released At */
+            released_at: string | null;
+            /** Rules Version */
+            rules_version: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            run_status: components["schemas"]["PayrollRunStatus"];
+            /** State */
+            state: string;
+            /** Structure Id */
+            structure_id: string | null;
+            /** Structure Name */
+            structure_name: string;
+            tax: components["schemas"]["TaxProjection"];
+            /** Title */
+            title: string;
+            /** Working Days */
+            working_days: string;
+        };
+        /**
+         * PayslipLine
+         * @description One line of a payslip.
+         *
+         *     Attributes:
+         *         kind: Earning, deduction or employer contribution.
+         *         code: A fixed code: `BASIC`, `HRA`, `SPECIAL`, `PF_EE`, `ESI_EE`, `PT`, `TDS`, `PF_ER`,
+         *             `ESI_ER`.
+         *         label: What the payslip shows.
+         *         amount: The amount.
+         *         basis: How it was worked out (rate, base, cap, rounding, the rule's source), as strings.
+         */
+        PayslipLine: {
+            /** Amount */
+            amount: string;
+            /** Basis */
+            basis: {
+                [key: string]: string;
+            };
+            /** Code */
+            code: string;
+            kind: components["schemas"]["LineKind"];
+            /** Label */
+            label: string;
+        };
+        /**
+         * PayslipListItem
+         * @description One payslip in a person's list of payslips.
+         *
+         *     Attributes:
+         *         id: The payslip.
+         *         run_id: Its run.
+         *         period: The month.
+         *         fy: Its financial year.
+         *         run_status: The run's status; people see only `finalized` and `paid` ones.
+         *         released_at: When the run was finalized.
+         *         employee_id: The person.
+         *         employee_code: Their code then.
+         *         employee_name: Their name then.
+         *         paid_days: Paid days.
+         *         lop_days: Loss-of-pay days.
+         *         gross: Gross pay.
+         *         deductions: Deductions.
+         *         net: Net pay.
+         */
+        PayslipListItem: {
+            /** Deductions */
+            deductions: string;
+            /** Employee Code */
+            employee_code: string;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /** Employee Name */
+            employee_name: string;
+            /** Fy */
+            fy: string;
+            /** Gross */
+            gross: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lop Days */
+            lop_days: string;
+            /** Net */
+            net: string;
+            /** Paid Days */
+            paid_days: string;
+            /** Period */
+            period: string;
+            /** Released At */
+            released_at: string | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            run_status: components["schemas"]["PayrollRunStatus"];
+        };
+        /**
          * PeopleSort
          * @description How the people list is ordered.
          * @enum {string}
@@ -3287,7 +5386,7 @@ export interface components {
          * @description A feature a role may use.
          * @enum {string}
          */
-        Permission: "directory.read" | "employee.private.read" | "employee.write" | "compensation.read" | "attendance.mark" | "leave.apply" | "leave.approve" | "leave.manage" | "payroll.run" | "payroll.finalize" | "recruiting.read" | "recruiting.write" | "knowledge.manage" | "analytics.query" | "audit.read" | "admin.users" | "admin.settings" | "admin.jobs" | "admin.emails" | "ai.quality.read" | "mcp.token.manage";
+        Permission: "directory.read" | "employee.private.read" | "employee.write" | "compensation.read" | "compensation.write" | "attendance.mark" | "leave.apply" | "leave.approve" | "leave.manage" | "payroll.run" | "payroll.finalize" | "performance.manage" | "performance.calibrate" | "announcements.manage" | "recruiting.read" | "recruiting.write" | "knowledge.manage" | "analytics.query" | "audit.read" | "admin.users" | "admin.settings" | "admin.jobs" | "admin.emails" | "ai.quality.read" | "mcp.token.manage";
         /**
          * Persona
          * @description A demo persona the role picker signs in as.
@@ -3463,6 +5562,43 @@ export interface components {
             pointer: string;
         };
         /**
+         * PublishRequest
+         * @description When to publish a draft or scheduled post, and whether to pin it.
+         *
+         *     Attributes:
+         *         publish_at: When it goes out, at least a minute from now; now when left out.
+         *         pinned: Whether it is the pinned post: published now, it replaces the current pin at
+         *             once; scheduled, it takes the pin when it goes out. Left out, it stays as it is.
+         */
+        PublishRequest: {
+            /** Pinned */
+            pinned?: boolean | null;
+            /** Publish At */
+            publish_at?: string | null;
+        };
+        /**
+         * ReactionCount
+         * @description How many people reacted to a post in one way.
+         *
+         *     Attributes:
+         *         kind: The reaction.
+         *         count: How many people reacted so.
+         *         mine: Whether you are one of them.
+         */
+        ReactionCount: {
+            /** Count */
+            count: number;
+            kind: components["schemas"]["ReactionKind"];
+            /** Mine */
+            mine: boolean;
+        };
+        /**
+         * ReactionKind
+         * @description The reactions a post can get.
+         * @enum {string}
+         */
+        ReactionKind: "thumbs_up" | "heart" | "party" | "clap" | "bulb";
+        /**
          * ReadAllResult
          * @description The result of marking everything read.
          *
@@ -3633,17 +5769,460 @@ export interface components {
          */
         RequestStatus: "pending" | "approved" | "rejected" | "cancelled";
         /**
+         * Review
+         * @description One person's review in a cycle.
+         *
+         *     The manager's fields stay empty until the review is completed: nothing is saved as a draft.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         cycle_id: The cycle.
+         *         employee: Who is reviewed.
+         *         reviewer: Who writes the manager's review; `null` when HR does.
+         *         status: `self_pending`, `manager_pending` or `completed`.
+         *         self_rating: The reviewee's rating of themselves, 1 to 5.
+         *         self_text: The reviewee's assessment.
+         *         self_submitted_at: When the reviewee submitted it.
+         *         manager_rating: The manager's rating, 1 to 5.
+         *         manager_text: The manager's assessment.
+         *         manager_submitted_at: When the review was completed.
+         *         can_submit_self: Whether you may submit the self review now.
+         *         can_submit_manager: Whether you may submit the manager's review now.
+         *         version: For `If-Match`.
+         */
+        Review: {
+            /** Can Submit Manager */
+            can_submit_manager: boolean;
+            /** Can Submit Self */
+            can_submit_self: boolean;
+            /**
+             * Cycle Id
+             * Format: uuid
+             */
+            cycle_id: string;
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Manager Rating */
+            manager_rating: number | null;
+            /** Manager Submitted At */
+            manager_submitted_at: string | null;
+            /** Manager Text */
+            manager_text: string | null;
+            reviewer: components["schemas"]["EmployeeCard"] | null;
+            /** Self Rating */
+            self_rating: number | null;
+            /** Self Submitted At */
+            self_submitted_at: string | null;
+            /** Self Text */
+            self_text: string | null;
+            status: components["schemas"]["ReviewStatus"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * ReviewCycle
+         * @description A half-yearly review cycle.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         name: Its name, such as `H1 2026`.
+         *         kind: `h1` (January to June) or `h2` (July to December).
+         *         year: The year.
+         *         starts_on: The first day of the half.
+         *         ends_on: The last day of the half.
+         *         self_due: When self reviews are due.
+         *         manager_due: When managers' reviews are due.
+         *         status: `draft`, `active` (open for reviews) or `closed`.
+         *         activated_at: When its reviews were created.
+         *         closed_at: When it stopped taking reviews.
+         *         version: For `If-Match`.
+         */
+        ReviewCycle: {
+            /** Activated At */
+            activated_at: string | null;
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["CycleKind"];
+            /**
+             * Manager Due
+             * Format: date
+             */
+            manager_due: string;
+            /** Name */
+            name: string;
+            /**
+             * Self Due
+             * Format: date
+             */
+            self_due: string;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            status: components["schemas"]["CycleStatus"];
+            /** Version */
+            version: number;
+            /** Year */
+            year: number;
+        };
+        /**
+         * ReviewCycleCreate
+         * @description A new review cycle (HR), created as a draft.
+         *
+         *     Its dates follow from the half: H1 runs from 1 January to 30 June, H2 from 1 July to
+         *     31 December.
+         *
+         *     Attributes:
+         *         kind: Which half of the year.
+         *         year: The year.
+         *         self_due: When self reviews are due: on or after the first day of the half.
+         *         manager_due: When managers' reviews are due: on or after `self_due`.
+         *         name: Its name; `H1 2026`, say, when left out.
+         */
+        ReviewCycleCreate: {
+            kind: components["schemas"]["CycleKind"];
+            /**
+             * Manager Due
+             * Format: date
+             */
+            manager_due: string;
+            /** Name */
+            name?: string | null;
+            /**
+             * Self Due
+             * Format: date
+             */
+            self_due: string;
+            /** Year */
+            year: number;
+        };
+        /**
+         * ReviewCycleUpdate
+         * @description Changes to a review cycle (HR). The due dates change only while it is a draft.
+         *
+         *     Attributes:
+         *         name: Its name.
+         *         self_due: When self reviews are due.
+         *         manager_due: When managers' reviews are due.
+         */
+        ReviewCycleUpdate: {
+            /** Manager Due */
+            manager_due?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Self Due */
+            self_due?: string | null;
+        };
+        /**
+         * ReviewStatus
+         * @description Where a review stands: waiting for the self review, then the manager's, then done.
+         * @enum {string}
+         */
+        ReviewStatus: "self_pending" | "manager_pending" | "completed";
+        /**
          * Role
          * @description What a user may do; each role maps to a set of permissions.
          * @enum {string}
          */
         Role: "employee" | "manager" | "hr" | "admin";
         /**
+         * RunPayslipRow
+         * @description One payslip of a run, as HR's run table shows it.
+         *
+         *     Attributes:
+         *         id: The payslip.
+         *         employee_id: The person.
+         *         employee_code: Their code then.
+         *         employee_name: Their name then.
+         *         title: Their title then.
+         *         department_id: Their department then.
+         *         department_name: Its name then.
+         *         location_name: Their office then.
+         *         paid_days: Paid days.
+         *         lop_days: Loss-of-pay days.
+         *         gross: Gross pay.
+         *         deductions: Deductions.
+         *         net: Net pay.
+         *         employer: The employer's contributions.
+         *         open_anomalies: The person's open anomalies in the run.
+         */
+        RunPayslipRow: {
+            /** Deductions */
+            deductions: string;
+            /**
+             * Department Id
+             * Format: uuid
+             */
+            department_id: string;
+            /** Department Name */
+            department_name: string;
+            /** Employee Code */
+            employee_code: string;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /** Employee Name */
+            employee_name: string;
+            /** Employer */
+            employer: string;
+            /** Gross */
+            gross: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Location Name */
+            location_name: string;
+            /** Lop Days */
+            lop_days: string;
+            /** Net */
+            net: string;
+            /** Open Anomalies */
+            open_anomalies: number;
+            /** Paid Days */
+            paid_days: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * RunSummary
+         * @description A run's totals, by department and by pay component (HR).
+         *
+         *     Attributes:
+         *         run_id: The run.
+         *         period: Its month.
+         *         employees: Payslips.
+         *         gross: Gross pay.
+         *         deductions: Deductions.
+         *         net: Net pay; `gross - deductions`.
+         *         employer: The employer's contributions.
+         *         ctc: The month's cost within CTC: gross pay plus the employer contributions inside CTC
+         *             (the employer's ESI share is paid on top).
+         *         lop_days: Loss-of-pay days.
+         *         by_department: The totals per department, by name.
+         *         by_component: The totals per line: earnings, deductions, then employer contributions.
+         *         rules_version: The rules version the results were computed with.
+         *         computed_at: When the results were written.
+         */
+        RunSummary: {
+            /** By Component */
+            by_component: components["schemas"]["ComponentTotal"][];
+            /** By Department */
+            by_department: components["schemas"]["DepartmentPay"][];
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /** Ctc */
+            ctc: string;
+            /** Deductions */
+            deductions: string;
+            /** Employees */
+            employees: number;
+            /** Employer */
+            employer: string;
+            /** Gross */
+            gross: string;
+            /** Lop Days */
+            lop_days: string;
+            /** Net */
+            net: string;
+            /** Period */
+            period: string;
+            /** Rules Version */
+            rules_version: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /**
+         * SalaryStructure
+         * @description How an annual CTC splits into basic, HRA, the special allowance and the employer's PF.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         name: Its name.
+         *         basic_pct: Basic as a share of CTC, such as `"0.5000"`.
+         *         hra_pct_of_basic: HRA as a share of basic, such as `"0.4000"`.
+         *         employer_pf_in_ctc: Whether the employer's provident fund is paid out of the CTC.
+         *         is_default: Whether pay revisions without a structure use it.
+         *         active: Whether new pay revisions may name it.
+         *         version: For `If-Match`.
+         */
+        SalaryStructure: {
+            /** Active */
+            active: boolean;
+            /** Basic Pct */
+            basic_pct: string;
+            /** Employer Pf In Ctc */
+            employer_pf_in_ctc: boolean;
+            /** Hra Pct Of Basic */
+            hra_pct_of_basic: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Default */
+            is_default: boolean;
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * SalaryStructureCreate
+         * @description A new salary structure (HR).
+         *
+         *     Basic plus HRA must leave room for the special allowance: `basic_pct * (1 +
+         *     hra_pct_of_basic)` stays below 1. A new default replaces the old one.
+         */
+        SalaryStructureCreate: {
+            /** Basic Pct */
+            basic_pct: number | string;
+            /**
+             * Employer Pf In Ctc
+             * @default true
+             */
+            employer_pf_in_ctc: boolean;
+            /** Hra Pct Of Basic */
+            hra_pct_of_basic: number | string;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /** Name */
+            name: string;
+        };
+        /**
+         * SalaryStructureUpdate
+         * @description Changes to a salary structure (HR); only the fields sent change.
+         *
+         *     Making a structure the default replaces the old default; the default cannot be deactivated
+         *     or stop being the default until another one is made the default. Final payroll runs keep
+         *     the figures they were computed with.
+         */
+        SalaryStructureUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Basic Pct */
+            basic_pct?: number | string | null;
+            /** Employer Pf In Ctc */
+            employer_pf_in_ctc?: boolean | null;
+            /** Hra Pct Of Basic */
+            hra_pct_of_basic?: number | string | null;
+            /** Is Default */
+            is_default?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * SelfReviewSubmit
+         * @description The reviewee's own assessment.
+         *
+         *     Attributes:
+         *         rating: How they rate themselves, 1 to 5.
+         *         text: Their assessment, 20 to 5,000 characters.
+         */
+        SelfReviewSubmit: {
+            /**
+             * Rating
+             * @description 1 (lowest) to 5 (highest).
+             */
+            rating: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * StructureRef
+         * @description A salary structure, as shown on a pay revision.
+         *
+         *     Attributes:
+         *         id: The structure's id.
+         *         name: Its name.
+         */
+        StructureRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * SubjectType
          * @description What an approval decides.
          * @enum {string}
          */
-        SubjectType: "leave_request" | "regularisation";
+        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change";
+        /**
+         * TaxProjection
+         * @description The year's income-tax projection behind a month's TDS.
+         *
+         *     Attributes:
+         *         projected_income: Taxable pay paid this financial year, this month's gross, and the
+         *             contractual gross of the months left.
+         *         standard_deduction: The standard deduction.
+         *         taxable_income: The projected income less the deduction, rounded as the rules say.
+         *         slab_tax: Tax by the slabs.
+         *         rebate: The rebate.
+         *         marginal_relief: Marginal relief.
+         *         surcharge: Surcharge.
+         *         cess: Cess.
+         *         annual_tax: The year's tax.
+         *         tds_to_date: Tax deducted earlier this financial year.
+         *         months_left: Months left to deduct the rest in, this one included.
+         *         tds: This month's TDS.
+         */
+        TaxProjection: {
+            /** Annual Tax */
+            annual_tax: string;
+            /** Cess */
+            cess: string;
+            /** Marginal Relief */
+            marginal_relief: string;
+            /** Months Left */
+            months_left: number;
+            /** Projected Income */
+            projected_income: string;
+            /** Rebate */
+            rebate: string;
+            /** Slab Tax */
+            slab_tax: string;
+            /** Standard Deduction */
+            standard_deduction: string;
+            /** Surcharge */
+            surcharge: string;
+            /** Taxable Income */
+            taxable_income: string;
+            /** Tds */
+            tds: string;
+            /** Tds To Date */
+            tds_to_date: string;
+        };
         /**
          * TeamBoard
          * @description A manager's team on one day.
@@ -3750,9 +6329,11 @@ export interface components {
         /**
          * Topic
          * @description What happened. A topic is also the kind of the notifications and emails it leads to.
+         *
+         *     One topic notifies nobody: `payroll.compute_requested` only starts the compute job.
          * @enum {string}
          */
-        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited";
+        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited" | "payroll.compute_requested" | "payroll.computed" | "payroll.review_requested" | "payroll.decided" | "payslip.released" | "bank_change.requested" | "bank_change.decided" | "review.self_submitted" | "review.completed" | "announcement.published";
         /**
          * Transfer
          * @description A job change: new department, manager, office, title or grade, from a date.
@@ -3763,7 +6344,8 @@ export interface components {
          *         manager_id: The new manager.
          *         location_id: The new office.
          *         title: The new title.
-         *         grade: The new grade; a change of grade is recorded as a promotion.
+         *         grade: While the ladder has grades it must be one of them; a move up or down between
+         *             ranked grades is a promotion or a demotion, any other change a transfer.
          *         reason: Why the job changes, kept in the audit log.
          */
         Transfer: {
@@ -3784,6 +6366,23 @@ export interface components {
             reason: string;
             /** Title */
             title?: string | null;
+        };
+        /**
+         * UserRef
+         * @description A user who did something to a payroll record.
+         *
+         *     Attributes:
+         *         id: The user's id; equal to the signed-in user's id when it was them.
+         *         name: Their name, from their employee record (their email when they have none).
+         */
+        UserRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * WorkMode
@@ -4038,6 +6637,387 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_announcements: {
+        parameters: {
+            query?: {
+                /** @description Published posts when left out; `draft`, `scheduled` and `archived` need `announcements.manage`. */
+                status?: components["schemas"]["AnnouncementStatus"] | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many posts to return (1-50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Announcement_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_announcement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_announcement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_announcement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_announcement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                announcement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archive_announcement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publish_announcement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_reaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+                kind: components["schemas"]["ReactionKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCount"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_reaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+                kind: components["schemas"]["ReactionKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCount"][];
+                };
             };
             /** @description Validation failed */
             422: {
@@ -5026,6 +8006,35 @@ export interface operations {
             };
         };
     };
+    list_grades: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grade"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     health_live: {
         parameters: {
             query?: never;
@@ -5762,6 +8771,120 @@ export interface operations {
             };
         };
     };
+    list_my_bank_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankChangeRequest"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    request_bank_change: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankChangeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankChangeRequest"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_bank_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankChangeRequest"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     update_my_private: {
         parameters: {
             query?: never;
@@ -6063,6 +9186,832 @@ export interface operations {
             };
         };
     };
+    accept_payroll_anomalies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAnomalyAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkAnomalyResult"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept_payroll_anomaly: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                anomaly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnomalyAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollAnomaly"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_payroll_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The financial year, such as `FY2026-27`. */
+                fy: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRules"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_payroll_runs: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PayrollRun_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_payroll_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRunCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_payroll_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_payroll_anomalies: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AnomalyStatus"] | null;
+                severity?: components["schemas"]["AnomalySeverity"] | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollAnomaly"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    compute_payroll_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finalize_payroll_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mark_payroll_run_paid: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_run_payslips: {
+        parameters: {
+            query?: {
+                /** @description Only this department. */
+                department?: string | null;
+                /** @description Name or employee code. */
+                q?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RunPayslipRow_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopen_payroll_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRunReopen"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_payroll_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRunSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRun"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_payroll_run_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSummary"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_salary_structures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryStructure"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_salary_structure: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalaryStructureCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryStructure"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_salary_structure: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                structure_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalaryStructureUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryStructure"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_payslips: {
+        parameters: {
+            query?: {
+                /** @description Whose; yours when left out. */
+                employee?: string | null;
+                /** @description Only this financial year. */
+                fy?: string | null;
+                /** @description Admins only: why you need this person's payslips. The read is audited. */
+                break_glass_reason?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PayslipListItem_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_payslip: {
+        parameters: {
+            query?: {
+                /** @description Admins only: why you need this person's payslips. The read is audited. */
+                break_glass_reason?: string | null;
+            };
+            header?: never;
+            path: {
+                payslip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payslip"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_people: {
         parameters: {
             query?: {
@@ -6290,6 +10239,53 @@ export interface operations {
             };
         };
     };
+    create_compensation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompensationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compensation"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     exit_employee: {
         parameters: {
             query?: never;
@@ -6444,6 +10440,748 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_review_cycles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCycle"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_review_cycle: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewCycleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCycle"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_review_cycle: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewCycleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCycle"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    activate_review_cycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCycle"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    close_review_cycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCycle"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_reviews: {
+        parameters: {
+            query?: {
+                /** @description `mine` (your own review), `to_write` (the manager's reviews waiting for you), `team` (your reporting subtree's) or `all` (every review you may see). */
+                scope?: "mine" | "to_write" | "team" | "all";
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Review_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_goals: {
+        parameters: {
+            query?: {
+                /** @description Only this person's goals. */
+                employee?: string | null;
+                /** @description Only goals of this cycle. */
+                cycle?: string | null;
+                /** @description `mine` (the default without `employee`), `team` (your reporting subtree's) or `all` (every goal you may see). */
+                scope?: ("mine" | "team" | "all") | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Goal_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_goal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_goal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                goal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_key_result: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                goal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyResultCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyResult"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_key_result: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                key_result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyResultUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyResult"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_ninebox: {
+        parameters: {
+            query: {
+                /** @description The review cycle. */
+                cycle: string;
+                /** @description Only people of this department. */
+                department?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NineBox"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    place_on_ninebox: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the placement being moved, such as "3"; required when the person is already placed. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                cycle_id: string;
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NineBoxPlace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NineBoxPlacement"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_manager_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagerReviewSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_self_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelfReviewSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
                 };
             };
             /** @description Validation failed */

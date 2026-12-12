@@ -9,12 +9,13 @@ import { Topbar } from "./topbar";
 
 /**
  * The frame around every app page: a sidebar on wide screens, a bottom
- * navigation bar on narrow ones, and the topbar above the content.
+ * navigation bar on narrow ones, and the topbar above the content. On paper
+ * only the page itself shows: the frame around it is screen-only.
  */
 export function AppShell({ version, children }: { version: string; children: ReactNode }) {
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[16.5rem_minmax(0,1fr)]">
-      <aside className="hidden md:block">
+    <div className="min-h-dvh md:grid md:grid-cols-[16.5rem_minmax(0,1fr)] print:block">
+      <aside className="hidden md:block print:hidden">
         <Sidebar version={version} release={RELEASE_NAME} />
       </aside>
       <div className="flex min-w-0 flex-col">

@@ -8,9 +8,12 @@ import {
   LayoutGrid,
   ListChecks,
   Mail,
+  Megaphone,
   Network,
+  Receipt,
   ScrollText,
   Stamp,
+  Target,
   UserCog,
   Users,
   type LucideIcon,
@@ -47,6 +50,18 @@ export const TIME_NAV: readonly NavLink[] = [
   ATTENDANCE,
   LEAVE,
   { href: "/app/approvals", label: "Approvals", icon: Stamp, requires: "leave.approve" },
+];
+
+/** Everyone's payslips; the payroll runs belong to the people who run them. */
+export const PAY_NAV: readonly NavLink[] = [
+  { href: "/app/payslips", label: "Payslips", icon: Receipt },
+  { href: "/app/payroll", label: "Payroll", icon: Banknote, requires: "payroll.run" },
+];
+
+/** Goals, reviews and the 9-box, and the company's announcements: everyone's. */
+export const GROWTH_NAV: readonly NavLink[] = [
+  { href: "/app/performance", label: "Performance", icon: Target },
+  { href: "/app/announcements", label: "Announcements", icon: Megaphone },
 ];
 
 /**
@@ -87,7 +102,6 @@ export interface UpcomingArea {
 
 /** Areas still being built. They are listed as text, never as links. */
 export const UPCOMING_AREAS: readonly UpcomingArea[] = [
-  { label: "Payroll", summary: "Rule-driven pay runs that a second person signs off.", icon: Banknote },
   { label: "Recruiting", summary: "Openings, a hiring pipeline, interviews and offers.", icon: Briefcase },
   { label: "Vera", summary: "The AI copilot: it proposes, explains its reasons and waits for approval." },
 ];
@@ -102,11 +116,15 @@ const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/app/people/", label: "Profile" },
   { prefix: "/app/attendance/team", label: "Team board" },
   { prefix: "/app/leave/calendar", label: "Team calendar" },
+  { prefix: "/app/payroll/runs/", label: "Run" },
+  { prefix: "/app/payslips/", label: "Payslip" },
+  { prefix: "/app/performance/reviews", label: "Reviews" },
+  { prefix: "/app/performance/ninebox", label: "9-box" },
 ];
 
 /** The breadcrumb trail for the page at `pathname`, for the topbar. */
 export function breadcrumbFor(pathname: string): string[] {
-  const links = [...WORKSPACE_NAV, ...TIME_NAV, ...ADMIN_NAV, ...SYSTEM_NAV];
+  const links = [...WORKSPACE_NAV, ...TIME_NAV, ...PAY_NAV, ...GROWTH_NAV, ...ADMIN_NAV, ...SYSTEM_NAV];
   const section = links.find((link) => isActiveLink(pathname, link));
   const subpage = SUBPAGE_LABELS.find(({ prefix }) => pathname.startsWith(prefix));
   return [section?.label, subpage?.label].filter((label): label is string => label !== undefined);

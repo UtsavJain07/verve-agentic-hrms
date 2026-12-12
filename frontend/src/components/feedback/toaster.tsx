@@ -14,6 +14,7 @@ export default function VerveToaster() {
       // Above the bottom navigation on phones.
       mobileOffset={{ bottom: 88 }}
       closeButton
+      className="print:hidden"
       toastOptions={{
         classNames: {
           toast: "!rounded-tile !border-grout-strong !bg-surface-2 !text-fg !shadow-glaze !font-sans",

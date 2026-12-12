@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewerProvider } from "@/components/session/viewer-provider";
-import { ADMIN_NAV, TIME_NAV, UPCOMING_AREAS, breadcrumbFor, isActiveLink, visibleTo } from "@/components/shell/navigation";
+import { ADMIN_NAV, BOTTOM_NAV, PAY_NAV, TIME_NAV, UPCOMING_AREAS, breadcrumbFor, isActiveLink, visibleTo } from "@/components/shell/navigation";
 import { Sidebar } from "@/components/shell/sidebar";
 import type { Permission, Role } from "@/lib/api/types";
 import type { Viewer } from "@/lib/session/viewer";
@@ -16,7 +16,17 @@ vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
 const PERMISSIONS: Record<Role, Permission[]> = {
   employee: ["directory.read", "leave.apply"],
   manager: ["directory.read", "leave.apply", "leave.approve", "employee.private.read"],
-  hr: ["directory.read", "leave.approve", "leave.manage", "employee.write", "employee.private.read", "compensation.read", "audit.read"],
+  hr: [
+    "directory.read",
+    "leave.approve",
+    "leave.manage",
+    "employee.write",
+    "employee.private.read",
+    "compensation.read",
+    "payroll.run",
+    "payroll.finalize",
+    "audit.read",
+  ],
   admin: ["directory.read", "leave.approve", "employee.write", "audit.read", "admin.users", "admin.settings", "admin.jobs", "admin.emails"],
 };
 
@@ -30,7 +40,7 @@ async function renderSidebar(role: Role) {
     render(
       <ViewerProvider viewer={Promise.resolve(viewer(role))}>
         <Suspense>
-          <Sidebar version="0.3.0" release="Time, Leave and Approvals" />
+          <Sidebar version="0.4.0" release="Payroll, Performance and Announcements" />
         </Suspense>
       </ViewerProvider>,
     );
@@ -58,8 +68,20 @@ describe("visibleTo", () => {
     expect(labels("admin")).toEqual(["Attendance", "Leave", "Approvals"]);
   });
 
-  it("no longer lists time, leave or approvals as arriving next", () => {
-    expect(UPCOMING_AREAS.map((area) => area.label)).toEqual(["Payroll", "Recruiting", "Vera"]);
+  it("offers payslips to everyone, and payroll runs to the roles that run them", () => {
+    const labels = (role: Role) => visibleTo(viewer(role), PAY_NAV).map((link) => link.label);
+    expect(labels("employee")).toEqual(["Payslips"]);
+    expect(labels("manager")).toEqual(["Payslips"]);
+    expect(labels("hr")).toEqual(["Payslips", "Payroll"]);
+    expect(labels("admin")).toEqual(["Payslips"]);
+  });
+
+  it("no longer lists payroll as arriving next", () => {
+    expect(UPCOMING_AREAS.map((area) => area.label)).toEqual(["Recruiting", "Vera"]);
+  });
+
+  it("keeps the same four pages on the phone's bottom bar", () => {
+    expect(BOTTOM_NAV.map((link) => link.label)).toEqual(["Command Center", "People", "Attendance", "Leave"]);
   });
 });
 
@@ -94,6 +116,25 @@ describe("the sidebar", () => {
     expect(within(time).getAllByRole("link").map((link) => link.textContent)).toEqual(expected);
   });
 
+  it.each([
+    ["employee", ["Payslips"]],
+    ["hr", ["Payslips", "Payroll"]],
+  ] as const)("shows a %s the pay links %j, and everyone the growth links", async (role, expected) => {
+    await renderSidebar(role);
+    const main = screen.getByRole("navigation", { name: "Main" });
+    const pay = within(main).getByRole("list", { name: "Pay" });
+    expect(within(pay).getAllByRole("link").map((link) => link.textContent)).toEqual(expected);
+    const growth = within(main).getByRole("list", { name: "Growth" });
+    expect(within(growth).getAllByRole("link").map((link) => link.textContent)).toEqual(["Performance", "Announcements"]);
+  });
+
+  it("lists only what is still being built as arriving next, as text", async () => {
+    await renderSidebar("hr");
+    const upcoming = screen.getByRole("list", { name: "Arriving next" });
+    expect(within(upcoming).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["RecruitingSoon", "VeraSoon"]);
+    expect(within(upcoming).queryAllByRole("link")).toEqual([]);
+  });
+
   it("marks the page being shown, and only that one", async () => {
     location.pathname = "/app/people/0193a7c2-0000-7000-8000-000000000001";
     await renderSidebar("hr");
@@ -122,5 +163,16 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(breadcrumbFor("/app/leave/calendar")).toEqual(["Leave", "Team calendar"]);
     expect(breadcrumbFor("/app/approvals")).toEqual(["Approvals"]);
     expect(breadcrumbFor("/app/admin/jobs")).toEqual(["Background jobs"]);
+  });
+
+  it("names the pay and growth pages and their sub-pages", () => {
+    expect(breadcrumbFor("/app/payroll")).toEqual(["Payroll"]);
+    expect(breadcrumbFor("/app/payroll/runs/0193a7c2-0000-7000-8000-000000000002")).toEqual(["Payroll", "Run"]);
+    expect(breadcrumbFor("/app/payslips")).toEqual(["Payslips"]);
+    expect(breadcrumbFor("/app/payslips/0193a7c2-0000-7000-8000-000000000003")).toEqual(["Payslips", "Payslip"]);
+    expect(breadcrumbFor("/app/performance")).toEqual(["Performance"]);
+    expect(breadcrumbFor("/app/performance/reviews")).toEqual(["Performance", "Reviews"]);
+    expect(breadcrumbFor("/app/performance/ninebox")).toEqual(["Performance", "9-box"]);
+    expect(breadcrumbFor("/app/announcements")).toEqual(["Announcements"]);
   });
 });

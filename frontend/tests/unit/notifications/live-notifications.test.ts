@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import { queryKeys } from "@/lib/api/query-keys";
 import type { ResumableEventSourceOptions } from "@/lib/notifications/resumable-event-source";
+import { subscribe } from "@/lib/notifications/stream-bus";
 import { useNotificationStore } from "@/lib/notifications/unread-store";
 import { getQueryClient } from "@/lib/query-client";
 
@@ -81,6 +82,31 @@ describe("live notifications", () => {
     expect(useNotificationStore.getState().unread).toBeNull();
   });
 
+  it("refetch a payroll run as it moves on, and tell the pages that follow it", () => {
+    const followed: unknown[] = [];
+    const unsubscribe = subscribe("payroll.progress", (progress) => followed.push(progress));
+
+    stream.options!.onMessage({ event: "payroll.progress", id: "n1", data: JSON.stringify({ run_id: "r1" }) });
+    unsubscribe();
+
+    expect(invalidatedKeys(invalidate)).toEqual([queryKeys.payroll.run("r1")]);
+    expect(followed).toEqual([{ run_id: "r1" }]);
+    // Progress is not a notification: the badge and the screen reader hear nothing.
+    expect(useNotificationStore.getState().unread).toBeNull();
+    expect(useNotificationStore.getState().announcement).toBe("");
+  });
+
+  it("pass over payroll progress they cannot read", () => {
+    const followed: unknown[] = [];
+    const unsubscribe = subscribe("payroll.progress", (progress) => followed.push(progress));
+
+    stream.options!.onMessage({ event: "payroll.progress", id: null, data: "{broken" });
+    unsubscribe();
+
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(followed).toEqual([]);
+  });
+
   it("ask for the count instead when an event cannot be read", async () => {
     stream.options!.onMessage({ event: "notification", id: "n2", data: "{broken" });
     await vi.waitFor(() => expect(useNotificationStore.getState().unread).toBe(4));
@@ -100,6 +126,11 @@ describe("live notifications", () => {
       queryKeys.leave.all,
       ["availability"],
       queryKeys.attendance.all,
+      queryKeys.payroll.all,
+      queryKeys.payslips.all,
+      queryKeys.bankChanges,
+      queryKeys.performance.allReviews,
+      queryKeys.announcements.all,
     ]);
   });
 

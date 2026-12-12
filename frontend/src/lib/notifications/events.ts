@@ -8,7 +8,10 @@ import type { Topic } from "@/lib/api/types";
  * that every app page loads in the background.
  */
 
-/** Every kind of notification, in the API's order. */
+/**
+ * Every topic, in the API's order. Each is a kind of notification except
+ * `payroll.compute_requested`, which only starts the payroll job.
+ */
 export const TOPICS = [
   "leave.requested",
   "leave.decided",
@@ -18,6 +21,16 @@ export const TOPICS = [
   "regularisation.decided",
   "approval.reminder",
   "employee.exited",
+  "payroll.compute_requested",
+  "payroll.computed",
+  "payroll.review_requested",
+  "payroll.decided",
+  "payslip.released",
+  "bank_change.requested",
+  "bank_change.decided",
+  "review.self_submitted",
+  "review.completed",
+  "announcement.published",
 ] as const satisfies readonly Topic[];
 
 // Fails to compile when the API gains a kind this list does not have yet.
@@ -37,14 +50,32 @@ export const streamNotificationSchema = z.object({
 
 export type StreamNotification = z.infer<typeof streamNotificationSchema>;
 
-/** The notification in an event's data, or null when the data is not one. */
-export function parseStreamNotification(data: string): StreamNotification | null {
+/** The event that says a payroll run moved on while it computes. */
+export const PAYROLL_PROGRESS_EVENT = "payroll.progress";
+
+/** The data of a `payroll.progress` event: only the run's id; the page fetches the run itself. */
+export const payrollProgressSchema = z.object({ run_id: z.string() });
+
+export type PayrollProgress = z.infer<typeof payrollProgressSchema>;
+
+/** `data` read with `schema`, or null when it is not JSON of that shape. */
+function parseWith<T>(schema: z.ZodMiniType<T>, data: string): T | null {
   let value: unknown;
   try {
     value = JSON.parse(data);
   } catch {
     return null;
   }
-  const result = streamNotificationSchema.safeParse(value);
+  const result = schema.safeParse(value);
   return result.success ? result.data : null;
+}
+
+/** The notification in an event's data, or null when the data is not one. */
+export function parseStreamNotification(data: string): StreamNotification | null {
+  return parseWith(streamNotificationSchema, data);
+}
+
+/** The progress in a `payroll.progress` event's data, or null when the data is not one. */
+export function parsePayrollProgress(data: string): PayrollProgress | null {
+  return parseWith(payrollProgressSchema, data);
 }
