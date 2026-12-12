@@ -7,7 +7,7 @@ import { ProblemView } from "@/components/feedback/problem-view";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { MosaicIllustration } from "@/components/verve/mosaic-illustration";
-import { AUDIT_ACTIONS, ENTITY_TYPES, entityLabel } from "@/lib/audit/format";
+import { AUDIT_ACTION_GROUPS, ENTITY_TYPES, entityLabel } from "@/lib/audit/format";
 import { auditEventsOptions } from "@/lib/audit/queries";
 import { toDisplayProblem } from "@/lib/problem";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ export function AuditBrowser() {
           <p className="max-w-prose text-md text-fg-muted">
             {filtered
               ? "Nothing was recorded with these filters. Clear them to see every event."
-              : "Changes to people, departments and sign-ins appear here as they happen."}
+              : "Changes to people, pay, leave, reviews and sign-ins appear here as they happen."}
           </p>
         </div>
         {filtered && (
@@ -92,10 +92,14 @@ export function AuditBrowser() {
           className="w-[calc(50%-0.375rem)] sm:w-64"
         >
           <option value="">Any action</option>
-          {AUDIT_ACTIONS.map((action) => (
-            <option key={action} value={action}>
-              {action}
-            </option>
+          {AUDIT_ACTION_GROUPS.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.actions.map((action) => (
+                <option key={action} value={action}>
+                  {action}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </SelectField>
         {filters.about && (

@@ -16,45 +16,171 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   system: "System",
 };
 
-/** The kinds of things the API writes events about, for the filter. */
-export const ENTITY_TYPES = ["employee", "employee_private", "compensation", "department", "location", "user", "seed"] as const;
-
-const ENTITY_LABELS: Record<string, string> = {
-  employee: "Employee",
-  employee_private: "Private record",
-  compensation: "Pay",
-  department: "Department",
-  location: "Office",
-  user: "User",
+/**
+ * What the API calls each kind of thing it writes events about, in the
+ * filter's order (alphabetical by name).
+ */
+const ENTITY_LABELS = {
+  announcement: "Announcement",
+  approval: "Approval",
+  attendance: "Attendance",
+  regularisation: "Attendance correction",
+  job: "Background job",
+  bank_change: "Bank-account change",
   seed: "Demo data",
-};
+  department: "Department",
+  employee: "Employee",
+  goal: "Goal",
+  key_result: "Key result",
+  leave_request: "Leave request",
+  leave_type: "Leave type",
+  ninebox_placement: "9-box placement",
+  location: "Office",
+  compensation: "Pay",
+  payroll_anomaly: "Payroll anomaly",
+  payroll_run: "Payroll run",
+  employee_private: "Private record",
+  review: "Review",
+  review_cycle: "Review cycle",
+  salary_structure: "Salary structure",
+  user: "User",
+} as const satisfies Record<string, string>;
+
+/** The kinds of things the API writes events about, for the filter. */
+export const ENTITY_TYPES = Object.keys(ENTITY_LABELS) as (keyof typeof ENTITY_LABELS)[];
 
 /** Things whose id is a person's employee id, so the log can link to their profile. */
 const ABOUT_A_PERSON = new Set(["employee", "employee_private", "compensation"]);
 
-/** The actions the API records, for the filter (the API matches an action exactly). */
-export const AUDIT_ACTIONS = [
-  "auth.login",
-  "auth.login_failed",
-  "auth.logout",
-  "auth.refresh_reused",
-  "compensation.break_glass_read",
-  "department.created",
-  "department.updated",
-  "employee.created",
-  "employee.exited",
-  "employee.promoted",
-  "employee.transferred",
-  "employee.updated",
-  "employee_private.updated",
-  "location.created",
-  "seed.generated",
-  "user.created",
-  "user.password_changed",
-  "user.password_set",
-  "user.sessions_revoked",
-  "user.updated",
-] as const;
+export interface AuditActionGroup {
+  label: string;
+  actions: readonly string[];
+}
+
+/**
+ * Every action the API records, grouped for the filter (the API matches an
+ * action exactly). A backend test checks this list against the actions the
+ * API's code records, so a new action cannot be left out.
+ */
+export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
+  {
+    label: "Announcements",
+    actions: [
+      "announcement.archived",
+      "announcement.created",
+      "announcement.deleted",
+      "announcement.published",
+      "announcement.scheduled",
+      "announcement.updated",
+    ],
+  },
+  { label: "Approvals", actions: ["approval.decided"] },
+  {
+    label: "Attendance",
+    actions: [
+      "attendance.auto_closed",
+      "attendance.clocked_in",
+      "attendance.clocked_out",
+      "attendance.corrected",
+      "regularisation.approved",
+      "regularisation.cancelled",
+      "regularisation.rejected",
+      "regularisation.requested",
+    ],
+  },
+  { label: "Background jobs", actions: ["job.retried"] },
+  {
+    label: "Bank accounts",
+    actions: [
+      "bank_change.approved",
+      "bank_change.cancelled",
+      "bank_change.rejected",
+      "bank_change.requested",
+      "employee.bank_changed",
+    ],
+  },
+  { label: "Demo data", actions: ["seed.generated"] },
+  { label: "Departments and offices", actions: ["department.created", "department.updated", "location.created"] },
+  { label: "Goals", actions: ["goal.created", "goal.updated", "key_result.created", "key_result.updated"] },
+  {
+    label: "Leave",
+    actions: [
+      "leave_balance.adjusted",
+      "leave_request.approved",
+      "leave_request.cancelled",
+      "leave_request.created",
+      "leave_request.rejected",
+      "leave_request.withdrawn",
+      "leave_type.created",
+      "leave_type.updated",
+    ],
+  },
+  {
+    label: "Pay",
+    actions: [
+      "compensation.break_glass_read",
+      "compensation.created",
+      "salary_structure.created",
+      "salary_structure.updated",
+    ],
+  },
+  {
+    label: "Payroll",
+    actions: [
+      "payroll.compute_failed",
+      "payroll.compute_requested",
+      "payroll.computed",
+      "payroll.created",
+      "payroll.finalized",
+      "payroll.paid",
+      "payroll.reopened",
+      "payroll.returned",
+      "payroll.submitted",
+      "payroll_anomaly.accepted",
+      "payslip.break_glass_read",
+    ],
+  },
+  {
+    label: "People",
+    actions: [
+      "employee.created",
+      "employee.demoted",
+      "employee.exit_completed",
+      "employee.exited",
+      "employee.promoted",
+      "employee.transferred",
+      "employee.updated",
+      "employee_private.updated",
+    ],
+  },
+  {
+    label: "Reviews",
+    actions: [
+      "ninebox.placed",
+      "review.completed",
+      "review.self_submitted",
+      "review_cycle.activated",
+      "review_cycle.closed",
+      "review_cycle.created",
+      "review_cycle.updated",
+    ],
+  },
+  {
+    label: "Users and sign-in",
+    actions: [
+      "auth.login",
+      "auth.login_failed",
+      "auth.logout",
+      "auth.refresh_reused",
+      "notification_preferences.updated",
+      "user.created",
+      "user.password_changed",
+      "user.password_set",
+      "user.sessions_revoked",
+      "user.updated",
+    ],
+  },
+];
 
 const EVENT_TIME = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
@@ -73,7 +199,8 @@ export function humanizeKey(key: string): string {
 
 /** "employee_private" → "Private record"; kinds the web app does not know yet are humanized. */
 export function entityLabel(type: string): string {
-  return ENTITY_LABELS[type] ?? humanizeKey(type);
+  const labels: Partial<Record<string, string>> = ENTITY_LABELS;
+  return labels[type] ?? humanizeKey(type);
 }
 
 /** The profile an event is about, or null when it is not about a person. */

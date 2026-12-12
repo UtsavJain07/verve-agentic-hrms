@@ -82,6 +82,8 @@ describe("timeline", () => {
     expect(eventTitle("employee.transferred")).toBe("Moved to a new role");
     expect(eventTitle("compensation.break_glass_read")).toBe("Pay read by an admin, with a reason");
     expect(eventTitle("employee.badge_printed")).toBe("Badge printed");
+    expect(eventTitle("employee.bank_changed")).toBe("Bank account changed");
+    expect(eventTitle("payslip.break_glass_read")).toBe("Payslip read by an admin, with a reason");
   });
 
   it("sorts events into the kinds that pick their icons", () => {
@@ -90,6 +92,10 @@ describe("timeline", () => {
     expect(eventKind("employee_private.updated")).toBe("record");
     expect(eventKind("compensation.break_glass_read")).toBe("pay");
     expect(eventKind("auth.login")).toBe("access");
+    expect(eventKind("employee.exit_completed")).toBe("job");
+    expect(eventKind("employee.bank_changed")).toBe("pay");
+    expect(eventKind("payslip.break_glass_read")).toBe("pay");
+    expect(eventKind("leave_balance.adjusted")).toBe("record");
   });
 
   it("shows times in the company's time zone", () => {

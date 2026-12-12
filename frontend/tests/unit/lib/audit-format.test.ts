@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { AuditVerifyResult } from "@/lib/api/types";
 import {
+  AUDIT_ACTION_GROUPS,
+  ENTITY_TYPES,
   brokenTileIndex,
   chainVerdict,
   entityLabel,
@@ -39,6 +41,30 @@ describe("humanizeKey and entityLabel", () => {
     expect(entityLabel("employee_private")).toBe("Private record");
     expect(entityLabel("compensation")).toBe("Pay");
     expect(entityLabel("leave_request")).toBe("Leave request");
+    expect(entityLabel("regularisation")).toBe("Attendance correction");
+    expect(entityLabel("payroll_run")).toBe("Payroll run");
+    expect(entityLabel("badge")).toBe("Badge");
+  });
+
+  it("gives every kind in the filter a name of its own", () => {
+    const labels = ENTITY_TYPES.map((type) => entityLabel(type));
+    expect(new Set(labels).size).toBe(ENTITY_TYPES.length);
+  });
+});
+
+describe("AUDIT_ACTION_GROUPS", () => {
+  const actions = AUDIT_ACTION_GROUPS.flatMap((group) => group.actions);
+
+  it("lists every action once", () => {
+    expect(new Set(actions).size).toBe(actions.length);
+  });
+
+  it("keeps groups and the actions in each in alphabetical order, so the filter is easy to scan", () => {
+    const labels = AUDIT_ACTION_GROUPS.map((group) => group.label);
+    expect(labels).toEqual([...labels].sort());
+    for (const group of AUDIT_ACTION_GROUPS) {
+      expect(group.actions).toEqual([...group.actions].sort());
+    }
   });
 });
 
