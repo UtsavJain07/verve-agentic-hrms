@@ -1,13 +1,14 @@
 """Opening and closing approvals, and choosing who decides.
 
-Modules that need a decision (leave, attendance corrections) open an approval here; the
-decision itself is taken through `verve.modules.approvals.service`, which calls back into
-those modules.
+Modules that need a decision (leave, attendance corrections, payroll runs, bank-account
+changes) open an approval here; the decision itself is taken through
+`verve.modules.approvals.service`, which calls back into those modules.
 
-The approver is the person's manager. When there is no manager, or the manager is on approved
-leave that day (or cannot approve: no active user with a role that approves leave), it is the
-manager's manager (skip level); when that fails too, HR decides as a group. Nobody ever decides
-their own request: HR and admins may decide any approval, but never one about themselves.
+For leave and attendance corrections the approver is the person's manager. When there is no
+manager, or the manager is on approved leave that day (or cannot approve: no active user with a
+role that approves leave), it is the manager's manager (skip level); when that fails too, HR
+decides as a group. Payroll runs and bank-account changes always go to HR as a group. Nobody
+ever decides their own request.
 """
 
 import uuid
@@ -130,6 +131,7 @@ async def open_approval(
     subject_type: SubjectType,
     subject_id: uuid.UUID,
     employee: Employee,
+    rule: ApproverRule | None = None,
 ) -> Approval:
     """Open a pending approval for a request, choosing its approver as of today.
 
@@ -137,13 +139,23 @@ async def open_approval(
         session: The session of the request.
         subject_type: What is decided.
         subject_id: The request's id.
-        employee: The person the request is for.
+        employee: The person the request is for, or who asked for it.
+        rule: `ApproverRule.HR` to leave the decision to HR as a group; by default the
+            approver is chosen from the reporting line.
 
     Returns:
         The new approval.
+
+    Raises:
+        ValueError: If `rule` names someone other than HR, which only the reporting line can.
     """
     clock = session_clock(session)
-    resolution = await resolve_approver(session, employee, clock.today())
+    if rule is None:
+        resolution = await resolve_approver(session, employee, clock.today())
+    elif rule is ApproverRule.HR:
+        resolution = Resolution(ApproverRule.HR, None)
+    else:
+        raise ValueError(f"An approval cannot be opened for {rule} directly.")
     approval = Approval(
         subject_type=subject_type,
         subject_id=subject_id,

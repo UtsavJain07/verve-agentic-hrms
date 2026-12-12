@@ -92,6 +92,56 @@ REQUIRED: dict[str, Permission | None] = {
     "get_notification_preferences": None,
     "update_notification_preferences": None,
     "stream_events": None,
+    "list_salary_structures": P.PAYROLL_RUN,
+    "create_salary_structure": P.PAYROLL_RUN,
+    "update_salary_structure": P.PAYROLL_RUN,
+    "create_compensation": P.COMPENSATION_WRITE,
+    "list_payroll_runs": P.PAYROLL_RUN,
+    "create_payroll_run": P.PAYROLL_RUN,
+    "get_payroll_run": P.PAYROLL_RUN,
+    "compute_payroll_run": P.PAYROLL_RUN,
+    "submit_payroll_run": P.PAYROLL_RUN,
+    "reopen_payroll_run": P.PAYROLL_RUN,
+    "finalize_payroll_run": P.PAYROLL_FINALIZE,
+    "mark_payroll_run_paid": P.PAYROLL_FINALIZE,
+    "get_payroll_run_summary": P.PAYROLL_RUN,
+    "list_run_payslips": P.PAYROLL_RUN,
+    "list_payroll_anomalies": P.PAYROLL_RUN,
+    "accept_payroll_anomaly": P.PAYROLL_RUN,
+    "accept_payroll_anomalies": P.PAYROLL_RUN,
+    "get_payroll_rules": P.PAYROLL_RUN,
+    "list_payslips": P.COMPENSATION_READ,
+    "get_payslip": P.COMPENSATION_READ,
+    "request_bank_change": None,
+    "list_my_bank_changes": None,
+    "cancel_bank_change": None,
+    "list_grades": P.DIRECTORY_READ,
+    "list_review_cycles": None,
+    "create_review_cycle": P.PERFORMANCE_MANAGE,
+    "update_review_cycle": P.PERFORMANCE_MANAGE,
+    "activate_review_cycle": P.PERFORMANCE_MANAGE,
+    "close_review_cycle": P.PERFORMANCE_MANAGE,
+    "list_goals": None,
+    "create_goal": None,
+    "get_goal": None,
+    "update_goal": None,
+    "create_key_result": None,
+    "update_key_result": None,
+    "list_reviews": None,
+    "get_review": None,
+    "submit_self_review": None,
+    "submit_manager_review": None,
+    "get_ninebox": P.PERFORMANCE_CALIBRATE,
+    "place_on_ninebox": P.PERFORMANCE_CALIBRATE,
+    "list_announcements": None,
+    "create_announcement": P.ANNOUNCEMENTS_MANAGE,
+    "get_announcement": None,
+    "update_announcement": P.ANNOUNCEMENTS_MANAGE,
+    "delete_announcement": P.ANNOUNCEMENTS_MANAGE,
+    "publish_announcement": P.ANNOUNCEMENTS_MANAGE,
+    "archive_announcement": P.ANNOUNCEMENTS_MANAGE,
+    "add_reaction": None,
+    "remove_reaction": None,
 }
 # A stream that ends almost at once, so a test that opens one does not wait ten minutes.
 SHORT_STREAM: Final = timedelta(milliseconds=50)
@@ -193,12 +243,15 @@ async def test_each_role_reaches_exactly_the_routes_its_permissions_open(
     headers = bearer(company_app, caller)
     company_app.state.stream_lifetime = SHORT_STREAM
 
+    # Every wrong answer is listed, not just the first, so one failure cannot hide another.
+    wrong: list[tuple[str, int]] = []
     for operation in protected(company_app):
         needed = REQUIRED[operation.name]
+        must_refuse = needed is not None and not has_permission(caller, needed)
         response = await call(api, operation, headers)
-        if needed is not None and not has_permission(caller, needed):
-            assert response.status_code == 403, operation.name
-            assert response.json()["type"] == "urn:verve:problem:forbidden"
-        else:
-            assert response.status_code != 403, operation.name
-        assert response.status_code < 500, (operation.name, response.text)
+        refused = response.status_code == 403 and (
+            not must_refuse or response.json()["type"] == "urn:verve:problem:forbidden"
+        )
+        if refused != must_refuse or response.status_code >= 500:
+            wrong.append((operation.name, response.status_code))
+    assert wrong == []

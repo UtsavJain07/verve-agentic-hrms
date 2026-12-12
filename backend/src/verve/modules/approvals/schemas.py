@@ -19,6 +19,8 @@ from verve.modules.approvals.models import (
 )
 from verve.modules.leave.schemas import Absence
 from verve.modules.org.schemas import EmployeeCard
+from verve.modules.payroll.models import BankChangeStatus, PayrollRunStatus
+from verve.modules.payroll.schemas import AnomalyCounts, UserRef
 from verve.modules.time.models import WorkMode
 
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
@@ -69,6 +71,42 @@ class RegularisationSubject(BaseModel):
     reason: str
 
 
+class PayrollRunSubject(BaseModel):
+    """The payroll run an approval finalizes; no pay figures, since admins see approvals too.
+
+    Attributes:
+        period: The month, such as `2026-10`.
+        fy: Its financial year, such as `FY2026-27`.
+        status: Where the run stands.
+        people: How many payslips it holds.
+        open_anomalies: Its open anomalies, by severity, for the finalizer to weigh.
+        computed_by: Who computed it; they may not finalize it.
+        submitted_by: Who sent it for review; they may not finalize it either.
+    """
+
+    period: str
+    fy: str
+    status: PayrollRunStatus
+    people: int
+    open_anomalies: AnomalyCounts
+    computed_by: UserRef | None
+    submitted_by: UserRef | None
+
+
+class BankChangeSubject(BaseModel):
+    """The bank-account change an approval decides.
+
+    Attributes:
+        account_masked: The new account number, all but its last four digits masked.
+        reason: Why the person asks.
+        status: Where the request stands.
+    """
+
+    account_masked: str
+    reason: str | None
+    status: BankChangeStatus
+
+
 class Approval(BaseModel):
     """One approval in the inbox.
 
@@ -88,6 +126,8 @@ class Approval(BaseModel):
         created_at: When it was opened.
         leave: The leave request, for leave approvals.
         regularisation: The correction, for attendance corrections.
+        payroll_run: The run, for payroll approvals.
+        bank_change: The change, for bank-account changes.
         version: For `If-Match`.
     """
 
@@ -106,6 +146,8 @@ class Approval(BaseModel):
     created_at: Instant
     leave: LeaveSubject | None = None
     regularisation: RegularisationSubject | None = None
+    payroll_run: PayrollRunSubject | None = None
+    bank_change: BankChangeSubject | None = None
     version: int
 
 

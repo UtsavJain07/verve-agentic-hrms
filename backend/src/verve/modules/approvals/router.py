@@ -1,9 +1,10 @@
 """Routes of the approvals inbox.
 
 Anyone signed in may list and read the approvals they may see (their own requests' too).
-Deciding needs `leave.approve`: managers decide what is named to them, HR and admins anything,
-and nobody their own request. A decision needs `If-Match` with the approval's version; a bulk
-decision carries each item's version in the body instead.
+Deciding needs `leave.approve`: managers decide what is named to them, HR and admins leave and
+attendance corrections, only HR payroll runs (never the run's preparer or submitter) and
+bank-account changes, and nobody their own request. A decision needs `If-Match` with the
+approval's version; a bulk decision carries each item's version in the body instead.
 """
 
 import uuid
@@ -15,6 +16,7 @@ from verve.core.context import ContextDep, CurrentPrincipal
 from verve.core.db import SessionDep, SessionFactoryDep
 from verve.core.etag import IfMatchDep, set_etag
 from verve.core.pagination import DEFAULT_LIMIT, CursorQuery, LimitQuery, Page
+from verve.core.payroll_rules import PayrollRulesDep
 from verve.core.permissions import Permission, require
 from verve.core.security import Principal
 from verve.modules.approvals import service
@@ -56,9 +58,10 @@ async def decide_approvals(
     principal: Approver,
     context: ContextDep,
     sessions: SessionFactoryDep,
+    rules: PayrollRulesDep,
 ) -> BulkDecisionResult:
     """Take one decision on several approvals; each is decided, or fails, on its own."""
-    return await service.decide_many(sessions, context, principal, body)
+    return await service.decide_many(sessions, context, principal, body, rules=rules)
 
 
 @router.get("/{approval_id}", name="get_approval")
@@ -79,8 +82,9 @@ async def decide_approval(
     if_match: IfMatchDep,
     session: SessionDep,
     response: Response,
+    rules: PayrollRulesDep,
 ) -> Approval:
     """Approve or reject; needs `If-Match` with the version you read."""
-    approval = await service.decide(session, principal, approval_id, body, if_match)
+    approval = await service.decide(session, principal, approval_id, body, if_match, rules=rules)
     set_etag(response, approval.version)
     return approval

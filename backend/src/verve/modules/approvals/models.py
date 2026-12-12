@@ -15,6 +15,8 @@ class SubjectType(StrEnum):
 
     LEAVE_REQUEST = "leave_request"
     REGULARISATION = "regularisation"
+    PAYROLL_RUN = "payroll_run"
+    BANK_CHANGE = "bank_change"
 
 
 class ApprovalKind(StrEnum):

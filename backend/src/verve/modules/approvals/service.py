@@ -1,9 +1,15 @@
 """The approvals inbox: listing, reading with the impact brief, deciding and reminding.
 
-A decision locks things in one order everywhere: the requester's leave balance (for leave),
-then the approval, then the request. Cancelling a request takes the same locks in the same
-order, so an employee cancelling while their manager approves never deadlocks: one waits, then
-sees the other's result (`approval-decided`, or a request that is no longer pending).
+A decision locks things in one order everywhere: the requester's leave balance (for leave) or
+the payroll run (for a run), then the approval, then the request. Cancelling a request takes the
+same locks in the same order, so an employee cancelling while their manager approves never
+deadlocks: one waits, then sees the other's result (`approval-decided`, or a request that is no
+longer pending).
+
+Who decides depends on the subject. Leave and attendance corrections: the named approver, or HR
+and admins. Payroll runs: HR, but never whoever computed or submitted the run (four eyes).
+Bank-account changes: HR. Admins decide neither of the payroll subjects, and nobody decides
+their own request.
 """
 
 import uuid
@@ -12,7 +18,7 @@ from datetime import datetime, timedelta
 from http import HTTPStatus
 from typing import Any, Final
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verve.core.clock import COMPANY_TZ
@@ -36,11 +42,13 @@ from verve.modules.approvals.models import ApprovalStatus, ApproverRule, Decisio
 from verve.modules.approvals.schemas import (
     Approval,
     ApprovalDetail,
+    BankChangeSubject,
     BulkDecisionRequest,
     BulkDecisionResult,
     BulkItemResult,
     DecisionRequest,
     LeaveSubject,
+    PayrollRunSubject,
     RegularisationSubject,
 )
 from verve.modules.audit import service as audit
@@ -51,6 +59,18 @@ from verve.modules.leave.requests import settle_leave
 from verve.modules.leave.service import lock_balance
 from verve.modules.org.cards import full_name, load_cards
 from verve.modules.org.models import Employee
+from verve.modules.payroll.bank import settle_bank_change
+from verve.modules.payroll.counts import NO_ANOMALIES, open_anomaly_counts, people_counts
+from verve.modules.payroll.errors import FourEyes
+from verve.modules.payroll.finalize import (
+    FOUR_EYES,
+    lock_run,
+    may_finalize,
+    settle_payroll_run,
+)
+from verve.modules.payroll.models import BankChangeRequest, PayrollRun
+from verve.modules.payroll.rules import RulesBook
+from verve.modules.payroll.users import ref_of, user_refs
 from verve.modules.time.models import Regularisation, WorkMode
 from verve.modules.time.service import settle_regularisation
 
@@ -59,7 +79,11 @@ REMIND_BEFORE: Final = timedelta(hours=24)
 DECIDED_TOPIC: Final = {
     SubjectType.LEAVE_REQUEST: Topic.LEAVE_DECIDED,
     SubjectType.REGULARISATION: Topic.REGULARISATION_DECIDED,
+    SubjectType.PAYROLL_RUN: Topic.PAYROLL_DECIDED,
+    SubjectType.BANK_CHANGE: Topic.BANK_CHANGE_DECIDED,
 }
+# Subjects only HR decides, as a group; admins decide neither.
+HR_SUBJECTS: Final = (SubjectType.PAYROLL_RUN, SubjectType.BANK_CHANGE)
 
 
 class ApprovalNotYours(Forbidden):
@@ -128,8 +152,20 @@ def _waiting_for(principal: Principal) -> Any:
     left_to_hr = and_(
         ApprovalRow.approver_rule == ApproverRule.HR,
         ApprovalRow.requested_by.is_distinct_from(principal.employee_id),
+        ~_prepared_by(principal.user_id),
     )
     return or_(named, left_to_hr)
+
+
+def _prepared_by(user_id: uuid.UUID) -> Any:
+    """The condition "this approval finalizes a run the user computed or submitted"."""
+    return and_(
+        ApprovalRow.subject_type == SubjectType.PAYROLL_RUN,
+        exists().where(
+            PayrollRun.id == ApprovalRow.subject_id,
+            or_(PayrollRun.computed_by == user_id, PayrollRun.submitted_by == user_id),
+        ),
+    )
 
 
 async def get_approval(
@@ -145,7 +181,7 @@ async def get_approval(
     row = await _visible(session, approval_id)
     (approval,) = await to_approvals(session, [row])
     detail = ApprovalDetail(**approval.model_dump())
-    if row.subject_type is SubjectType.LEAVE_REQUEST and _may_decide(principal, row):
+    if row.subject_type is SubjectType.LEAVE_REQUEST and await may_decide(session, principal, row):
         request = await session.get(LeaveRequest, row.subject_id)
         if request is not None:
             detail.impact = await impact_brief(session, request)
@@ -159,11 +195,38 @@ async def _visible(session: AsyncSession, approval_id: uuid.UUID) -> ApprovalRow
     return row
 
 
-def _may_decide(principal: Principal, approval: ApprovalRow) -> bool:
-    """Whether the caller may decide: the named approver, or HR and admins; never the requester."""
+async def may_decide(session: AsyncSession, principal: Principal, approval: ApprovalRow) -> bool:
+    """Whether the caller may decide an approval; never their own request.
+
+    Leave and attendance corrections: the named approver, or HR and admins. A payroll run: HR
+    who neither computed nor submitted it. A bank-account change: HR.
+    """
     if approval.requested_by == principal.employee_id:
         return False
-    return approval.approver_id == principal.employee_id or principal.role in (Role.HR, Role.ADMIN)
+    match approval.subject_type:
+        case SubjectType.PAYROLL_RUN:
+            # Only HR sees a run in review, so for anyone else there is nothing to decide.
+            run = await session.get(PayrollRun, approval.subject_id)
+            return run is not None and may_finalize(principal, run)
+        case SubjectType.BANK_CHANGE:
+            return principal.role is Role.HR
+        case SubjectType.LEAVE_REQUEST | SubjectType.REGULARISATION:
+            return approval.approver_id == principal.employee_id or principal.role in (
+                Role.HR,
+                Role.ADMIN,
+            )
+
+
+def _refusal(principal: Principal, approval: ApprovalRow) -> Forbidden:
+    """Return the problem that says why the caller may not decide an approval."""
+    if approval.subject_type in HR_SUBJECTS and principal.role is not Role.HR:
+        return ApprovalNotYours("Only HR decides payroll runs and bank-account changes.")
+    # A run's approval is asked for by its submitter, who is one of the four eyes.
+    if approval.subject_type is SubjectType.PAYROLL_RUN:
+        return FourEyes(FOUR_EYES)
+    if approval.requested_by == principal.employee_id:
+        return ApprovalNotYours("Nobody decides their own request.")
+    return ApprovalNotYours("This approval waits for someone else's decision.")
 
 
 async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> list[Approval]:
@@ -172,12 +235,12 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
         row.approver_id for row in rows if row.approver_id
     }
     cards = await load_cards(session, people)
-    leaves = await _leave_subjects(
-        session, [row.subject_id for row in rows if row.subject_type is SubjectType.LEAVE_REQUEST]
-    )
+    leaves = await _leave_subjects(session, _subjects_of(rows, SubjectType.LEAVE_REQUEST))
     corrections = await _regularisation_subjects(
-        session, [row.subject_id for row in rows if row.subject_type is SubjectType.REGULARISATION]
+        session, _subjects_of(rows, SubjectType.REGULARISATION)
     )
+    runs = await _payroll_subjects(session, _subjects_of(rows, SubjectType.PAYROLL_RUN))
+    changes = await _bank_subjects(session, _subjects_of(rows, SubjectType.BANK_CHANGE))
     return [
         Approval(
             id=row.id,
@@ -195,10 +258,16 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
             created_at=row.created_at,
             leave=leaves.get(row.subject_id),
             regularisation=corrections.get(row.subject_id),
+            payroll_run=runs.get(row.subject_id),
+            bank_change=changes.get(row.subject_id),
             version=row.version,
         )
         for row in rows
     ]
+
+
+def _subjects_of(rows: Sequence[ApprovalRow], subject_type: SubjectType) -> list[uuid.UUID]:
+    return [row.subject_id for row in rows if row.subject_type is subject_type]
 
 
 async def _leave_subjects(
@@ -245,42 +314,105 @@ async def _regularisation_subjects(
     }
 
 
+async def _payroll_subjects(
+    session: AsyncSession, ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, PayrollRunSubject]:
+    """The runs approvals finalize, without pay figures.
+
+    Admins list approvals but may not read a run in review, so the subjects are read as the
+    system: only the period, state, counts and who prepared the run.
+    """
+    if not ids:
+        return {}
+    async with system_role(session):
+        rows = (await session.scalars(select(PayrollRun).where(PayrollRun.id.in_(ids)))).all()
+        people = await people_counts(session, ids)
+        anomalies = await open_anomaly_counts(session, ids)
+    refs = await user_refs(session, [user for row in rows for user in _preparers(row)])
+    return {
+        row.id: PayrollRunSubject(
+            period=row.period,
+            fy=row.fy,
+            status=row.status,
+            people=people.get(row.id, 0),
+            open_anomalies=anomalies.get(row.id, NO_ANOMALIES),
+            computed_by=ref_of(refs, row.computed_by),
+            submitted_by=ref_of(refs, row.submitted_by),
+        )
+        for row in rows
+    }
+
+
+def _preparers(run: PayrollRun) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    return run.computed_by, run.submitted_by
+
+
+async def _bank_subjects(
+    session: AsyncSession, ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, BankChangeSubject]:
+    """The bank-account changes approvals decide; admins list them too, so read as the system."""
+    if not ids:
+        return {}
+    async with system_role(session):
+        rows = (
+            await session.scalars(select(BankChangeRequest).where(BankChangeRequest.id.in_(ids)))
+        ).all()
+    return {
+        row.id: BankChangeSubject(
+            account_masked=row.account_masked, reason=row.reason, status=row.status
+        )
+        for row in rows
+    }
+
+
 # Deciding
 
 
-async def decide(
+async def decide(  # noqa: PLR0913 - the decision, its version and the loaded payroll rules
     session: AsyncSession,
     principal: Principal,
     approval_id: uuid.UUID,
     body: DecisionRequest,
     expected_versions: frozenset[int],
+    *,
+    rules: RulesBook,
 ) -> Approval:
     """Approve or reject a request, and apply the decision to it.
 
+    Args:
+        session: The caller's session.
+        principal: The caller.
+        approval_id: The approval.
+        body: The decision and its note.
+        expected_versions: The versions the caller read (`If-Match`).
+        rules: The payroll rules loaded at startup; finalizing a run checks its rules version.
+
     Raises:
         NotFound: If the caller may not see the approval.
-        ApprovalNotYours: If it is the caller's own request, or waits for someone else.
+        ApprovalNotYours: If it is the caller's own request, waits for someone else, or is a
+            payroll subject and the caller is not HR.
+        FourEyes: If it finalizes a run the caller computed or submitted.
         ApprovalDecided: If it was already decided, cancelled or expired.
         PreconditionFailed: If it changed since the caller read it.
         InsufficientBalance: If the balance no longer covers approved leave.
+        RulesChanged: If a run was computed under other rules than those loaded.
     """
     approval = await _visible(session, approval_id)
-    if not _may_decide(principal, approval):
-        detail = (
-            "Nobody decides their own request."
-            if approval.requested_by == principal.employee_id
-            else "This approval waits for someone else's decision."
-        )
-        raise ApprovalNotYours(detail)
+    if not await may_decide(session, principal, approval):
+        raise _refusal(principal, approval)
     if approval.subject_type is SubjectType.LEAVE_REQUEST:
         await lock_balance(session, approval.requested_by)
+    elif approval.subject_type is SubjectType.PAYROLL_RUN:
+        await lock_run(session, approval.subject_id)
     async with system_role(session):
         await session.refresh(approval, with_for_update=True)
     if approval.status is not ApprovalStatus.PENDING:
         raise ApprovalDecided(f"This approval is already {approval.status}.")
     check_version(expected_versions, approval.version)
     approved = body.decision is Decision.APPROVE
-    payload = await _settle(session, approval, approved=approved, note=body.note)
+    payload = await _settle(
+        session, principal, approval, approved=approved, note=body.note, rules=rules
+    )
     async with system_role(session):
         approval.status = ApprovalStatus.APPROVED if approved else ApprovalStatus.REJECTED
         approval.decision_note = body.note
@@ -303,12 +435,27 @@ async def decide(
     return (await to_approvals(session, [approval]))[0]
 
 
-async def _settle(
-    session: AsyncSession, approval: ApprovalRow, *, approved: bool, note: str | None
+async def _settle(  # noqa: PLR0913 - the approval, its decider and the decision
+    session: AsyncSession,
+    principal: Principal,
+    approval: ApprovalRow,
+    *,
+    approved: bool,
+    note: str | None,
+    rules: RulesBook,
 ) -> dict[str, Any]:
-    if approval.subject_type is SubjectType.LEAVE_REQUEST:
-        return await settle_leave(session, approval.subject_id, approved=approved, note=note)
-    return await settle_regularisation(session, approval.subject_id, approved=approved, note=note)
+    subject = approval.subject_id
+    match approval.subject_type:
+        case SubjectType.LEAVE_REQUEST:
+            return await settle_leave(session, subject, approved=approved, note=note)
+        case SubjectType.REGULARISATION:
+            return await settle_regularisation(session, subject, approved=approved, note=note)
+        case SubjectType.PAYROLL_RUN:
+            return await settle_payroll_run(
+                session, subject, approved=approved, note=note, decider=principal, rules=rules
+            )
+        case SubjectType.BANK_CHANGE:
+            return await settle_bank_change(session, subject, approved=approved, note=note)
 
 
 async def decide_many(
@@ -316,11 +463,13 @@ async def decide_many(
     context: RequestContext,
     principal: Principal,
     body: BulkDecisionRequest,
+    *,
+    rules: RulesBook,
 ) -> BulkDecisionResult:
     """Take the same decision on several approvals, each in its own transaction.
 
-    One failure (someone else decided first, a stale version) does not undo the others; the
-    result lists what happened to each, in the order given.
+    One failure (someone else decided first, a stale version, four eyes) does not undo the
+    others; the result lists what happened to each, in the order given.
     """
     results = []
     decision = DecisionRequest(decision=body.decision, note=body.note)
@@ -328,7 +477,7 @@ async def decide_many(
         try:
             async with transaction(sessions, context) as session:
                 approval = await decide(
-                    session, principal, item.id, decision, frozenset({item.version})
+                    session, principal, item.id, decision, frozenset({item.version}), rules=rules
                 )
         except Exception as exc:  # noqa: BLE001 - each failure becomes that item's result
             results.append(_failure(item.id, exc))

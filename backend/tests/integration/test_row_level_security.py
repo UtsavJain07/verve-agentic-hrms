@@ -386,6 +386,27 @@ SELF_SUBTREE_OR_PEOPLE_ADMINS: Final = {
     "arjun": THEIR_SUBTREE,
 } | PEOPLE_ADMINS_SEE_ALL
 ONLY_THE_SYSTEM: Final = dict.fromkeys(WHO[:-1], NONE) | {"system": ALL}
+HR_ONLY: Final = dict.fromkeys(WHO, NONE) | {"meera": ALL, "system": ALL}
+FINAL_RUNS: Final = "SELECT id FROM app.payroll_runs WHERE status IN ('finalized', 'paid')"
+THEIR_FINAL_PAYSLIPS: Final = f"employee_id = %(employee)s AND run_id IN ({FINAL_RUNS})"
+# Built only from this module's constants; nothing here comes from input.
+THEIR_FINAL_PAYSLIP_LINES: Final = (
+    f"payslip_id IN (SELECT id FROM app.payslips WHERE {THEIR_FINAL_PAYSLIPS})"  # noqa: S608
+)
+THEIR_SUBTREE_GOALS: Final = f"goal_id IN (SELECT id FROM app.goals WHERE {THEIR_SUBTREE})"  # noqa: S608
+# Calibration: strictly below them in the hierarchy, never themselves.
+BELOW_THEM: Final = (
+    "employee_id IN (SELECT descendant_id FROM app.reporting_closure WHERE ancestor_id = "
+    "%(employee)s AND depth > 0)"
+)
+# A published post whose audience includes them, or one they wrote.
+THEIR_POSTS: Final = (
+    "author_id = %(user)s OR (status = 'published' AND (audience = 'everyone' "
+    "OR (audience = 'departments' AND (SELECT department_id FROM app.employees "
+    "WHERE id = %(employee)s) = ANY (audience_ids)) "
+    "OR (audience = 'locations' AND (SELECT location_id FROM app.employees "
+    "WHERE id = %(employee)s) = ANY (audience_ids))))"
+)
 # Which rows each of WHO sees, as a condition the owner (who bypasses the policies) can count.
 READS: Final = {
     "app.users": {"nobody": NONE, "priya": THEIR_USER, "arjun": THEIR_USER} | PEOPLE_ADMINS_SEE_ALL,
@@ -426,6 +447,46 @@ READS: Final = {
     "app.availability": SIGNED_IN_SEE_ALL,
     "app.approvals": {"nobody": NONE, "priya": THEIR_APPROVALS, "arjun": THEIR_APPROVALS}
     | PEOPLE_ADMINS_SEE_ALL,
+    # Payroll: templates are public; runs are HR's until final; pay is the person's or HR's.
+    "app.salary_structures": SIGNED_IN_SEE_ALL,
+    "app.payroll_runs": dict.fromkeys(PERSONAS, "status IN ('finalized', 'paid')")
+    | {"nobody": NONE, "meera": ALL, "system": ALL},
+    "app.payroll_run_totals": HR_ONLY,
+    "app.payroll_anomalies": HR_ONLY,
+    "app.payslips": dict.fromkeys(PERSONAS, THEIR_FINAL_PAYSLIPS)
+    | {"nobody": NONE, "meera": ALL, "system": ALL},
+    "app.payslip_lines": dict.fromkeys(PERSONAS, THEIR_FINAL_PAYSLIP_LINES)
+    | {"nobody": NONE, "meera": ALL, "system": ALL},
+    "app.bank_change_requests": dict.fromkeys(PERSONAS, THEIR_RECORD)
+    | {"nobody": NONE, "meera": ALL, "system": ALL},
+    # Talent: the ladder and cycles are public; goals and reviews follow the hierarchy.
+    "app.grades": SIGNED_IN_SEE_ALL,
+    "app.review_cycles": SIGNED_IN_SEE_ALL,
+    "app.goals": SELF_SUBTREE_OR_PEOPLE_ADMINS,
+    "app.key_results": {
+        "nobody": NONE,
+        "priya": THEIR_SUBTREE_GOALS,
+        "arjun": THEIR_SUBTREE_GOALS,
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.reviews": {
+        "nobody": NONE,
+        "priya": f"({THEIR_SUBTREE}) OR reviewer_id = %(employee)s",
+        "arjun": f"({THEIR_SUBTREE}) OR reviewer_id = %(employee)s",
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.ninebox_placements": {
+        "nobody": NONE,
+        "priya": BELOW_THEM,
+        "arjun": BELOW_THEM,
+        "meera": "employee_id <> %(employee)s",
+        "kabir": "employee_id <> %(employee)s",
+        "system": ALL,
+    },
+    "app.announcements": {"nobody": NONE, "priya": THEIR_POSTS, "arjun": THEIR_POSTS}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.announcement_reactions": {"nobody": NONE, "system": ALL}
+    | dict.fromkeys(PERSONAS, THEIR_ROWS),
 }
 
 
