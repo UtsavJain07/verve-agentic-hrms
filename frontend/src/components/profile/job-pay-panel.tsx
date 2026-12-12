@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Lock } from "lucide-react";
+import { Lock, Receipt } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { DepartmentChip } from "@/components/verve/department-chip";
 import type { Employee } from "@/lib/api/types";
 import { formatDate } from "@/lib/people/dates";
@@ -21,6 +22,11 @@ function payAccess(employee: Employee, viewer: Viewer | null): PayAccess {
     return "direct";
   }
   return viewer?.role === "admin" ? "break-glass" : "none";
+}
+
+/** Where someone's payslips are listed: your own at /app/payslips; anyone else's for HR, or for an admin with a reason. */
+function payslipsHref(employee: Employee, viewer: Viewer | null): string {
+  return viewer?.employee?.id === employee.id ? "/app/payslips" : `/app/payslips?employee=${employee.id}`;
 }
 
 /** The job as it stands, and pay for those allowed to see it. */
@@ -58,7 +64,19 @@ export async function JobPayPanel({ employee, viewer, api }: { employee: Employe
         />
       </ProfileCard>
 
-      <ProfileCard title="Pay">
+      <ProfileCard
+        title="Pay"
+        action={
+          access === "none" ? undefined : (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={payslipsHref(employee, viewer)}>
+                <Receipt aria-hidden />
+                Payslips
+              </Link>
+            </Button>
+          )
+        }
+      >
         {access === "none" && (
           <p className="flex items-start gap-2.5 text-md text-fg-muted">
             <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />

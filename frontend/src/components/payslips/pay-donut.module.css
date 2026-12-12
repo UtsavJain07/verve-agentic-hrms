@@ -1,0 +1,57 @@
+/*
+ * The donut's sweep (see lib/payroll/donut.ts): each piece turns from --from
+ * to --to behind its clip (transform only), then the finished segments fade
+ * in over the pieces. A piece's resting rotation is its own transform, so a
+ * donut drawn without animation (reduced motion, print) is already finished.
+ */
+.piece {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: rotate(var(--to));
+  animation: sweep var(--duration) var(--easing) var(--delay) backwards;
+}
+
+.final {
+  animation: settle 1ms linear var(--settle-at) backwards;
+}
+
+.ring {
+  animation: appear var(--transition-duration-ui) ease-out backwards;
+}
+
+@keyframes sweep {
+  from {
+    transform: rotate(var(--from));
+  }
+  to {
+    transform: rotate(var(--to));
+  }
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: no sweep, the finished donut fades in. On paper it is simply there. */
+@media (prefers-reduced-motion: reduce) {
+  .piece,
+  .final {
+    animation: none;
+  }
+}
+
+@media print {
+  .piece,
+  .final,
+  .ring {
+    animation: none;
+  }
+}
