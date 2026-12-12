@@ -9,11 +9,16 @@ mistake: 422 `idempotency-key-reuse`.
 If the create fails, its transaction rolls back and takes the claim with it, so the client may
 retry with the same key. Keys are per user and expire after 24 hours; expired keys of the same
 user are deleted when that user sends a new one.
+
+The stored request hash is keyed (HMAC-SHA256). A body can hold what is stored elsewhere only
+masked, such as a bank account number, and a plain hash of a body whose other parts are known
+could be reversed by trying every value; without the app's secret it can't.
 """
 
 import hashlib
+import hmac
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from typing import Annotated, Any, Final
@@ -21,7 +26,7 @@ from typing import Annotated, Any, Final
 import orjson
 from fastapi import Depends, Header, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -37,6 +42,8 @@ IDEMPOTENCY_HEADER: Final = "Idempotency-Key"
 REPLAYED_HEADER: Final = "Idempotent-Replayed"
 IDEMPOTENCY_TTL: Final = timedelta(hours=24)
 MAX_KEY_LENGTH: Final = 255
+# The JWT secret also signs tokens, so the hash key is derived from it through a label of its own.
+HASH_KEY_LABEL: Final = b"verve idempotency request hash"
 
 
 class IdempotencyRecord(Base):
@@ -47,7 +54,7 @@ class IdempotencyRecord(Base):
         key: The client's key.
         method: The HTTP method of the request.
         path: The path of the request.
-        request_hash: SHA-256 of the method, path and canonical JSON body.
+        request_hash: HMAC-SHA256 of the method, path and canonical JSON body (`request_hash`).
         response_status: The status of the stored response.
         response_body: The stored response body.
         created_at: When the key was claimed.
@@ -82,11 +89,13 @@ class IdempotencyKey:
         key: The client's key, or `None`.
         method: The request's HTTP method.
         path: The request's path.
+        hash_key: The key the request hash is made with (`hash_key_for`).
     """
 
     key: str | None
     method: str
     path: str
+    hash_key: bytes = field(repr=False)
 
     async def replay(self, session: AsyncSession, payload: BaseModel) -> JSONResponse | None:
         """Claim the key, or return the stored response of the earlier identical request.
@@ -108,7 +117,7 @@ class IdempotencyKey:
         user_id = _user_id(session)
         if self.key is None or user_id is None:
             return None
-        request_hash = _request_hash(self.method, self.path, payload)
+        hashed = request_hash(self.hash_key, self.method, self.path, payload)
         now = session_clock(session).now()
         await session.execute(
             delete(IdempotencyRecord).where(
@@ -124,7 +133,7 @@ class IdempotencyKey:
                 key=self.key,
                 method=self.method,
                 path=self.path,
-                request_hash=request_hash,
+                request_hash=hashed,
                 created_at=now,
             )
             .on_conflict_do_nothing(index_elements=["user_id", "key"])
@@ -137,7 +146,7 @@ class IdempotencyKey:
                 IdempotencyRecord.user_id == user_id, IdempotencyRecord.key == self.key
             )
         )
-        if stored is None or stored.request_hash != request_hash:
+        if stored is None or not hmac.compare_digest(stored.request_hash, hashed):
             raise IdempotencyKeyReuse(
                 "This Idempotency-Key was used for a different request. Use a new key."
             )
@@ -181,7 +190,10 @@ async def get_idempotency_key(
     ] = None,
 ) -> IdempotencyKey:
     """FastAPI dependency: the request's idempotency key, if any."""
-    return IdempotencyKey(key=key, method=request.method, path=request.url.path)
+    secret: SecretStr = request.app.state.jwt_secret
+    return IdempotencyKey(
+        key=key, method=request.method, path=request.url.path, hash_key=hash_key_for(secret)
+    )
 
 
 IdempotencyDep = Annotated[IdempotencyKey, Depends(get_idempotency_key)]
@@ -192,6 +204,12 @@ def _user_id(session: AsyncSession) -> uuid.UUID | None:
     return None if context is None else context.user_id
 
 
-def _request_hash(method: str, path: str, payload: BaseModel) -> bytes:
+def hash_key_for(secret: SecretStr) -> bytes:
+    """Derive the key that request hashes are made with from the app's JWT secret."""
+    return hmac.new(secret.get_secret_value().encode(), HASH_KEY_LABEL, hashlib.sha256).digest()
+
+
+def request_hash(hash_key: bytes, method: str, path: str, payload: BaseModel) -> bytes:
+    """Return the keyed hash of a request: equal for a retry, irreversible without the key."""
     body = orjson.dumps(payload.model_dump(mode="json"), option=orjson.OPT_SORT_KEYS)
-    return hashlib.sha256(f"{method}\n{path}\n".encode() + body).digest()
+    return hmac.new(hash_key, f"{method}\n{path}\n".encode() + body, hashlib.sha256).digest()

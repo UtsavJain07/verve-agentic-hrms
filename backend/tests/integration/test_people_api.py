@@ -684,7 +684,12 @@ async def test_a_key_whose_first_request_is_still_running_is_a_conflict(
 ) -> None:
     hr = await sign_in_as(api, "meera")
     body = hire(company)
-    claim = idempotency._request_hash("POST", f"{V1}/people", EmployeeCreate.model_validate(body))
+    claim = idempotency.request_hash(
+        idempotency.hash_key_for(company_app.state.jwt_secret),
+        "POST",
+        f"{V1}/people",
+        EmployeeCreate.model_validate(body),
+    )
     # A claim without a stored response: the first request is still in its transaction.
     rows(
         company,
