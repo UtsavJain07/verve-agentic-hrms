@@ -16,5 +16,6 @@ and a later decision supersedes a record rather than rewriting it.
 | [013](013-uuidv7-keys.md) | UUIDv7 primary keys, assigned by the application | accepted |
 | [014](014-server-sent-events.md) | Server-sent events for realtime updates | accepted |
 | [015](015-single-tenant.md) | One company per deployment | accepted |
+| [016](016-uploaded-files.md) | Uploaded files: checked by content, kept in PostgreSQL, parsed in a separate process | accepted |
 
 Numbers are reserved for decisions recorded in later releases, so the gaps are intentional.

@@ -1,4 +1,4 @@
-"""Request context and security headers, written as plain ASGI middleware.
+"""Request context, security headers and body limits, written as plain ASGI middleware.
 
 `RequestContextMiddleware` gives every request an id (the caller's `X-Request-ID` when it is well
 formed), binds it to the log context, echoes it in the response and writes one access-log line.
@@ -6,21 +6,27 @@ It also turns any exception nothing else handled into a 500 problem, so even tha
 carries the request id and the security headers.
 
 `SecurityHeadersMiddleware` adds the headers every API response should carry.
+
+`BodyLimitMiddleware` refuses a request body over its route's limit with 413 `payload-too-large`
+before anything parses it.
 """
 
 import logging
 import re
 import time
 import uuid
+from collections import deque
+from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Final
 
 import structlog
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
+from starlette.routing import compile_path
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from verve.core.errors import problem_response
+from verve.core.errors import PayloadTooLarge, problem_response
 
 REQUEST_ID_HEADER: Final = "X-Request-ID"
 REQUEST_ID_PATTERN: Final = re.compile(r"[A-Za-z0-9._-]{8,64}")
@@ -42,6 +48,10 @@ SECURITY_HEADERS: Final = (
 )
 CONTENT_SECURITY_POLICY: Final = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 STRICT_TRANSPORT_SECURITY: Final = "max-age=31536000; includeSubDomains"
+
+MIB: Final = 1024 * 1024
+# Every route takes at most this much; the routes that take a file are given more.
+DEFAULT_BODY_LIMIT: Final = MIB
 
 access_log = structlog.get_logger("verve.access")
 
@@ -126,6 +136,84 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class BodyLimitMiddleware:
+    """Refuses request bodies over their route's limit with 413 `payload-too-large`.
+
+    The refusal comes before the route sees the request, so nothing parses part of a body that is
+    then refused. A body framed by its `Content-Length` is judged by that header without being
+    read: the server never passes on more bytes than it declares. Any other body (a chunked one,
+    whose chunks decide its size even when a `Content-Length` comes with them) is read up to its
+    limit first, and handed on only if it fits.
+
+    Args:
+        app: The ASGI app to wrap.
+        default: The largest body, in bytes, of a route not named in `routes`.
+        routes: Routes with a limit of their own: (method, path template) to the limit in
+            bytes, such as `{("PUT", "/api/v1/recruiting/applications/{id}/resume"): 6 * MIB}`.
+    """
+
+    def __init__(self, app: ASGIApp, *, default: int, routes: Mapping[tuple[str, str], int]):
+        self.app = app
+        self._default = default
+        self._routes = [
+            (method, compile_path(path)[0], limit) for (method, path), limit in routes.items()
+        ]
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Handle one ASGI connection."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = self._limit_for(scope)
+        headers = Headers(scope=scope)
+        declared = headers.get("content-length", "")
+        if "transfer-encoding" not in headers and declared.isascii() and declared.isdigit():
+            if int(declared) > limit:
+                await _refuse(scope, receive, send, limit)
+            else:
+                await self.app(scope, receive, send)
+            return
+        messages: list[Message] = []
+        size = 0
+        while True:
+            message = await receive()
+            messages.append(message)
+            if message["type"] != "http.request":
+                break  # The client left; the route learns it as it would have.
+            size += len(message.get("body", b""))
+            if size > limit:
+                await _refuse(scope, receive, send, limit)
+                return
+            if not message.get("more_body", False):
+                break
+        await self.app(scope, _replay(messages, receive), send)
+
+    def _limit_for(self, scope: Scope) -> int:
+        for method, path, limit in self._routes:
+            if scope["method"] == method and path.match(scope["path"]):
+                return limit
+        return self._default
+
+
+async def _refuse(scope: Scope, receive: Receive, send: Send, limit: int) -> None:
+    size = f"{limit // MIB} MiB" if limit % MIB == 0 else f"{limit:,} bytes"
+    error = PayloadTooLarge(f"The request body is larger than the {size} this route accepts.")
+    response = problem_response(Request(scope), error)
+    await response(scope, receive, send)
+
+
+def _replay(messages: list[Message], receive: Receive) -> Receive:
+    """Return a `receive` that gives `messages` back first, then what the client sends next."""
+    pending = deque(messages)
+
+    async def replay() -> Message:
+        if pending:
+            return pending.popleft()
+        return await receive()
+
+    return replay
 
 
 def _log_access(scope: Scope, status: int, started: float) -> None:
