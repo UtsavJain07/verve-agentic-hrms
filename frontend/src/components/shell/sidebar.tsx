@@ -8,7 +8,7 @@ import { AgentMark } from "@/components/verve/agent-mark";
 import { BrandLink } from "@/components/verve/brand-link";
 
 import { LiveNavList } from "./nav-list";
-import { ADMIN_NAV, GROWTH_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, UPCOMING_AREAS, WORKSPACE_NAV, openToAll, visibleTo } from "./navigation";
+import { ADMIN_NAV, GROWTH_NAV, HIRING_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, UPCOMING_AREAS, WORKSPACE_NAV, openToAll, visibleTo } from "./navigation";
 
 /** The admin links this viewer may use; nothing at all for roles without any. */
 function AdminLinks() {
@@ -26,12 +26,17 @@ function PayLinks() {
   return <LiveNavList title="Pay" links={visibleTo(useViewer(), PAY_NAV)} />;
 }
 
+/** Interviews and onboarding, plus recruiting for the people who hire. */
+function HiringLinks() {
+  return <LiveNavList title="Hiring" links={visibleTo(useViewer(), HIRING_NAV)} />;
+}
+
 /**
  * The desktop sidebar (768 px and wider). Below that, BottomNav takes over.
  * The workspace and growth links are the same for everyone and arrive with
- * the first paint; the approvals, payroll and admin links depend on the
- * viewer's role and appear a moment later. The lower block is pinned to the
- * bottom, so it never moves when they do.
+ * the first paint; the approvals, payroll, recruiting and admin links depend
+ * on the viewer's role and appear a moment later. The lower block is pinned
+ * to the bottom, so it never moves when they do.
  */
 export function Sidebar({ version, release }: { version: string; release: string }) {
   return (
@@ -47,6 +52,9 @@ export function Sidebar({ version, release }: { version: string; release: string
           <PayLinks />
         </Suspense>
         <LiveNavList title="Growth" links={GROWTH_NAV} />
+        <Suspense fallback={<LiveNavList title="Hiring" links={openToAll(HIRING_NAV)} />}>
+          <HiringLinks />
+        </Suspense>
         <Suspense fallback={null}>
           <AdminLinks />
         </Suspense>

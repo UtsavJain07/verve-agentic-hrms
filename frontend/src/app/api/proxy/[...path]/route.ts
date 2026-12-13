@@ -5,6 +5,7 @@ import {
   forwardRequestHeaders,
   isSafeRawPath,
   problemResponse,
+  readBodyWithinLimit,
   relayResponse,
   resolveApiBaseUrl,
 } from "@/lib/bff/proxy";
@@ -39,7 +40,8 @@ function upstreamHeaders(incoming: Headers, accessToken: string | null): Headers
  * /api/proxy/<path> onto the API, forwards an allowlist of headers, adds the
  * signed-in person's access token from the session cookie (renewing it when
  * needed, see send-as-viewer.ts), streams the answer back, and turns a failed
- * upstream call into a 502 problem. Changes (POST, PUT, PATCH, DELETE) have
+ * upstream call into a 502 problem. A body over 6 MiB is refused with a 413
+ * problem before it is read whole. Changes (POST, PUT, PATCH, DELETE) have
  * already passed the CSRF checks in src/proxy.ts.
  */
 async function proxy(request: Request, { params }: ProxyContext): Promise<Response> {
@@ -56,11 +58,22 @@ async function proxy(request: Request, { params }: ProxyContext): Promise<Respon
     });
   }
 
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  // The body is read whole, so a retry after renewal can send it again. Next.js keeps only the
+  // first 10 MiB of a body for this route (proxyClientMaxBodySize) and passes it on cut short,
+  // so anything past the limit is refused rather than forwarded.
+  const body = hasBody ? await readBodyWithinLimit(request) : undefined;
+  if (body === null) {
+    return problemResponse({
+      type: PROBLEM_TYPES.payloadTooLarge,
+      title: "Payload too large",
+      status: 413,
+      detail: "The upload is larger than Verve accepts. Choose a smaller file and try again.",
+    });
+  }
+
   const secret = readSessionSecretOrNull();
   const { session, unusableCookie } = readRequestSession(request, secret);
-  const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  // API requests are small JSON documents, so the body is read whole: a retry after renewal sends it again.
-  const body = hasBody ? await request.arrayBuffer() : undefined;
 
   const send: SendWithToken = (accessToken) =>
     fetch(upstreamUrl, {

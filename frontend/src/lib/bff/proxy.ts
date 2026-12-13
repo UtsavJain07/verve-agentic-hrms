@@ -8,6 +8,13 @@ import { PROBLEM_CONTENT_TYPE, type Problem } from "@/lib/problem";
 /** The whole exchange, including streaming the response body, must finish within this. */
 export const UPSTREAM_TIMEOUT_MS = 10_000;
 
+/**
+ * The largest request body the proxy passes on: 6 MiB, room for a 5 MiB
+ * resume and the form around it. The API holds its upload routes to the same
+ * limit.
+ */
+export const MAX_REQUEST_BODY_BYTES = 6 * 1024 * 1024;
+
 /** Request headers the API may see. Cookies, credentials and hop-by-hop headers are never forwarded. */
 export const FORWARDED_REQUEST_HEADERS = [
   "accept",
@@ -80,6 +87,48 @@ export function buildUpstreamUrl(baseUrl: string, segments: readonly string[], s
   const isHealthCheck =
     segments.length === 2 && segments[0] === "health" && (segments[1] === "live" || segments[1] === "ready");
   return `${baseUrl}${isHealthCheck ? "" : "/api/v1"}/${path}${search}`;
+}
+
+/** The chunks of a body, in order, as one buffer of `size` bytes. */
+function joinChunks(chunks: readonly Uint8Array[], size: number): ArrayBuffer {
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes.buffer;
+}
+
+/**
+ * The request's body in memory, or null when it is larger than `limit` bytes.
+ * A Content-Length over the limit is refused before a byte is read. A body
+ * without one, or with a false one, is counted as it arrives and dropped as
+ * soon as it passes the limit, so no more than the limit is ever held.
+ */
+export async function readBodyWithinLimit(request: Request, limit: number = MAX_REQUEST_BODY_BYTES): Promise<ArrayBuffer | null> {
+  if (Number(request.headers.get("content-length") ?? "0") > limit) {
+    return null;
+  }
+  if (request.body === null) {
+    return new ArrayBuffer(0);
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return joinChunks(chunks, size);
+    }
+    size += value.byteLength;
+    if (size > limit) {
+      // Stops the upload rather than waiting for the rest of it.
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
 }
 
 /** Copies only the allowlisted request headers. */

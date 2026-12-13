@@ -9,6 +9,7 @@ import {
   isSafeRawPath,
   isSafeSegment,
   problemResponse,
+  readBodyWithinLimit,
   relayResponse,
   resolveApiBaseUrl,
 } from "@/lib/bff/proxy";
@@ -94,6 +95,42 @@ describe("forwardRequestHeaders", () => {
     expect([...outgoing.keys()].sort()).toEqual([...FORWARDED_REQUEST_HEADERS].sort());
     expect(outgoing.get("cookie")).toBeNull();
     expect(outgoing.get("authorization")).toBeNull();
+  });
+});
+
+describe("readBodyWithinLimit", () => {
+  /** A request whose body streams in as `chunks`. */
+  function upload(chunks: readonly string[], headers: Record<string, string> = {}): Request {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      },
+    });
+    const init: RequestInit & { duplex: "half" } = { method: "POST", headers, body, duplex: "half" };
+    return new Request("http://web.test/api/proxy/people", init);
+  }
+
+  it("reads a body within the limit whole, its chunks in order", async () => {
+    const body = await readBodyWithinLimit(upload(["ab", "cd", "e"]), 5);
+    expect(new TextDecoder().decode(body ?? undefined)).toBe("abcde");
+  });
+
+  it("answers null past the limit, by the declared length or by counting", async () => {
+    expect(await readBodyWithinLimit(upload(["ab"], { "content-length": "6" }), 5)).toBeNull();
+    expect(await readBodyWithinLimit(upload(["abc", "def"]), 5)).toBeNull();
+  });
+
+  it("counts the bytes when the declared length is not a number", async () => {
+    expect((await readBodyWithinLimit(upload(["abc"], { "content-length": "plenty" }), 5))?.byteLength).toBe(3);
+  });
+
+  it("gives an empty body to a request that has none", async () => {
+    const body = await readBodyWithinLimit(new Request("http://web.test/api/proxy/people/42", { method: "DELETE" }), 5);
+    expect(body?.byteLength).toBe(0);
   });
 });
 

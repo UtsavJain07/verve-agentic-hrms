@@ -123,6 +123,122 @@ const MESSAGES: Record<string, ProblemMessage> = {
     title: "Pick a later time",
     detail: "A scheduled post must go out at least a minute from now.",
   },
+  "file-too-large": {
+    title: "That file is too large",
+    detail: "Choose a smaller file and try again.",
+  },
+  "payload-too-large": {
+    title: "Too much to send at once",
+    detail: "The upload is larger than Verve accepts. Choose a smaller file and try again.",
+  },
+  "unsupported-file-type": {
+    title: "That kind of file is not accepted",
+    detail: "Choose a PDF, or a Word document saved as .docx without a password.",
+  },
+  "empty-file": {
+    title: "That file is empty",
+    detail: "Choose the file again, or another one.",
+  },
+  "sandbox-email": {
+    title: "Use an address at example.com",
+    detail: "This is a demo company: applications take made-up addresses only, such as name@example.com.",
+  },
+  "hiring-manager-invalid": {
+    title: "Choose another hiring manager",
+    detail: "The hiring manager must be an active employee who signs in as a manager, HR or an admin.",
+  },
+  "grade-band-invalid": {
+    title: "That grade is outside the range",
+    detail: "A job's lowest grade must rank at or below its highest, and an offer's grade must fall within the job's range.",
+  },
+  "requisition-state": {
+    title: "The job has moved on",
+    detail: "Its status changed, so that step is not available now. Reload to see where it stands.",
+  },
+  "open-applications": {
+    title: "Candidates are still in the pipeline",
+    detail: "Close their applications first, or close the job and reject everyone still in it.",
+  },
+  "requisition-filled": {
+    title: "This job is already filled",
+    detail: "Every opening has someone hired for it.",
+  },
+  "application-stage": {
+    title: "Not possible at this stage",
+    detail: "The application's stage does not allow this. Reload to see where it stands.",
+  },
+  "reason-required": {
+    title: "Choose a reason",
+    detail: "Rejecting or withdrawing a candidate needs a reason from the matching list, and Other needs a note.",
+  },
+  "offer-live": {
+    title: "An offer is still open",
+    detail: "Withdraw the offer before moving or closing this application.",
+  },
+  "already-applied": {
+    title: "Already applied for this job",
+    detail: "This candidate has an application for this job. Open that one instead.",
+  },
+  "already-hired": {
+    title: "Already hired",
+    detail: "Someone completed this hire first. The new person is in People.",
+  },
+  "interview-slot": {
+    title: "Choose another time",
+    detail: "An interview starts in the future, ends after it starts and lasts at most 4 hours.",
+  },
+  "panel-invalid": {
+    title: "Check the interview panel",
+    detail: "A panel has one to five people who still work here, and anyone who has submitted a scorecard stays on it.",
+  },
+  "interview-state": {
+    title: "This interview has moved on",
+    detail: "It is completed or cancelled, or the application no longer takes interviews.",
+  },
+  "not-on-panel": {
+    title: "You are not on this panel",
+    detail: "Only the interview's panel submits scorecards for it.",
+  },
+  "scorecard-exists": {
+    title: "Your scorecard is already in",
+    detail: "A submitted scorecard is final. To correct it, send HR a note.",
+  },
+  "offer-template-invalid": {
+    title: "That offer template cannot be used",
+    detail: "It names a field the letter cannot fill in. Choose another template.",
+  },
+  "offer-state": {
+    title: "The offer has moved on",
+    detail: "Its status changed, so that step is not available now. A sent letter never changes.",
+  },
+  "offer-exists": {
+    title: "There is already an offer",
+    detail: "This application has an offer in progress. Withdraw it before making another.",
+  },
+  "offer-not-accepted": {
+    title: "The offer is not accepted yet",
+    detail: "Record the candidate's acceptance before hiring.",
+  },
+  "not-your-task": {
+    title: "This task is not yours",
+    detail: "The person or group it is assigned to, HR or an admin can change it.",
+  },
+  "task-state": {
+    title: "This task has moved on",
+    detail: "Its status changed, or the system completes it on its own.",
+  },
+  "template-exists": {
+    title: "That template already exists",
+    detail: "Each kind of checklist has one template per department and employment type. Edit that one instead.",
+  },
+  "template-invalid": {
+    title: "That task does not fit the template",
+    detail: "Tasks fall due from 90 days before to 180 days after the joining or last working day, and only an offboarding template turns off access, once.",
+  },
+  "has-open-requisitions": {
+    title: "This person still hires for a job",
+    detail: "Give each of their unfinished jobs another hiring manager, then record the exit.",
+  },
   "validation-failed": {
     title: "Some details need another look",
     detail: "Check what you entered and try again.",

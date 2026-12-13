@@ -3,6 +3,39 @@ import { describe, expect, it } from "vitest";
 import { describeFailure, describeProblem, isProblemOf, problemSlug } from "@/lib/problem-messages";
 import { ProblemError } from "@/lib/problem";
 
+/** The kinds of problem that uploads, careers, recruiting and onboarding answer with. */
+const HIRING_PROBLEMS = [
+  "file-too-large",
+  "payload-too-large",
+  "unsupported-file-type",
+  "empty-file",
+  "sandbox-email",
+  "hiring-manager-invalid",
+  "grade-band-invalid",
+  "reason-required",
+  "interview-slot",
+  "panel-invalid",
+  "offer-template-invalid",
+  "template-invalid",
+  "not-on-panel",
+  "not-your-task",
+  "requisition-state",
+  "open-applications",
+  "requisition-filled",
+  "application-stage",
+  "offer-live",
+  "already-applied",
+  "already-hired",
+  "interview-state",
+  "scorecard-exists",
+  "offer-state",
+  "offer-exists",
+  "offer-not-accepted",
+  "task-state",
+  "template-exists",
+  "has-open-requisitions",
+];
+
 describe("problem messages", () => {
   it("reads the kind of a problem from its type", () => {
     expect(problemSlug("urn:verve:problem:leave-overlap")).toBe("leave-overlap");
@@ -37,6 +70,18 @@ describe("problem messages", () => {
       ],
     });
     expect(invalid).toEqual({ title: "Some details need another look", detail: "Too short. Before the start." });
+  });
+
+  it.each(HIRING_PROBLEMS)("has a headline and an explanation of its own for %s", (slug) => {
+    const message = describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 });
+    expect(message.title).not.toBe(slug);
+    expect(message.title).toMatch(/^[A-Z]/);
+    expect(message.detail).not.toBe("Try again in a moment.");
+  });
+
+  it("explains each hiring problem differently", () => {
+    const titles = HIRING_PROBLEMS.map((slug) => describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 }).title);
+    expect(new Set(titles).size).toBe(HIRING_PROBLEMS.length);
   });
 
   it("keeps the API's title for kinds it does not know", () => {

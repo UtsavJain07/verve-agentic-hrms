@@ -4,6 +4,8 @@ export const PROBLEM_TYPES = {
   upstreamUnavailable: "urn:verve:problem:upstream-unavailable",
   /** The request itself was refused, for example a path that tries to escape the API prefix. */
   badRequest: "urn:verve:problem:bad-request",
+  /** The request body is larger than the proxy passes on (the API's own slug for the same refusal). */
+  payloadTooLarge: "urn:verve:problem:payload-too-large",
   /** A change was sent without the CSRF header, or from another site. */
   csrfRejected: "urn:verve:problem:csrf-rejected",
   /** There is no session, or it ended and could not be renewed: sign in again. */

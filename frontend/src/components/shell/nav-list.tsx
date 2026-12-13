@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-import { isActiveLink, type NavLink } from "./navigation";
+import { currentLink, type NavLink } from "./navigation";
 
 interface NavListProps {
   /** The eyebrow above the links; it also names the list for screen readers. */
@@ -19,15 +19,16 @@ interface NavListProps {
 /** One titled group of sidebar links, with the current page marked. */
 export function NavList({ title, links, pathname }: NavListProps) {
   const titleId = `nav-${title.toLowerCase().replaceAll(" ", "-")}`;
+  // Decided over the whole sidebar, so a page below two links marks only the closer one.
+  const current = pathname === null ? undefined : currentLink(pathname);
   return (
     <div className="flex flex-col gap-2">
       <p id={titleId} className="eyebrow px-3">
         {title}
       </p>
       <ul aria-labelledby={titleId} className="flex flex-col gap-1">
-        {links.map((link) => {
-          const { href, label, icon: Icon } = link;
-          const active = pathname !== null && isActiveLink(pathname, link);
+        {links.map(({ href, label, icon: Icon }) => {
+          const active = href === current?.href;
           return (
             <li key={href}>
               <Link

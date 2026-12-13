@@ -638,6 +638,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/careers/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply For Job
+         * @description Apply for an open job with a resume.
+         *
+         *     The answer is the same whether or not the application was stored. Too many applications from
+         *     one client IP, for one job or from one address give 429 with `Retry-After`. A field that
+         *     does not pass is 422 (with the sandbox on, an address outside the example domains is
+         *     `sandbox-email`); a job that is not open is 404; the file gives 413 `file-too-large` or 415
+         *     `unsupported-file-type`.
+         */
+        post: operations["apply_for_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/careers/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Career Jobs
+         * @description List the open jobs, newest first, with the company's name and the sandbox flag.
+         */
+        get: operations["list_career_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/careers/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Career Job
+         * @description Return an open job with its whole description; 404 unless it is open.
+         */
+        get: operations["get_career_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/summary": {
         parameters: {
             query?: never;
@@ -1202,6 +1268,225 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/onboarding/checklists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Checklists
+         * @description List the checklists you may see, earliest anchor date first: the onboarding board.
+         */
+        get: operations["list_checklists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding/checklists/{checklist_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Checklist
+         * @description Return a checklist with its tasks and what you may do with each, with its `ETag`.
+         */
+        get: operations["get_checklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Tasks
+         * @description List your tasks, earliest due date first, with those of the groups you belong to.
+         */
+        get: operations["list_my_tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding/tasks/{task_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Task
+         * @description Mark an open task done; needs `If-Match`.
+         *
+         *     The last open task closed completes the checklist. Tasks the system completes itself, such as
+         *     turning a leaver's sign-in off, are refused (409 `task-state`).
+         */
+        post: operations["complete_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding/tasks/{task_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Task
+         * @description Open a done or skipped task again; its checklist becomes active again. Needs `If-Match`.
+         */
+        post: operations["reopen_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding/tasks/{task_id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip Task
+         * @description Skip an open task that does not apply, with a note (HR and admins); needs `If-Match`.
+         */
+        post: operations["skip_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding/template-tasks/{template_task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Template Task
+         * @description Remove a task from its template (HR and admins); checklists already made keep theirs.
+         */
+        delete: operations["remove_template_task"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Template Task
+         * @description Change a template's task (HR and admins); needs `If-Match`.
+         *
+         *     Checklists already made keep their copies of it.
+         */
+        patch: operations["update_template_task"];
+        trace?: never;
+    };
+    "/onboarding/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Checklist Templates
+         * @description List every checklist template with its tasks, active or not (HR and admins).
+         */
+        get: operations["list_checklist_templates"];
+        put?: never;
+        /**
+         * Create Checklist Template
+         * @description Add a checklist template, with no tasks yet (HR and admins).
+         *
+         *     One template at most covers each kind, department and employment type (409
+         *     `template-exists`).
+         */
+        post: operations["create_checklist_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Checklist Template
+         * @description Rename a template, or turn it off or on again (HR and admins); needs `If-Match`.
+         */
+        patch: operations["update_checklist_template"];
+        trace?: never;
+    };
+    "/onboarding/templates/{template_id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Template Task
+         * @description Add a task to a template (HR and admins).
+         *
+         *     Refused (422 `template-invalid`) for an offset outside -90 to 180 days, and for a task that
+         *     revokes access in an onboarding template, beside another one, or not owned by `it`.
+         */
+        post: operations["add_template_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/org/tree": {
         parameters: {
             query?: never;
@@ -1660,8 +1945,8 @@ export interface paths {
          * Exit Employee
          * @description Record a last working day; refused while people still report to the person (409).
          *
-         *     An exit dated today or earlier deactivates the person's user and ends their sessions, so it
-         *     is refused for the last active admin (409 `last-admin`).
+         *     An exit dated before today deactivates the person's user and ends their sessions, so it is
+         *     refused for the last active admin (409 `last-admin`).
          */
         post: operations["exit_employee"];
         delete?: never;
@@ -2028,6 +2313,651 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recruiting/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application
+         * @description Return an application you may see, with the moves you may make, and its `ETag`.
+         */
+        get: operations["get_application"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/hire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hire Candidate
+         * @description Hire the candidate of an accepted offer (HR); needs the application's `If-Match`.
+         *
+         *     In one transaction: the employee with their user, private record and job history, the first
+         *     pay revision from the offer, the onboarding checklist, and the application at `hired`, counted
+         *     on its requisition. The `ETag` is the application's.
+         */
+        post: operations["hire_candidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/hire-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Hire
+         * @description Show what hiring the candidate of an accepted offer would create (HR).
+         *
+         *     The proposed work email is `first.last` at the hiring manager's email domain, with a number
+         *     added while someone already has it. Refused (409) without an accepted offer, or once hired.
+         */
+        get: operations["preview_hire"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/interviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Application Interviews
+         * @description List an application's interviews you may see, earliest first.
+         */
+        get: operations["list_application_interviews"];
+        put?: never;
+        /**
+         * Schedule Interview
+         * @description Schedule an interview of an application at Screening or Interview; the panel is invited.
+         */
+        post: operations["schedule_interview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Application
+         * @description Move an application to another stage; closing it needs a reason.
+         */
+        post: operations["move_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Resume
+         * @description Return an application's resume and the text read out of it; 404 when it has none.
+         */
+        get: operations["get_resume"];
+        /**
+         * Upload Resume
+         * @description Upload an application's resume, or replace it; its text is then read in the background.
+         *
+         *     The first upload needs no `If-Match`; a replacement needs the resume's ETag (428 without it,
+         *     412 when stale). The file's type is told from its content: a PDF or DOCX of at most 5 MiB
+         *     (413 `file-too-large`, 415 `unsupported-file-type`, 422 `empty-file`).
+         */
+        put: operations["upload_resume"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/resume/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Resume
+         * @description Download an application's resume file: always as an attachment, never shown inline.
+         */
+        get: operations["download_resume"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/scorecards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Scorecards
+         * @description Return an application's scorecards you may see; others' stay hidden until you submit.
+         */
+        get: operations["list_scorecards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/applications/{application_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application Timeline
+         * @description List what happened to an application, oldest first: moves, interviews, scorecards, offers.
+         */
+        get: operations["get_application_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/candidates/{candidate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Candidate
+         * @description Change a candidate's details; the email address must not be another candidate's.
+         */
+        patch: operations["update_candidate"];
+        trace?: never;
+    };
+    "/recruiting/interviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Interviews
+         * @description List interviews by start, earliest first.
+         */
+        get: operations["list_interviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/interviews/{interview_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Interview
+         * @description Return an interview with its panel and your seat, and its `ETag`.
+         */
+        get: operations["get_interview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Reschedule Interview
+         * @description Move a scheduled interview, or change its mode, office or panel; the panel is told.
+         */
+        patch: operations["reschedule_interview"];
+        trace?: never;
+    };
+    "/recruiting/interviews/{interview_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Interview
+         * @description Cancel a scheduled interview; the panel and the candidate are told.
+         */
+        post: operations["cancel_interview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/interviews/{interview_id}/scorecards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Scorecard
+         * @description Submit your scorecard for an interview you sit on; it is final.
+         */
+        post: operations["submit_scorecard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/offer-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Offer Templates
+         * @description List the active offer letter templates.
+         */
+        get: operations["list_offer_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Offers
+         * @description List offers, newest first.
+         */
+        get: operations["list_offers"];
+        put?: never;
+        /**
+         * Create Offer
+         * @description Draft an offer for an application at Offer, with its letter rendered from the template.
+         */
+        post: operations["create_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/offers/{offer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Offer
+         * @description Return an offer with its letter, and its `ETag`.
+         */
+        get: operations["get_offer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Offer
+         * @description Change a draft offer; its letter is rendered again.
+         */
+        patch: operations["update_offer"];
+        trace?: never;
+    };
+    "/recruiting/offers/{offer_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Offer
+         * @description Record that the candidate accepted a sent offer.
+         */
+        post: operations["accept_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/offers/{offer_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Offer
+         * @description Record that the candidate declined a sent offer, and why.
+         */
+        post: operations["decline_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/offers/{offer_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Offer
+         * @description Send a draft offer to the candidate; its terms and letter are final from then on.
+         */
+        post: operations["send_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/offers/{offer_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Offer
+         * @description Withdraw a draft, sent or accepted offer before the hire.
+         */
+        post: operations["withdraw_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Requisitions
+         * @description List requisitions with counts per stage: all for HR and admins, else those you hire for.
+         */
+        get: operations["list_requisitions"];
+        put?: never;
+        /**
+         * Create Requisition
+         * @description Draft a requisition; a manager drafts one only with themselves as the hiring manager.
+         */
+        post: operations["create_requisition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Requisition
+         * @description Return a requisition with what you may do to it, and its `ETag`.
+         */
+        get: operations["get_requisition"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Requisition
+         * @description Delete a draft requisition.
+         */
+        delete: operations["delete_requisition"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Requisition
+         * @description Change a requisition: its hiring manager while it is a draft, HR and admins until closed.
+         */
+        patch: operations["update_requisition"];
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Application
+         * @description Add a candidate's application to an open requisition, with their resume if given.
+         *
+         *     A candidate is known by their email address: an existing one is reused as they are.
+         */
+        post: operations["add_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Requisition
+         * @description Close an open or held requisition as filled or cancelled.
+         */
+        post: operations["close_requisition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hold Requisition
+         * @description Put an open requisition on hold: it leaves the careers page and takes no applications.
+         */
+        post: operations["hold_requisition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pipeline
+         * @description Return a requisition's board: its applications by stage, and the closed ones.
+         */
+        get: operations["get_pipeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Requisition
+         * @description Open a requisition on hold again.
+         */
+        post: operations["reopen_requisition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Requisition
+         * @description Send a draft to HR for approval; it opens when HR approves it in the approvals inbox.
+         */
+        post: operations["submit_requisition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Requisition
+         * @description Take a requisition back from HR's approval; it is a draft again.
+         */
+        post: operations["withdraw_requisition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stream": {
         parameters: {
             query?: never;
@@ -2182,6 +3112,25 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
             role?: components["schemas"]["Role"] | null;
+        };
+        /**
+         * AllowedMove
+         * @description A stage the caller may move an application to now.
+         *
+         *     Attributes:
+         *         stage: The target stage.
+         *         needs_reason: Whether the move needs a reason (closing it as rejected or withdrawn).
+         *         via: `move`, or `hire` for Hired, which only the hire reaches.
+         */
+        AllowedMove: {
+            /** Needs Reason */
+            needs_reason: boolean;
+            stage: components["schemas"]["ApplicationStage"];
+            /**
+             * Via
+             * @enum {string}
+             */
+            via: "move" | "hire";
         };
         /**
          * Announcement
@@ -2362,6 +3311,196 @@ export interface components {
          */
         AppProfile: "dev" | "test" | "demo" | "prod";
         /**
+         * Application
+         * @description One application, as the candidate drawer shows it.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         requisition_id: The job.
+         *         job_title: The job's title.
+         *         candidate: The candidate.
+         *         stage: Where it stands.
+         *         stage_entered_at: When it reached its stage.
+         *         source: How it arrived.
+         *         referred_by: The employee who referred the candidate.
+         *         referrer_name: Their name.
+         *         cover_note: The candidate's note.
+         *         rejection_reason: Why it was rejected, while it is rejected.
+         *         withdrawal_reason: Why the candidate withdrew, while it is withdrawn.
+         *         closed_note: More about the reason it was closed.
+         *         closed_from_stage: The stage it was closed from; it reopens there.
+         *         employee_id: The employee the candidate became, once hired.
+         *         hired_at: When.
+         *         applied_at: When it arrived.
+         *         created_by: Who added it; `null` for the careers form.
+         *         allowed_moves: The stages the caller may move it to now.
+         *         other_applications: The candidate's other applications the caller may see, newest
+         *             first.
+         *         version: For `If-Match`.
+         */
+        Application: {
+            /** Allowed Moves */
+            allowed_moves: components["schemas"]["AllowedMove"][];
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            candidate: components["schemas"]["Candidate"];
+            closed_from_stage: components["schemas"]["ApplicationStage"] | null;
+            /** Closed Note */
+            closed_note: string | null;
+            /** Cover Note */
+            cover_note: string | null;
+            created_by: components["schemas"]["UserRef"] | null;
+            /** Employee Id */
+            employee_id: string | null;
+            /** Hired At */
+            hired_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Title */
+            job_title: string;
+            /** Other Applications */
+            other_applications: components["schemas"]["ApplicationRef"][];
+            /** Referred By */
+            referred_by: string | null;
+            /** Referrer Name */
+            referrer_name: string | null;
+            rejection_reason: components["schemas"]["RejectionReason"] | null;
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            source: components["schemas"]["ApplicationSource"];
+            stage: components["schemas"]["ApplicationStage"];
+            /**
+             * Stage Entered At
+             * Format: date-time
+             */
+            stage_entered_at: string;
+            /** Version */
+            version: number;
+            withdrawal_reason: components["schemas"]["WithdrawalReason"] | null;
+        };
+        /**
+         * ApplicationCard
+         * @description An application as the pipeline board shows it.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         candidate_id: The candidate.
+         *         candidate_name: Their full name.
+         *         initials: Their initials, for the avatar.
+         *         stage: Where it stands.
+         *         stage_entered_at: When it reached its stage.
+         *         source: How it arrived.
+         *         closed_from_stage: The stage it was closed from, while it is closed.
+         *         resume_status: Where the extraction of its resume stands; `null` without a resume.
+         *         next_interview_at: When its next scheduled interview starts.
+         *         scorecards: How many of its scorecards the caller may see.
+         *         offer_status: Its latest offer's status; HR only, `null` for everyone else.
+         *         allowed_moves: The stages the caller may move it to now.
+         *         version: For `If-Match`.
+         */
+        ApplicationCard: {
+            /** Allowed Moves */
+            allowed_moves: components["schemas"]["AllowedMove"][];
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /** Candidate Name */
+            candidate_name: string;
+            closed_from_stage: components["schemas"]["ApplicationStage"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Initials */
+            initials: string;
+            /** Next Interview At */
+            next_interview_at: string | null;
+            offer_status: components["schemas"]["OfferStatus"] | null;
+            /** Resume Status */
+            resume_status: ("pending" | "parsed" | "empty" | "encrypted" | "unreadable" | "timed_out") | null;
+            /** Scorecards */
+            scorecards: number;
+            source: components["schemas"]["ApplicationSource"];
+            stage: components["schemas"]["ApplicationStage"];
+            /**
+             * Stage Entered At
+             * Format: date-time
+             */
+            stage_entered_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * ApplicationReceived
+         * @description The answer to an application from the careers page.
+         *
+         *     Attributes:
+         *         received: Always `true`: the answer never says whether the application was stored.
+         */
+        ApplicationReceived: {
+            /**
+             * Received
+             * @default true
+             * @constant
+             */
+            received: true;
+        };
+        /**
+         * ApplicationRef
+         * @description Another application of the same candidate, as the drawer lists it.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         requisition_id: Its job.
+         *         job_title: The job's title.
+         *         stage: Where it stands.
+         *         applied_at: When it arrived.
+         */
+        ApplicationRef: {
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Title */
+            job_title: string;
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            stage: components["schemas"]["ApplicationStage"];
+        };
+        /**
+         * ApplicationSource
+         * @description How an application arrived: the careers form, or HR adding it.
+         * @enum {string}
+         */
+        ApplicationSource: "careers" | "referral" | "sourced" | "agency";
+        /**
+         * ApplicationStage
+         * @description Where an application stands in the pipeline; `hired` is final.
+         * @enum {string}
+         */
+        ApplicationStage: "applied" | "screening" | "interview" | "offer" | "hired" | "rejected" | "withdrawn";
+        /**
          * Approval
          * @description One approval in the inbox.
          *
@@ -2383,6 +3522,7 @@ export interface components {
          *         regularisation: The correction, for attendance corrections.
          *         payroll_run: The run, for payroll approvals.
          *         bank_change: The change, for bank-account changes.
+         *         requisition: The job opening, for requisition approvals.
          *         version: For `If-Match`.
          */
         Approval: {
@@ -2415,6 +3555,7 @@ export interface components {
             payroll_run?: components["schemas"]["PayrollRunSubject"] | null;
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
+            requisition?: components["schemas"]["RequisitionSubject"] | null;
             status: components["schemas"]["ApprovalStatus"];
             /**
              * Subject Id
@@ -2463,6 +3604,7 @@ export interface components {
             payroll_run?: components["schemas"]["PayrollRunSubject"] | null;
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
+            requisition?: components["schemas"]["RequisitionSubject"] | null;
             status: components["schemas"]["ApprovalStatus"];
             /**
              * Subject Id
@@ -2818,6 +3960,99 @@ export interface components {
             reason: string | null;
             status: components["schemas"]["BankChangeStatus"];
         };
+        /** Body_add_application */
+        Body_add_application: {
+            /** Cover Note */
+            cover_note?: string | null;
+            /** Email */
+            email: string;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+            /** Location */
+            location?: string | null;
+            /**
+             * Referred By
+             * @description The employee who referred them; referrals only.
+             */
+            referred_by?: string | null;
+            /**
+             * Resume
+             * @description A PDF or DOCX, up to 5 MB.
+             */
+            resume?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "referral" | "sourced" | "agency";
+        };
+        /** Body_apply_for_job */
+        Body_apply_for_job: {
+            /**
+             * Consent
+             * @description `true` to agree that the application is kept and read; required.
+             * @default
+             */
+            consent: string;
+            /**
+             * Cover Note
+             * @description A note to the hiring team; up to 2,000 characters.
+             * @default
+             */
+            cover_note: string;
+            /**
+             * Email
+             * @description Where the hiring team writes back; required. While the careers sandbox is on, only addresses at example.com, example.net or example.org, their subdomains, or names under .example or .test are accepted (422 `sandbox-email`).
+             * @default
+             */
+            email: string;
+            /**
+             * First Name
+             * @description 1 to 100 characters; required.
+             * @default
+             */
+            first_name: string;
+            /**
+             * Job Id
+             * @description The id of the open job applied for; required.
+             * @default
+             */
+            job_id: string;
+            /**
+             * Last Name
+             * @description 1 to 100 characters; required.
+             * @default
+             */
+            last_name: string;
+            /**
+             * Location
+             * @description Where the candidate lives; up to 80 characters.
+             * @default
+             */
+            location: string;
+            /**
+             * Resume
+             * @description A PDF or DOCX of at most 5 MiB, told by its content; required.
+             */
+            resume?: string | null;
+            /**
+             * Website
+             * @description Must be left empty; the form keeps it out of sight.
+             * @default
+             */
+            website: string;
+        };
+        /** Body_upload_resume */
+        Body_upload_resume: {
+            /**
+             * Resume
+             * Format: binary
+             * @description A PDF or DOCX of at most 5 MiB; its type is told from its content.
+             */
+            resume: string;
+        };
         /**
          * BulkAnomalyAccept
          * @description Accepting several anomalies with one note; each is accepted, or fails, on its own.
@@ -2969,6 +4204,143 @@ export interface components {
             status: number;
         };
         /**
+         * Candidate
+         * @description A candidate's details.
+         *
+         *     Attributes:
+         *         id: Their id.
+         *         first_name: Their first name.
+         *         last_name: Their last name.
+         *         email: Their email address; it tells candidates apart.
+         *         location: Where they live.
+         *         version: For `If-Match`.
+         */
+        Candidate: {
+            /** Email */
+            email: string;
+            /** First Name */
+            first_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Name */
+            last_name: string;
+            /** Location */
+            location: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * CandidateUpdate
+         * @description Changes to a candidate's details; only the fields sent change. `null` clears the location.
+         *
+         *     Attributes:
+         *         first_name: Their first name.
+         *         last_name: Their last name.
+         *         email: Their email address; not one another candidate has.
+         *         location: Where they live.
+         */
+        CandidateUpdate: {
+            /** Email */
+            email?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Location */
+            location?: string | null;
+        };
+        /**
+         * CareerJob
+         * @description An open job, as the careers page lists it.
+         *
+         *     Attributes:
+         *         id: The job's id.
+         *         title: Its title.
+         *         department: The department's name.
+         *         location: The office's name.
+         *         employment_type: Full time, part time, contract or internship.
+         *         posted_on: The day it opened, in company time.
+         *         summary: The first paragraph of its description as plain text, at most 200 characters.
+         */
+        CareerJob: {
+            /** Department */
+            department: string;
+            employment_type: components["schemas"]["EmploymentType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Location */
+            location: string;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * CareerJobDetail
+         * @description An open job, as its own page shows it.
+         *
+         *     Attributes:
+         *         description_md: Its whole description, in Markdown.
+         *         company: The company's name.
+         *         sandbox: Whether applications are kept in a sandbox, as on the list of jobs.
+         */
+        CareerJobDetail: {
+            /** Company */
+            company: string;
+            /** Department */
+            department: string;
+            /** Description Md */
+            description_md: string;
+            employment_type: components["schemas"]["EmploymentType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Location */
+            location: string;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+            /** Sandbox */
+            sandbox: boolean;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * CareersPage
+         * @description The careers page: who is hiring, whether it is a sandbox, and the open jobs.
+         *
+         *     Attributes:
+         *         company: The company's name.
+         *         sandbox: Whether applications are kept in a sandbox: the pages say so, and only addresses
+         *             at the reserved example domains are accepted.
+         *         jobs: The open jobs, newest first.
+         */
+        CareersPage: {
+            /** Company */
+            company: string;
+            /** Jobs */
+            jobs: components["schemas"]["CareerJob"][];
+            /** Sandbox */
+            sandbox: boolean;
+        };
+        /**
          * Channel
          * @description Where a change came from: the web app, the AI agent, an MCP client or the system.
          * @enum {string}
@@ -2996,6 +4368,238 @@ export interface components {
          * @enum {string}
          */
         CheckStatus: "ok" | "error" | "disabled" | "pending" | "unknown" | "degraded";
+        /**
+         * Checklist
+         * @description A checklist with all of its tasks.
+         *
+         *     Attributes:
+         *         application_id: The application the person was hired from, for a hire's onboarding.
+         *         created_by: Whose change started it; `null` when the system did.
+         *         created_at: When it started.
+         *         completed_at: When its last open task was closed.
+         *         tasks: Its tasks, in order.
+         *         version: Its version; the `ETag` carries it too.
+         */
+        Checklist: {
+            /**
+             * Anchor Date
+             * Format: date
+             */
+            anchor_date: string;
+            /** Application Id */
+            application_id: string | null;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["UserRef"] | null;
+            /** Done */
+            done: number;
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ChecklistKind"];
+            next_task: components["schemas"]["ChecklistTask"] | null;
+            /** Overdue */
+            overdue: number;
+            status: components["schemas"]["ChecklistStatus"];
+            /** Tasks */
+            tasks: components["schemas"]["ChecklistTask"][];
+            /** Total */
+            total: number;
+            /** Version */
+            version: number;
+        };
+        /**
+         * ChecklistCard
+         * @description A checklist as the onboarding board shows it.
+         *
+         *     Attributes:
+         *         id: The checklist's id.
+         *         kind: `onboarding` or `offboarding`.
+         *         status: `active`, `completed` or `cancelled`.
+         *         employee: The person who joins or leaves.
+         *         anchor_date: The day its due dates count from: the join date, or the last working day.
+         *         done: How many of its tasks are closed (done or skipped).
+         *         total: How many tasks it has.
+         *         overdue: How many open tasks are past their due date.
+         *         next_task: The open task due first; `null` when none is open.
+         */
+        ChecklistCard: {
+            /**
+             * Anchor Date
+             * Format: date
+             */
+            anchor_date: string;
+            /** Done */
+            done: number;
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ChecklistKind"];
+            next_task: components["schemas"]["ChecklistTask"] | null;
+            /** Overdue */
+            overdue: number;
+            status: components["schemas"]["ChecklistStatus"];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ChecklistKind
+         * @description Whether a checklist is for someone who joins or for someone who leaves.
+         * @enum {string}
+         */
+        ChecklistKind: "onboarding" | "offboarding";
+        /**
+         * ChecklistStatus
+         * @description Where a checklist stands: tasks still open, every task closed, or called off.
+         * @enum {string}
+         */
+        ChecklistStatus: "active" | "completed" | "cancelled";
+        /**
+         * ChecklistTask
+         * @description One task of a checklist, with the person the checklist is for.
+         *
+         *     Attributes:
+         *         id: The task's id.
+         *         checklist_id: Its checklist.
+         *         kind: Whether the checklist is for joining or leaving.
+         *         employee: The person who joins or leaves.
+         *         title: What is to be done.
+         *         description: More about it.
+         *         owner_role: Who does it: `hr`, `it` (the admins), `manager` or `employee` (the person).
+         *         assignee: The person who does it; `null` means the owner role's group (HR, or the admins
+         *             for IT), or HR when the person has no manager.
+         *         due_on: When it is due.
+         *         overdue: Whether it is open and its due date has passed.
+         *         action: What the system does itself to complete it, if anything; nobody ticks such a
+         *             task by hand.
+         *         status: `open`, `done` or `skipped`.
+         *         done_by: Who closed it; `null` while it is open, or when the system closed it.
+         *         done_at: When it was closed.
+         *         note: The note left when it was closed; a skip always has one.
+         *         sort_order: Its place in the checklist.
+         *         can_complete: Whether you may complete it or reopen it: you are its assignee or in its
+         *             group, or you are in HR or an admin.
+         *         can_skip: Whether you may skip it: HR and admins skip open tasks that the system does not
+         *             complete itself.
+         *         version: For `If-Match`.
+         */
+        ChecklistTask: {
+            action: components["schemas"]["TaskAction"] | null;
+            assignee: components["schemas"]["EmployeeCard"] | null;
+            /** Can Complete */
+            can_complete: boolean;
+            /** Can Skip */
+            can_skip: boolean;
+            /**
+             * Checklist Id
+             * Format: uuid
+             */
+            checklist_id: string;
+            /** Description */
+            description: string | null;
+            /** Done At */
+            done_at: string | null;
+            done_by: components["schemas"]["UserRef"] | null;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            employee: components["schemas"]["EmployeeCard"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ChecklistKind"];
+            /** Note */
+            note: string | null;
+            /** Overdue */
+            overdue: boolean;
+            owner_role: components["schemas"]["OwnerRole"];
+            /** Sort Order */
+            sort_order: number;
+            status: components["schemas"]["TaskStatus"];
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * ChecklistTemplate
+         * @description A checklist template: the tasks of everyone who joins or leaves, or of a group of them.
+         *
+         *     Attributes:
+         *         id: The template's id.
+         *         kind: `onboarding` or `offboarding`.
+         *         name: Its name.
+         *         department: The department it is for; `null` means every department.
+         *         employment_type: The employment type it is for; `null` means every type.
+         *         active: Whether new checklists take its tasks.
+         *         tasks: Its tasks, in order.
+         *         version: For `If-Match`.
+         */
+        ChecklistTemplate: {
+            /** Active */
+            active: boolean;
+            department: components["schemas"]["DepartmentRef"] | null;
+            employment_type: components["schemas"]["EmploymentType"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ChecklistKind"];
+            /** Name */
+            name: string;
+            /** Tasks */
+            tasks: components["schemas"]["TemplateTask"][];
+            /** Version */
+            version: number;
+        };
+        /**
+         * ChecklistTemplateCreate
+         * @description A new checklist template; its tasks are added to it afterwards, one by one.
+         *
+         *     Attributes:
+         *         kind: `onboarding` or `offboarding`.
+         *         name: Its name, 3-80 characters.
+         *         department_id: The department it is for; left out, every department.
+         *         employment_type: The employment type it is for; left out, every type.
+         */
+        ChecklistTemplateCreate: {
+            /** Department Id */
+            department_id?: string | null;
+            employment_type?: components["schemas"]["EmploymentType"] | null;
+            kind: components["schemas"]["ChecklistKind"];
+            /** Name */
+            name: string;
+        };
+        /**
+         * ChecklistTemplateUpdate
+         * @description Renaming a template, or turning it off or on again.
+         *
+         *     Attributes:
+         *         name: Its name, 3-80 characters.
+         *         active: Whether new checklists take its tasks; checklists already made keep theirs.
+         */
+        ChecklistTemplateUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
         /**
          * ClockAction
          * @description Clock in or clock out.
@@ -3041,6 +4645,12 @@ export interface components {
             /** @default office */
             mode: components["schemas"]["WorkMode"];
         };
+        /**
+         * ClosedReason
+         * @description Why a job opening closed: its openings were filled, or it was cancelled.
+         * @enum {string}
+         */
+        ClosedReason: "filled" | "cancelled";
         /**
          * Compensation
          * @description One pay revision.
@@ -3096,6 +4706,50 @@ export interface components {
             reason: string;
             /** Structure Id */
             structure_id?: string | null;
+        };
+        /**
+         * Competency
+         * @description What a scorecard rates, 1 to 4 each.
+         * @enum {string}
+         */
+        Competency: "role_skills" | "problem_solving" | "communication" | "collaboration" | "ownership";
+        /**
+         * CompetencyRatings
+         * @description A rating of each competency, 1 (weak) to 4 (strong).
+         *
+         *     Attributes:
+         *         role_skills: The skills of the role.
+         *         problem_solving: Problem solving.
+         *         communication: Communication.
+         *         collaboration: Collaboration.
+         *         ownership: Ownership.
+         */
+        CompetencyRatings: {
+            /**
+             * Collaboration
+             * @description 1 (weak) to 4 (strong).
+             */
+            collaboration: number;
+            /**
+             * Communication
+             * @description 1 (weak) to 4 (strong).
+             */
+            communication: number;
+            /**
+             * Ownership
+             * @description 1 (weak) to 4 (strong).
+             */
+            ownership: number;
+            /**
+             * Problem Solving
+             * @description 1 (weak) to 4 (strong).
+             */
+            problem_solving: number;
+            /**
+             * Role Skills
+             * @description 1 (weak) to 4 (strong).
+             */
+            role_skills: number;
         };
         /**
          * ComponentTotal
@@ -3202,6 +4856,12 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /**
+         * DeclineReason
+         * @description Why the candidate declined an offer.
+         * @enum {string}
+         */
+        DeclineReason: "compensation" | "accepted_other_offer" | "location" | "role_fit" | "start_date" | "personal" | "no_response" | "other";
         /**
          * Department
          * @description A department.
@@ -3796,6 +5456,87 @@ export interface components {
          */
         Half: "first" | "second";
         /**
+         * HirePreview
+         * @description What hiring an application's accepted offer would create.
+         *
+         *     Attributes:
+         *         first_name: The new person's first name, from the candidate.
+         *         last_name: Their last name.
+         *         work_email: The proposed work email: `first.last` at the hiring manager's email domain,
+         *             with a number added while someone already has it.
+         *         title: Their job title, from the offer.
+         *         grade: Their grade.
+         *         department: Their department.
+         *         location: Their office.
+         *         manager: Their manager, if the offer names one.
+         *         employment_type: How they are employed.
+         *         start_date: Their first working day.
+         *         annual_ctc: Their first pay revision's annual cost to company, as a decimal string.
+         *         onboarding_templates: The names of the templates their onboarding checklist would take
+         *             its tasks from; empty when none matches.
+         *         onboarding_tasks: How many tasks that checklist would have.
+         */
+        HirePreview: {
+            /** Annual Ctc */
+            annual_ctc: string;
+            department: components["schemas"]["DepartmentRef"];
+            employment_type: components["schemas"]["EmploymentType"];
+            /** First Name */
+            first_name: string;
+            /** Grade */
+            grade: string;
+            /** Last Name */
+            last_name: string;
+            location: components["schemas"]["LocationRef"];
+            manager: components["schemas"]["ManagerRef"] | null;
+            /** Onboarding Tasks */
+            onboarding_tasks: number;
+            /** Onboarding Templates */
+            onboarding_templates: string[];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Title */
+            title: string;
+            /** Work Email */
+            work_email: string;
+        };
+        /**
+         * HireRequest
+         * @description Hiring the candidate of an accepted offer.
+         *
+         *     Attributes:
+         *         work_email: Their work email, also their sign-in; the preview proposes one.
+         */
+        HireRequest: {
+            /** Work Email */
+            work_email: string;
+        };
+        /**
+         * HireResult
+         * @description What a hire created.
+         *
+         *     Attributes:
+         *         employee_id: The new person's id.
+         *         employee_code: Their employee code, such as `EMP-1151`.
+         *         checklist_id: Their onboarding checklist; `null` when no template matched.
+         *         application: The application, now at `hired`.
+         */
+        HireResult: {
+            application: components["schemas"]["Application"];
+            /** Checklist Id */
+            checklist_id: string | null;
+            /** Employee Code */
+            employee_code: string;
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+        };
+        /**
          * Holiday
          * @description A public holiday at an office.
          *
@@ -3865,6 +5606,169 @@ export interface components {
          * @enum {string}
          */
         ImpactFlag: "over_max_consecutive" | "document_needed" | "negative_balance";
+        /**
+         * Interview
+         * @description An interview of an application.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         application_id: The application.
+         *         requisition_id: Its job.
+         *         candidate_id: The candidate.
+         *         candidate_name: Their name.
+         *         job_title: The job's title.
+         *         kind: What the interview is for.
+         *         starts_at: When it starts.
+         *         ends_at: When it ends.
+         *         mode: Video or onsite.
+         *         location: The office, for an onsite interview.
+         *         meeting_link: The video link, for a video interview.
+         *         status: Scheduled, completed or cancelled.
+         *         cancel_reason: Why it was cancelled.
+         *         panel: The panelists.
+         *         my_seat: The caller's seat: `open`, `submitted`, or `null` when they sit on no seat.
+         *         scheduled_by: Who scheduled it.
+         *         created_at: When.
+         *         version: For `If-Match`.
+         */
+        Interview: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** Cancel Reason */
+            cancel_reason: string | null;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /** Candidate Name */
+            candidate_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Title */
+            job_title: string;
+            kind: components["schemas"]["InterviewKind"];
+            location: components["schemas"]["LocationRef"] | null;
+            /** Meeting Link */
+            meeting_link: string | null;
+            mode: components["schemas"]["InterviewMode"];
+            /** My Seat */
+            my_seat: ("open" | "submitted") | null;
+            /** Panel */
+            panel: components["schemas"]["PanelSeat"][];
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            scheduled_by: components["schemas"]["UserRef"];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            status: components["schemas"]["InterviewStatus"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * InterviewCancel
+         * @description Cancelling an interview.
+         *
+         *     Attributes:
+         *         reason: Why, for the panel and the candidate.
+         */
+        InterviewCancel: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * InterviewCreate
+         * @description A new interview of an application at Screening or Interview.
+         *
+         *     Attributes:
+         *         kind: What the interview is for.
+         *         starts_at: When it starts, in the future.
+         *         ends_at: When it ends, after it starts and at most four hours later.
+         *         mode: `video` (it gets a link) or `onsite`.
+         *         location_id: The office, for an onsite interview only.
+         *         panel: The panelists' employee ids: one to five different people who are active or on
+         *             notice.
+         */
+        InterviewCreate: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            kind: components["schemas"]["InterviewKind"];
+            /** Location Id */
+            location_id?: string | null;
+            mode: components["schemas"]["InterviewMode"];
+            /** Panel */
+            panel: string[];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
+        /**
+         * InterviewKind
+         * @description What an interview is for.
+         * @enum {string}
+         */
+        InterviewKind: "screening_call" | "technical" | "case_study" | "hiring_manager" | "final";
+        /**
+         * InterviewMode
+         * @description Where an interview happens: on a video call, or at an office.
+         * @enum {string}
+         */
+        InterviewMode: "video" | "onsite";
+        /**
+         * InterviewStatus
+         * @description Where an interview stands; it is completed when its last panelist submits.
+         * @enum {string}
+         */
+        InterviewStatus: "scheduled" | "completed" | "cancelled";
+        /**
+         * InterviewUpdate
+         * @description A reschedule: only the fields sent change. A panelist who submitted stays on the panel.
+         *
+         *     Attributes:
+         *         starts_at: When it starts, in the future.
+         *         ends_at: When it ends, after it starts and at most four hours later.
+         *         mode: `video` or `onsite`.
+         *         location_id: The office, for an onsite interview; `null` clears it.
+         *         panel: The panelists' employee ids.
+         */
+        InterviewUpdate: {
+            /** Ends At */
+            ends_at?: string | null;
+            /** Location Id */
+            location_id?: string | null;
+            mode?: components["schemas"]["InterviewMode"] | null;
+            /** Panel */
+            panel?: string[] | null;
+            /** Starts At */
+            starts_at?: string | null;
+        };
         /**
          * Job
          * @description A background job.
@@ -4605,6 +6509,23 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
         };
         /**
+         * MoveRequest
+         * @description A move of an application to another stage.
+         *
+         *     Attributes:
+         *         to_stage: The target stage; Hired is reached only by the hire.
+         *         reason: Closing it needs a reason of the target's kind: a rejection reason for
+         *             `rejected`, a withdrawal reason for `withdrawn`.
+         *         note: A note; the reason `other` needs one.
+         */
+        MoveRequest: {
+            /** Note */
+            note?: string | null;
+            /** Reason */
+            reason?: components["schemas"]["RejectionReason"] | components["schemas"]["WithdrawalReason"] | null;
+            to_stage: components["schemas"]["ApplicationStage"];
+        };
+        /**
          * NineBox
          * @description The 9-box of a cycle, as far as you may see it.
          *
@@ -4779,6 +6700,258 @@ export interface components {
             email_kinds: components["schemas"]["Topic"][];
         };
         /**
+         * Offer
+         * @description An offer to a candidate.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         application_id: The application.
+         *         requisition_id: Its job.
+         *         candidate_name: The candidate's name.
+         *         template_id: The template its letter came from.
+         *         status: Draft, sent, accepted, declined or withdrawn.
+         *         title: The job title offered.
+         *         grade: The grade offered.
+         *         department: The department.
+         *         location: The office.
+         *         manager: The manager the new employee reports to.
+         *         employment_type: Full time, part time, contract or intern.
+         *         start_date: The first working day.
+         *         annual_ctc: The annual cost to company.
+         *         currency: Always `INR`.
+         *         expires_on: The last day to accept.
+         *         expired: Whether it is sent, unanswered and past `expires_on`.
+         *         letter_md: The letter as the candidate gets it, in Markdown.
+         *         sent_at: When it was sent.
+         *         sent_by: Who sent it.
+         *         decided_at: When the candidate's answer was recorded; an accepted offer that is withdrawn
+         *             keeps it.
+         *         decided_by: Who recorded it.
+         *         decline_reason: Why the candidate declined.
+         *         decline_note: What the candidate said when declining.
+         *         withdraw_reason: Why it was withdrawn.
+         *         created_by: Who drafted it.
+         *         created_at: When.
+         *         version: For `If-Match`.
+         */
+        Offer: {
+            /** Annual Ctc */
+            annual_ctc: string;
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** Candidate Name */
+            candidate_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["UserRef"];
+            /** Currency */
+            currency: string;
+            /** Decided At */
+            decided_at: string | null;
+            decided_by: components["schemas"]["UserRef"] | null;
+            /** Decline Note */
+            decline_note: string | null;
+            decline_reason: components["schemas"]["DeclineReason"] | null;
+            department: components["schemas"]["DepartmentRef"];
+            employment_type: components["schemas"]["EmploymentType"];
+            /** Expired */
+            expired: boolean;
+            /**
+             * Expires On
+             * Format: date
+             */
+            expires_on: string;
+            /** Grade */
+            grade: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Letter Md
+             * @description Markdown; render it without raw HTML.
+             */
+            letter_md: string;
+            location: components["schemas"]["LocationRef"];
+            manager: components["schemas"]["ManagerRef"] | null;
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            /** Sent At */
+            sent_at: string | null;
+            sent_by: components["schemas"]["UserRef"] | null;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            status: components["schemas"]["OfferStatus"];
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Withdraw Reason */
+            withdraw_reason: string | null;
+        };
+        /**
+         * OfferCreate
+         * @description A new offer for an application at Offer; the terms left out come from the requisition.
+         *
+         *     Attributes:
+         *         application_id: The application.
+         *         template_id: An active template.
+         *         title: The job title; the requisition's when left out.
+         *         grade: The grade, within the requisition's band; its lowest grade when left out.
+         *         department_id: The department; the requisition's when left out.
+         *         location_id: The office; the requisition's when left out.
+         *         manager_id: The manager; the hiring manager when left out, nobody when `null`.
+         *         employment_type: The type of employment; the requisition's when left out.
+         *         start_date: The first working day, today or later.
+         *         annual_ctc: The annual cost to company, in rupees.
+         *         expires_on: The last day to accept: today or later, and not after `start_date`.
+         */
+        OfferCreate: {
+            /** Annual Ctc */
+            annual_ctc: number | string;
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** Department Id */
+            department_id?: string | null;
+            employment_type?: components["schemas"]["EmploymentType"] | null;
+            /**
+             * Expires On
+             * Format: date
+             */
+            expires_on: string;
+            /** Grade */
+            grade?: string | null;
+            /** Location Id */
+            location_id?: string | null;
+            /** Manager Id */
+            manager_id?: string | null;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * OfferDecline
+         * @description The candidate's no to a sent offer, as HR records it.
+         *
+         *     Attributes:
+         *         reason: Why the candidate declined.
+         *         note: What the candidate said, as the offer's `decline_note`; kept out of the audit log.
+         */
+        OfferDecline: {
+            /** Note */
+            note?: string | null;
+            reason: components["schemas"]["DeclineReason"];
+        };
+        /**
+         * OfferStatus
+         * @description Where an offer stands; a draft, a sent offer and an accepted one are live.
+         * @enum {string}
+         */
+        OfferStatus: "draft" | "sent" | "accepted" | "declined" | "withdrawn";
+        /**
+         * OfferTemplate
+         * @description An offer letter template.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         name: Its name.
+         *         employment_type: The type of employment it is for; `null` for any.
+         *         body_md: The letter, in Markdown, with merge fields such as `{{candidate_name}}`.
+         *         active: Whether new offers may use it.
+         */
+        OfferTemplate: {
+            /** Active */
+            active: boolean;
+            /** Body Md */
+            body_md: string;
+            employment_type: components["schemas"]["EmploymentType"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * OfferUpdate
+         * @description Changes to a draft offer; only the fields sent change, and the letter is rendered again.
+         *
+         *     Attributes:
+         *         template_id: An active template.
+         *         title: The job title.
+         *         grade: The grade, within the requisition's band.
+         *         department_id: The department.
+         *         location_id: The office.
+         *         manager_id: The manager; `null` for nobody.
+         *         employment_type: The type of employment.
+         *         start_date: The first working day, today or later.
+         *         annual_ctc: The annual cost to company, in rupees.
+         *         expires_on: The last day to accept: today or later, and not after `start_date`.
+         */
+        OfferUpdate: {
+            /** Annual Ctc */
+            annual_ctc?: number | string | null;
+            /** Department Id */
+            department_id?: string | null;
+            employment_type?: components["schemas"]["EmploymentType"] | null;
+            /** Expires On */
+            expires_on?: string | null;
+            /** Grade */
+            grade?: string | null;
+            /** Location Id */
+            location_id?: string | null;
+            /** Manager Id */
+            manager_id?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Template Id */
+            template_id?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * OfferWithdraw
+         * @description Withdrawing a draft, sent or accepted offer, before the hire.
+         *
+         *     Attributes:
+         *         reason: Why.
+         */
+        OfferWithdraw: {
+            /** Reason */
+            reason: string;
+        };
+        /**
          * OrgNode
          * @description One person in the org chart, with the people who report to them.
          *
@@ -4825,6 +6998,12 @@ export interface components {
             start_date: string;
             status: components["schemas"]["RequestStatus"];
         };
+        /**
+         * OwnerRole
+         * @description Who does a task: HR, IT (the admins), the person's manager, or the person.
+         * @enum {string}
+         */
+        OwnerRole: "hr" | "it" | "manager" | "employee";
         /** Page[AdminUser] */
         Page_AdminUser_: {
             /** Items */
@@ -4853,6 +7032,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[ChecklistCard] */
+        Page_ChecklistCard_: {
+            /** Items */
+            items: components["schemas"]["ChecklistCard"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[Email] */
         Page_Email_: {
             /** Items */
@@ -4871,6 +7057,13 @@ export interface components {
         Page_Goal_: {
             /** Items */
             items: components["schemas"]["Goal"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[Interview] */
+        Page_Interview_: {
+            /** Items */
+            items: components["schemas"]["Interview"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -4895,6 +7088,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[Offer] */
+        Page_Offer_: {
+            /** Items */
+            items: components["schemas"]["Offer"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[PayrollRun] */
         Page_PayrollRun_: {
             /** Items */
@@ -4906,6 +7106,13 @@ export interface components {
         Page_PayslipListItem_: {
             /** Items */
             items: components["schemas"]["PayslipListItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[RequisitionCard] */
+        Page_RequisitionCard_: {
+            /** Items */
+            items: components["schemas"]["RequisitionCard"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -4923,6 +7130,36 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /**
+         * PanelSeat
+         * @description One panelist of an interview.
+         *
+         *     Attributes:
+         *         employee_id: The panelist.
+         *         name: Their name.
+         *         title: Their job title.
+         *         submitted_at: When they submitted their scorecard; `null` while their seat is open, and
+         *             for a seat the caller may not see.
+         */
+        PanelSeat: {
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /** Name */
+            name: string;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ParseStatus
+         * @description Where reading a resume's text stands: waiting for the job, read, or why there is no text.
+         * @enum {string}
+         */
+        ParseStatus: "pending" | "parsed" | "empty" | "encrypted" | "unreadable" | "timed_out";
         /**
          * PasswordChange
          * @description A new password.
@@ -5386,7 +7623,7 @@ export interface components {
          * @description A feature a role may use.
          * @enum {string}
          */
-        Permission: "directory.read" | "employee.private.read" | "employee.write" | "compensation.read" | "compensation.write" | "attendance.mark" | "leave.apply" | "leave.approve" | "leave.manage" | "payroll.run" | "payroll.finalize" | "performance.manage" | "performance.calibrate" | "announcements.manage" | "recruiting.read" | "recruiting.write" | "knowledge.manage" | "analytics.query" | "audit.read" | "admin.users" | "admin.settings" | "admin.jobs" | "admin.emails" | "ai.quality.read" | "mcp.token.manage";
+        Permission: "directory.read" | "employee.private.read" | "employee.write" | "compensation.read" | "compensation.write" | "attendance.mark" | "leave.apply" | "leave.approve" | "leave.manage" | "payroll.run" | "payroll.finalize" | "performance.manage" | "performance.calibrate" | "announcements.manage" | "recruiting.read" | "recruiting.write" | "recruiting.manage" | "knowledge.manage" | "analytics.query" | "audit.read" | "admin.users" | "admin.settings" | "admin.jobs" | "admin.emails" | "ai.quality.read" | "mcp.token.manage";
         /**
          * Persona
          * @description A demo persona the role picker signs in as.
@@ -5426,6 +7663,35 @@ export interface components {
          */
         PersonaLoginRequest: {
             persona: components["schemas"]["Persona"];
+        };
+        /**
+         * Pipeline
+         * @description A requisition's board: every application of the job the caller may see.
+         *
+         *     Attributes:
+         *         requisition: The requisition.
+         *         columns: Applied, Screening, Interview, Offer and Hired, in that order.
+         *         closed: The rejected and withdrawn applications.
+         */
+        Pipeline: {
+            /** Closed */
+            closed: components["schemas"]["ApplicationCard"][];
+            /** Columns */
+            columns: components["schemas"]["PipelineColumn"][];
+            requisition: components["schemas"]["RequisitionCard"];
+        };
+        /**
+         * PipelineColumn
+         * @description One open stage of the board, or Hired, with its applications.
+         *
+         *     Attributes:
+         *         stage: The stage.
+         *         applications: Its applications, longest in the stage first.
+         */
+        PipelineColumn: {
+            /** Applications */
+            applications: components["schemas"]["ApplicationCard"][];
+            stage: components["schemas"]["ApplicationStage"];
         };
         /**
          * PreferencesUpdate
@@ -5644,6 +7910,12 @@ export interface components {
          */
         ReadyStatus: "ready" | "degraded" | "not_ready";
         /**
+         * Recommendation
+         * @description A panelist's overall call on the candidate.
+         * @enum {string}
+         */
+        Recommendation: "strong_no" | "no" | "yes" | "strong_yes";
+        /**
          * RefreshRequest
          * @description A refresh token, to rotate it or to end its session.
          *
@@ -5763,11 +8035,317 @@ export interface components {
             work_date: string;
         };
         /**
+         * RejectionReason
+         * @description Why the company closed an application (`rejected`).
+         * @enum {string}
+         */
+        RejectionReason: "skills_mismatch" | "experience_mismatch" | "interview_feedback" | "position_filled" | "compensation_mismatch" | "location_mismatch" | "no_show" | "duplicate" | "other";
+        /**
          * RequestStatus
          * @description Where a leave request stands. A partial withdrawal keeps it `approved`.
          * @enum {string}
          */
         RequestStatus: "pending" | "approved" | "rejected" | "cancelled";
+        /**
+         * Requisition
+         * @description A requisition with its description and history.
+         *
+         *     Attributes:
+         *         grade_from: The lowest grade of its band; `null` without a band.
+         *         grade_to: The highest grade of its band; `null` without a band.
+         *         description_md: The job description, in Markdown.
+         *         closed_reason: Why it closed, once it is closed.
+         *         submitted_at: When it was sent to HR, while it waits for HR.
+         *         closed_at: When it closed.
+         *         created_by: Who drafted it.
+         *         created_at: When.
+         */
+        Requisition: {
+            /** Allowed Actions */
+            allowed_actions: components["schemas"]["RequisitionAction"][];
+            /** Closed At */
+            closed_at: string | null;
+            closed_reason: components["schemas"]["ClosedReason"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["UserRef"];
+            department: components["schemas"]["DepartmentRef"];
+            /** Description Md */
+            description_md: string;
+            employment_type: components["schemas"]["EmploymentType"];
+            /** Grade From */
+            grade_from: string | null;
+            /** Grade To */
+            grade_to: string | null;
+            /** Hired Count */
+            hired_count: number;
+            hiring_manager: components["schemas"]["ManagerRef"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            location: components["schemas"]["LocationRef"];
+            /** Opened At */
+            opened_at: string | null;
+            /** Openings */
+            openings: number;
+            stage_counts: components["schemas"]["StageCounts"];
+            status: components["schemas"]["RequisitionStatus"];
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * RequisitionAction
+         * @description Something the caller may do to a requisition now; the page offers only these.
+         * @enum {string}
+         */
+        RequisitionAction: "update" | "submit" | "withdraw" | "hold" | "reopen" | "close" | "delete" | "add_application";
+        /**
+         * RequisitionCard
+         * @description A requisition as the list and the pipeline show it.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         title: The job's title.
+         *         department: The department.
+         *         location: The office.
+         *         employment_type: Full time, part time, contract or intern.
+         *         status: Where it stands.
+         *         hiring_manager: The person hiring.
+         *         openings: How many people it hires.
+         *         hired_count: How many it has hired.
+         *         opened_at: When HR approved it.
+         *         stage_counts: Its applications at each stage, of those the caller may see.
+         *         allowed_actions: What the caller may do to it now.
+         *         version: For `If-Match`.
+         */
+        RequisitionCard: {
+            /** Allowed Actions */
+            allowed_actions: components["schemas"]["RequisitionAction"][];
+            department: components["schemas"]["DepartmentRef"];
+            employment_type: components["schemas"]["EmploymentType"];
+            /** Hired Count */
+            hired_count: number;
+            hiring_manager: components["schemas"]["ManagerRef"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            location: components["schemas"]["LocationRef"];
+            /** Opened At */
+            opened_at: string | null;
+            /** Openings */
+            openings: number;
+            stage_counts: components["schemas"]["StageCounts"];
+            status: components["schemas"]["RequisitionStatus"];
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * RequisitionClose
+         * @description Closing a requisition.
+         *
+         *     Attributes:
+         *         reason: `filled` or `cancelled`.
+         *         reject_remaining: Reject every open application (as `position_filled`) with it;
+         *             without it, a requisition with open applications does not close.
+         */
+        RequisitionClose: {
+            reason: components["schemas"]["ClosedReason"];
+            /**
+             * Reject Remaining
+             * @default false
+             */
+            reject_remaining: boolean;
+        };
+        /**
+         * RequisitionCreate
+         * @description A new requisition; it starts as a draft.
+         *
+         *     Attributes:
+         *         title: The job's title, 3-120 characters.
+         *         department_id: The department.
+         *         location_id: The office.
+         *         employment_type: Full time, part time, contract or intern.
+         *         grade_from: The lowest grade of its band; send both ends or neither.
+         *         grade_to: The highest grade of its band.
+         *         openings: How many people it hires, 1-50.
+         *         hiring_manager_id: The employee who hires: a manager, HR or an admin who is active. A
+         *             manager names themselves.
+         *         description_md: The job description, in Markdown, up to 20,000 characters.
+         */
+        RequisitionCreate: {
+            /**
+             * Department Id
+             * Format: uuid
+             */
+            department_id: string;
+            /** Description Md */
+            description_md: string;
+            employment_type: components["schemas"]["EmploymentType"];
+            /** Grade From */
+            grade_from?: string | null;
+            /** Grade To */
+            grade_to?: string | null;
+            /**
+             * Hiring Manager Id
+             * Format: uuid
+             */
+            hiring_manager_id: string;
+            /**
+             * Location Id
+             * Format: uuid
+             */
+            location_id: string;
+            /**
+             * Openings
+             * @description How many people, 1-50.
+             */
+            openings: number;
+            /** Title */
+            title: string;
+        };
+        /**
+         * RequisitionStatus
+         * @description Where a job opening stands: drafted, waiting for HR, open, on hold, or closed.
+         * @enum {string}
+         */
+        RequisitionStatus: "draft" | "pending_approval" | "open" | "on_hold" | "closed";
+        /**
+         * RequisitionSubject
+         * @description The job opening an approval decides.
+         *
+         *     Attributes:
+         *         id: The requisition's id.
+         *         title: The job's title.
+         *         department: The department.
+         *         location: The office.
+         *         employment_type: Full time, part time, contract or intern.
+         *         openings: How many people it hires.
+         *         grade_from: The lowest grade of its band; `null` without a band.
+         *         grade_to: The highest grade of its band; `null` without a band.
+         *         hiring_manager_name: The name of the person hiring.
+         */
+        RequisitionSubject: {
+            department: components["schemas"]["DepartmentRef"];
+            employment_type: components["schemas"]["EmploymentType"];
+            /** Grade From */
+            grade_from: string | null;
+            /** Grade To */
+            grade_to: string | null;
+            /** Hiring Manager Name */
+            hiring_manager_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            location: components["schemas"]["LocationRef"];
+            /** Openings */
+            openings: number;
+            /** Title */
+            title: string;
+        };
+        /**
+         * RequisitionUpdate
+         * @description Changes to a requisition; only the fields sent change.
+         *
+         *     The hiring manager changes a draft only, and never names someone else; HR and admins change
+         *     any field of a requisition that is not closed. `null` clears the grade band (both ends).
+         *
+         *     Attributes:
+         *         title: The job's title.
+         *         department_id: The department.
+         *         location_id: The office.
+         *         employment_type: Full time, part time, contract or intern.
+         *         grade_from: The lowest grade of its band.
+         *         grade_to: The highest grade of its band.
+         *         openings: How many people it hires; never fewer than it has hired.
+         *         hiring_manager_id: The employee who hires.
+         *         description_md: The job description, in Markdown.
+         */
+        RequisitionUpdate: {
+            /** Department Id */
+            department_id?: string | null;
+            /** Description Md */
+            description_md?: string | null;
+            employment_type?: components["schemas"]["EmploymentType"] | null;
+            /** Grade From */
+            grade_from?: string | null;
+            /** Grade To */
+            grade_to?: string | null;
+            /** Hiring Manager Id */
+            hiring_manager_id?: string | null;
+            /** Location Id */
+            location_id?: string | null;
+            /** Openings */
+            openings?: number | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * Resume
+         * @description An application's resume, and the text read out of it.
+         *
+         *     Attributes:
+         *         id: The resume's id.
+         *         application_id: The application it belongs to.
+         *         filename: The file's name; its extension matches its type.
+         *         content_type: The file's type, told from its content: `application/pdf`, or
+         *             `application/vnd.openxmlformats-officedocument.wordprocessingml.document` for DOCX.
+         *         size_bytes: The file's size.
+         *         parse_status: `pending` until its text is read, then `parsed`; or why there is no text:
+         *             `empty` (no text in the file, such as a scan), `encrypted`, `unreadable` or
+         *             `timed_out`.
+         *         text: The text read out of the file, once `parsed`.
+         *         text_truncated: Whether the text stops early: only the first 20 pages and the first
+         *             50,000 characters are read.
+         *         pages: How many pages the PDF has; `null` for DOCX and until it is read.
+         *         parsed_at: When reading the current file finished.
+         *         uploaded_by: Who uploaded it; `null` when the candidate did, on the careers page.
+         *         version: Counts the uploads; send it in `If-Match` to replace the file.
+         */
+        Resume: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** Content Type */
+            content_type: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Pages */
+            pages: number | null;
+            parse_status: components["schemas"]["ParseStatus"];
+            /** Parsed At */
+            parsed_at: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Text */
+            text: string | null;
+            /** Text Truncated */
+            text_truncated: boolean;
+            uploaded_by: components["schemas"]["UserRef"] | null;
+            /** Version */
+            version: number;
+        };
         /**
          * Review
          * @description One person's review in a cycle.
@@ -6139,6 +8717,106 @@ export interface components {
             name?: string | null;
         };
         /**
+         * Scorecard
+         * @description A submitted scorecard.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         interview_id: The interview.
+         *         interview_kind: What the interview was for.
+         *         interviewer_id: The panelist who wrote it.
+         *         interviewer_name: Their name.
+         *         recommendation: The overall call.
+         *         ratings: The five ratings.
+         *         notes: What the panelist saw.
+         *         submitted_at: When.
+         */
+        Scorecard: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Interview Id
+             * Format: uuid
+             */
+            interview_id: string;
+            interview_kind: components["schemas"]["InterviewKind"];
+            /**
+             * Interviewer Id
+             * Format: uuid
+             */
+            interviewer_id: string;
+            /** Interviewer Name */
+            interviewer_name: string;
+            /** Notes */
+            notes: string;
+            ratings: components["schemas"]["CompetencyRatings"];
+            recommendation: components["schemas"]["Recommendation"];
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /**
+         * ScorecardAggregate
+         * @description What the scorecards the caller may see say together.
+         *
+         *     Attributes:
+         *         count: How many scorecards.
+         *         means: The mean rating of each competency, to one decimal.
+         *         recommendations: How many scorecards made each recommendation.
+         */
+        ScorecardAggregate: {
+            /** Count */
+            count: number;
+            /** Means */
+            means: {
+                [key: string]: string;
+            };
+            /** Recommendations */
+            recommendations: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * ScorecardCreate
+         * @description A panelist's scorecard; final once submitted.
+         *
+         *     Attributes:
+         *         ratings: All five ratings.
+         *         recommendation: The overall call.
+         *         notes: What the panelist saw, 1-4,000 characters.
+         */
+        ScorecardCreate: {
+            /** Notes */
+            notes: string;
+            ratings: components["schemas"]["CompetencyRatings"];
+            recommendation: components["schemas"]["Recommendation"];
+        };
+        /**
+         * ScorecardSummary
+         * @description An application's scorecards, as far as the caller may see them.
+         *
+         *     Attributes:
+         *         scorecards: The scorecards the caller may see.
+         *         aggregate: What they say together; `null` while the caller's own seat is open.
+         *         hidden_until_submitted: Whether the caller holds an open seat on an interview of the
+         *             application that is not cancelled: until they submit, they see only their own.
+         *         awaiting: The names of the panelists whose seats are still open.
+         */
+        ScorecardSummary: {
+            aggregate: components["schemas"]["ScorecardAggregate"] | null;
+            /** Awaiting */
+            awaiting: string[];
+            /** Hidden Until Submitted */
+            hidden_until_submitted: boolean;
+            /** Scorecards */
+            scorecards: components["schemas"]["Scorecard"][];
+        };
+        /**
          * SelfReviewSubmit
          * @description The reviewee's own assessment.
          *
@@ -6154,6 +8832,35 @@ export interface components {
             rating: number;
             /** Text */
             text: string;
+        };
+        /**
+         * StageCounts
+         * @description How many of a requisition's applications the caller may see are at each stage.
+         *
+         *     Attributes:
+         *         applied: At Applied.
+         *         screening: At Screening.
+         *         interview: At Interview.
+         *         offer: At Offer.
+         *         hired: Hired.
+         *         rejected: Rejected.
+         *         withdrawn: Withdrawn.
+         */
+        StageCounts: {
+            /** Applied */
+            applied: number;
+            /** Hired */
+            hired: number;
+            /** Interview */
+            interview: number;
+            /** Offer */
+            offer: number;
+            /** Rejected */
+            rejected: number;
+            /** Screening */
+            screening: number;
+            /** Withdrawn */
+            withdrawn: number;
         };
         /**
          * StructureRef
@@ -6177,7 +8884,41 @@ export interface components {
          * @description What an approval decides.
          * @enum {string}
          */
-        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change";
+        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change" | "requisition";
+        /**
+         * TaskAction
+         * @description What the system does itself to complete a task: turn a leaver's sign-in off.
+         * @enum {string}
+         */
+        TaskAction: "revoke_access";
+        /**
+         * TaskComplete
+         * @description Completing a task.
+         *
+         *     Attributes:
+         *         note: Anything worth knowing about how it was done.
+         */
+        TaskComplete: {
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * TaskSkip
+         * @description Skipping a task that does not apply (HR and admins).
+         *
+         *     Attributes:
+         *         note: Why it is skipped.
+         */
+        TaskSkip: {
+            /** Note */
+            note: string;
+        };
+        /**
+         * TaskStatus
+         * @description Whether a task is still to do, done, or skipped with a note saying why.
+         * @enum {string}
+         */
+        TaskStatus: "open" | "done" | "skipped";
         /**
          * TaxProjection
          * @description The year's income-tax projection behind a month's TDS.
@@ -6299,6 +9040,135 @@ export interface components {
             on_leave: boolean;
         };
         /**
+         * TemplateTask
+         * @description One task of a checklist template.
+         *
+         *     Attributes:
+         *         id: The task's id.
+         *         template_id: Its template.
+         *         title: What is to be done.
+         *         description: More about it.
+         *         owner_role: Who does it.
+         *         due_offset_days: Days from the anchor date to the due date; negative: before it.
+         *         action: What the system does itself to complete it, if anything.
+         *         sort_order: Its place among the template's tasks.
+         *         version: For `If-Match`.
+         */
+        TemplateTask: {
+            action: components["schemas"]["TaskAction"] | null;
+            /** Description */
+            description: string | null;
+            /** Due Offset Days */
+            due_offset_days: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            owner_role: components["schemas"]["OwnerRole"];
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * TemplateTaskCreate
+         * @description A new task of a template.
+         *
+         *     Attributes:
+         *         title: What is to be done, 3-120 characters.
+         *         description: More about it, up to 1,000 characters.
+         *         owner_role: Who does it.
+         *         due_offset_days: Days from the anchor date to the due date, -90 to 180.
+         *         action: `revoke_access` for the task the system completes when it turns a leaver's
+         *             sign-in off: offboarding templates only, at most one per template, owned by `it`.
+         *         sort_order: Its place among the template's tasks; left out, after the last one.
+         */
+        TemplateTaskCreate: {
+            action?: components["schemas"]["TaskAction"] | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Due Offset Days
+             * @description Days from the anchor date to the due date, -90 to 180; negative: before.
+             */
+            due_offset_days: number;
+            owner_role: components["schemas"]["OwnerRole"];
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * TemplateTaskUpdate
+         * @description Changes to a template's task; checklists already made keep their copies.
+         *
+         *     Attributes:
+         *         title: What is to be done.
+         *         description: More about it; `null` clears it.
+         *         owner_role: Who does it.
+         *         due_offset_days: Days from the anchor date to the due date, -90 to 180.
+         *         action: What the system does itself; `null` clears it.
+         *         sort_order: Its place among the template's tasks.
+         */
+        TemplateTaskUpdate: {
+            action?: components["schemas"]["TaskAction"] | null;
+            /** Description */
+            description?: string | null;
+            /** Due Offset Days */
+            due_offset_days?: number | null;
+            owner_role?: components["schemas"]["OwnerRole"] | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * TimelineEntry
+         * @description Something that happened to an application, as its timeline shows it.
+         *
+         *     Attributes:
+         *         at: When.
+         *         kind: What happened.
+         *         actor: Who did it; `null` for the careers form and the system.
+         *         from_stage: The stage a move left; `null` for the move that created the application.
+         *         to_stage: The stage a move reached.
+         *         reason: The reason a move closed it with.
+         *         note: The note given.
+         *         interview_id: The interview, for interview and scorecard entries.
+         *         offer_id: The offer, for offer entries; HR only.
+         */
+        TimelineEntry: {
+            actor: components["schemas"]["UserRef"] | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            from_stage: components["schemas"]["ApplicationStage"] | null;
+            /** Interview Id */
+            interview_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "moved" | "interview_scheduled" | "interview_cancelled" | "scorecard_submitted" | "offer_created" | "offer_sent" | "offer_accepted" | "offer_declined" | "offer_withdrawn";
+            /** Note */
+            note: string | null;
+            /** Offer Id */
+            offer_id: string | null;
+            /** Reason */
+            reason: components["schemas"]["RejectionReason"] | components["schemas"]["WithdrawalReason"] | null;
+            to_stage: components["schemas"]["ApplicationStage"] | null;
+        };
+        /**
          * TokenPair
          * @description A new session's tokens.
          *
@@ -6330,10 +9200,11 @@ export interface components {
          * Topic
          * @description What happened. A topic is also the kind of the notifications and emails it leads to.
          *
-         *     One topic notifies nobody: `payroll.compute_requested` only starts the compute job.
+         *     Two topics notify nobody: `payroll.compute_requested` only starts the compute job, and
+         *     `resume.uploaded` only starts the resume's text extraction.
          * @enum {string}
          */
-        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited" | "payroll.compute_requested" | "payroll.computed" | "payroll.review_requested" | "payroll.decided" | "payslip.released" | "bank_change.requested" | "bank_change.decided" | "review.self_submitted" | "review.completed" | "announcement.published";
+        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited" | "payroll.compute_requested" | "payroll.computed" | "payroll.review_requested" | "payroll.decided" | "payslip.released" | "bank_change.requested" | "bank_change.decided" | "review.self_submitted" | "review.completed" | "announcement.published" | "requisition.requested" | "requisition.decided" | "application.received" | "interview.scheduled" | "interview.cancelled" | "scorecard.submitted" | "resume.uploaded" | "offer.sent" | "offer.decided" | "application.hired" | "checklist.created" | "checklist.task_overdue";
         /**
          * Transfer
          * @description A job change: new department, manager, office, title or grade, from a date.
@@ -6369,7 +9240,7 @@ export interface components {
         };
         /**
          * UserRef
-         * @description A user who did something to a payroll record.
+         * @description A user who did something to a record, such as who submitted a payroll run.
          *
          *     Attributes:
          *         id: The user's id; equal to the signed-in user's id when it was them.
@@ -6384,6 +9255,12 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * WithdrawalReason
+         * @description Why the candidate stepped back (`withdrawn`).
+         * @enum {string}
+         */
+        WithdrawalReason: "accepted_other_offer" | "compensation" | "location" | "role_fit" | "personal" | "no_response" | "other";
         /**
          * WorkMode
          * @description Where a person worked.
@@ -7856,6 +10733,117 @@ export interface operations {
             };
         };
     };
+    apply_for_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_apply_for_job"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationReceived"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_career_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareersPage"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_career_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareerJobDetail"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_dashboard_summary: {
         parameters: {
             query?: never;
@@ -9122,6 +12110,526 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationItem"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_checklists: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["ChecklistKind"] | null;
+                /** @description Without it, only active checklists. */
+                status?: components["schemas"]["ChecklistStatus"] | null;
+                /** @description Only the people of this department. */
+                department_id?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ChecklistCard_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_checklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checklist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checklist"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_my_tasks: {
+        parameters: {
+            query?: {
+                assignee?: "me";
+                /** @description Open tasks without it. */
+                status?: components["schemas"]["TaskStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistTask"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    complete_task: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskComplete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistTask"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopen_task: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistTask"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    skip_task: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskSkip"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistTask"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_template_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_template_task: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                template_task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateTaskUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateTask"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_checklist_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistTemplate"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_checklist_template: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistTemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistTemplate"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_checklist_template: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistTemplateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistTemplate"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_template_task: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateTaskCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateTask"];
                 };
             };
             /** @description Validation failed */
@@ -11182,6 +14690,1668 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    hire_candidate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HireRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HireResult"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_hire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HirePreview"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_application_interviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Interview"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    schedule_interview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterviewCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Interview"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    move_application: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationCard"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resume"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_resume: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the resume being replaced, such as "2". Required once the application has a resume. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_resume"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resume"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The resume file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_scorecards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScorecardSummary"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_application_timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEntry"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_candidate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_interviews: {
+        parameters: {
+            query?: {
+                /** @description `mine`: those you sit on; `all` needs `recruiting.read`. */
+                scope?: "mine" | "all";
+                /** @description Only those starting on or after. */
+                from?: string | null;
+                /** @description Only those starting on or before. */
+                to?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Interview_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_interview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Interview"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reschedule_interview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterviewUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Interview"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_interview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterviewCancel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Interview"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_scorecard: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                interview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScorecardCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scorecard"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_offer_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferTemplate"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_offers: {
+        parameters: {
+            query?: {
+                /** @description Only the offers of this application. */
+                application_id?: string | null;
+                /** @description Only offers in this status. */
+                status?: components["schemas"]["OfferStatus"] | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Offer_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_offer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_offer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept_offer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decline_offer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferDecline"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_offer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw_offer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferWithdraw"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_requisitions: {
+        parameters: {
+            query?: {
+                /** @description Only the requisitions in this status. */
+                status?: components["schemas"]["RequisitionStatus"] | null;
+                /** @description Only the requisitions of this department. */
+                department_id?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RequisitionCard_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequisitionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_requisition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequisitionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_application: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_application"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    close_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequisitionClose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    hold_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_pipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pipeline"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopen_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw_requisition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requisition"];
                 };
             };
             /** @description Validation failed */

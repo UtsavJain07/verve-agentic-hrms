@@ -76,6 +76,16 @@ describe("live notifications", () => {
     expect(invalidatedKeys(invalidate)).toContainEqual(queryKeys.leave.all);
   });
 
+  it("bring a new application onto the open board", () => {
+    stream.options!.onMessage(notificationEvent("application.received", 1, "Asha Rao applied for Senior Backend Engineer"));
+    expect(useNotificationStore.getState().announcement).toBe("New notification: Asha Rao applied for Senior Backend Engineer");
+    expect(invalidatedKeys(invalidate)).toEqual([
+      queryKeys.notifications.all,
+      queryKeys.recruiting.allRequisitions,
+      queryKeys.recruiting.allPipelines,
+    ]);
+  });
+
   it("ignore events that are not notifications", () => {
     stream.options!.onMessage({ event: "message", id: null, data: "{}" });
     expect(invalidate).not.toHaveBeenCalled();
@@ -131,6 +141,8 @@ describe("live notifications", () => {
       queryKeys.bankChanges,
       queryKeys.performance.allReviews,
       queryKeys.announcements.all,
+      queryKeys.recruiting.all,
+      queryKeys.onboarding.all,
     ]);
   });
 

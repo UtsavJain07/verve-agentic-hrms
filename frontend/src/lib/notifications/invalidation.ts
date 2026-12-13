@@ -15,6 +15,12 @@ const PAYROLL: readonly QueryKey[] = [queryKeys.payroll.all, queryKeys.approvals
 // The private record that shows the bank account is read on the server, with the profile page.
 const BANK_CHANGE: readonly QueryKey[] = [queryKeys.approvals.all, queryKeys.bankChanges];
 const REVIEWS: readonly QueryKey[] = [queryKeys.performance.allReviews];
+const REQUISITION: readonly QueryKey[] = [queryKeys.approvals.all, queryKeys.recruiting.allRequisitions];
+// Each application's interviews are in this group too.
+const INTERVIEW: readonly QueryKey[] = [queryKeys.recruiting.allInterviews];
+// A board's cards carry the offer's status.
+const OFFER: readonly QueryKey[] = [queryKeys.recruiting.allOffers, queryKeys.recruiting.allPipelines];
+const CHECKLIST: readonly QueryKey[] = [queryKeys.onboarding.all];
 
 const STALE_AFTER: Record<Topic, readonly QueryKey[]> = {
   "leave.requested": LEAVE,
@@ -36,6 +42,28 @@ const STALE_AFTER: Record<Topic, readonly QueryKey[]> = {
   "review.self_submitted": REVIEWS,
   "review.completed": REVIEWS,
   "announcement.published": [queryKeys.announcements.all],
+  "requisition.requested": REQUISITION,
+  "requisition.decided": REQUISITION,
+  // The jobs list counts candidates per stage. A notification does not say which job it is about,
+  // so every board is marked stale and the one on screen fetches again: the card arrives on its own.
+  "application.received": [queryKeys.recruiting.allRequisitions, queryKeys.recruiting.allPipelines],
+  "interview.scheduled": INTERVIEW,
+  "interview.cancelled": INTERVIEW,
+  // A board's cards count the scorecards.
+  "scorecard.submitted": [queryKeys.recruiting.allScorecards, queryKeys.recruiting.allPipelines],
+  // Only starts reading the resume's text: it never arrives as a notification.
+  "resume.uploaded": [],
+  "offer.sent": OFFER,
+  "offer.decided": OFFER,
+  // The new person joins the directory, and their onboarding checklist starts.
+  "application.hired": [
+    queryKeys.recruiting.allPipelines,
+    queryKeys.recruiting.allRequisitions,
+    queryKeys.people.all,
+    queryKeys.onboarding.all,
+  ],
+  "checklist.created": CHECKLIST,
+  "checklist.task_overdue": CHECKLIST,
 };
 
 /** The query keys to refetch after a notification of `kind`; the notification list itself always. */
@@ -58,6 +86,8 @@ export const RESYNC_KEYS: readonly QueryKey[] = [
   queryKeys.bankChanges,
   queryKeys.performance.allReviews,
   queryKeys.announcements.all,
+  queryKeys.recruiting.all,
+  queryKeys.onboarding.all,
 ];
 
 /** The query key to refetch when a payroll run moves on: the run, with its summary and lists. */

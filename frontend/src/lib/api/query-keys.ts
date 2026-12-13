@@ -46,6 +46,32 @@ export interface AnnouncementsParams {
   status?: string;
 }
 
+/** The filters of the jobs list: a requisition status ("open", "on_hold", …) and a department. */
+export interface RequisitionsParams {
+  status?: string;
+  department_id?: string;
+}
+
+/** Whose interviews ("mine" or, with recruiting.read, "all"), between two dates. */
+export interface InterviewsParams {
+  scope?: "mine" | "all";
+  from?: string;
+  to?: string;
+}
+
+/** The filters of the offers list: one application's offers, or offers in one status. */
+export interface OffersParams {
+  application_id?: string;
+  status?: string;
+}
+
+/** The filters of the onboarding board: the kind ("onboarding" or "offboarding"), a status and a department. */
+export interface ChecklistsParams {
+  kind?: string;
+  status?: string;
+  department_id?: string;
+}
+
 export const queryKeys = {
   people: {
     all: ["people"] as const,
@@ -134,4 +160,42 @@ export const queryKeys = {
     detail: (id: string) => ["announcements", "detail", id] as const,
   },
   grades: ["grades"] as const,
+  /** Grouped by what changes together, so one prefix (allInterviews, say) refreshes a whole group. */
+  recruiting: {
+    all: ["recruiting"] as const,
+    /** Every requisition list and requisition, to refresh them together. */
+    allRequisitions: ["recruiting", "requisitions"] as const,
+    requisitions: (params: RequisitionsParams) => ["recruiting", "requisitions", "list", params] as const,
+    requisition: (id: string) => ["recruiting", "requisitions", "detail", id] as const,
+    /** Every job's pipeline: only the board on screen fetches again. */
+    allPipelines: ["recruiting", "pipelines"] as const,
+    /** A job's Kanban, by the requisition's id. */
+    pipeline: (id: string) => ["recruiting", "pipelines", id] as const,
+    /** An application, and below it its timeline, so refetching the application refreshes both. */
+    application: (id: string) => ["recruiting", "applications", id] as const,
+    timeline: (id: string) => ["recruiting", "applications", id, "timeline"] as const,
+    resume: (applicationId: string) => ["recruiting", "resumes", applicationId] as const,
+    /** Every interview list and interview, each application's interviews included. */
+    allInterviews: ["recruiting", "interviews"] as const,
+    applicationInterviews: (id: string) => ["recruiting", "interviews", "application", id] as const,
+    interviews: (params: InterviewsParams) => ["recruiting", "interviews", "list", params] as const,
+    interview: (id: string) => ["recruiting", "interviews", "detail", id] as const,
+    /** Every application's scorecards. */
+    allScorecards: ["recruiting", "scorecards"] as const,
+    scorecards: (applicationId: string) => ["recruiting", "scorecards", applicationId] as const,
+    /** Every offer list and offer, to refresh them together. */
+    allOffers: ["recruiting", "offers"] as const,
+    offers: (params: OffersParams) => ["recruiting", "offers", "list", params] as const,
+    offer: (id: string) => ["recruiting", "offers", "detail", id] as const,
+    offerTemplates: ["recruiting", "offer-templates"] as const,
+    hirePreview: (applicationId: string) => ["recruiting", "hire-previews", applicationId] as const,
+  },
+  onboarding: {
+    all: ["onboarding"] as const,
+    checklists: (params: ChecklistsParams) => ["onboarding", "checklists", "list", params] as const,
+    checklist: (id: string) => ["onboarding", "checklists", "detail", id] as const,
+    /** The signed-in person's open tasks, their groups' tasks included. */
+    myTasks: ["onboarding", "tasks", "mine"] as const,
+    templates: ["onboarding", "templates"] as const,
+  },
 } as const;

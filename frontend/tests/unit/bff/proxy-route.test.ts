@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DELETE, GET, POST } from "@/app/api/proxy/[...path]/route";
+import { DELETE, GET, POST, PUT } from "@/app/api/proxy/[...path]/route";
 import { PROBLEM_TYPES } from "@/lib/bff/problem-types";
+import { MAX_REQUEST_BODY_BYTES } from "@/lib/bff/proxy";
 import { unsealSession } from "@/lib/server/session";
 
 import {
@@ -26,6 +27,43 @@ function call(handler: typeof GET, path: string[], url: string, init?: RequestIn
 function callsTo(pathname: string) {
   return fetchMock.mock.calls.filter(([url]) => new URL(String(url)).pathname === pathname);
 }
+
+const MIB = 1024 * 1024;
+
+/**
+ * A signed-in upload that streams in chunks of `sizes` bytes, with no
+ * Content-Length unless `headers` adds one. `source` says how many chunks
+ * were read and whether the reader gave up on the rest.
+ */
+function streamedUpload(
+  sizes: readonly number[],
+  headers: Record<string, string> = {},
+): { init: RequestInit & { duplex: "half" }; source: { read: number; cancelled: boolean } } {
+  const source = { read: 0, cancelled: false };
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const size = sizes[source.read];
+        if (size === undefined) {
+          controller.close();
+          return;
+        }
+        source.read += 1;
+        controller.enqueue(new Uint8Array(size).fill(0x61));
+      },
+      cancel() {
+        source.cancelled = true;
+      },
+    },
+    // Nothing is read ahead: each chunk is made only when the route asks for it.
+    { highWaterMark: 0 },
+  );
+  // Node sends a streamed request body only in half-duplex mode.
+  return { init: { method: "PUT", headers: { cookie: cookieHeader(session()), ...headers }, body, duplex: "half" }, source };
+}
+
+const RESUME_PATH = ["recruiting", "applications", "a1", "resume"];
+const RESUME_URL = "http://localhost:3000/api/proxy/recruiting/applications/a1/resume";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
@@ -106,6 +144,65 @@ describe("API proxy route: mapping", () => {
       status: 502,
       detail: "The web app could not reach the Verve API.",
     });
+  });
+});
+
+describe("API proxy route: the size of a body", () => {
+  it("refuses a body whose Content-Length is over 6 MiB with a 413 problem, before reading any of it", async () => {
+    const request = new Request(RESUME_URL, {
+      method: "PUT",
+      headers: { cookie: cookieHeader(session()), "content-length": String(MAX_REQUEST_BODY_BYTES + 1) },
+      body: "the start of a large upload",
+    });
+
+    const response = await PUT(request, { params: Promise.resolve({ path: RESUME_PATH }) });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(request.bodyUsed).toBe(false);
+    expect(response.status).toBe(413);
+    expect(response.headers.get("content-type")).toBe("application/problem+json");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ type: PROBLEM_TYPES.payloadTooLarge, status: 413 });
+  });
+
+  it("stops reading a streamed body as soon as it passes 6 MiB, and refuses it with a 413 problem", async () => {
+    // Eight chunks of 1 MiB: the seventh takes the body past the limit.
+    const { init, source } = streamedUpload(Array<number>(8).fill(MIB));
+
+    const response = await call(PUT, RESUME_PATH, RESUME_URL, init);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(source).toEqual({ read: 7, cancelled: true });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ type: PROBLEM_TYPES.payloadTooLarge, status: 413 });
+  });
+
+  it("refuses a body longer than its Content-Length says once it passes 6 MiB", async () => {
+    const { init, source } = streamedUpload([4 * MIB, 4 * MIB], { "content-length": "1024" });
+
+    const response = await call(PUT, RESUME_PATH, RESUME_URL, init);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(source.cancelled).toBe(true);
+    expect(response.status).toBe(413);
+  });
+
+  it.each([
+    ["just under", MAX_REQUEST_BODY_BYTES - 1],
+    ["exactly at", MAX_REQUEST_BODY_BYTES],
+  ])("forwards a streamed body %s the limit whole", async (_, size) => {
+    fetchMock.mockResolvedValue(Response.json({ status: "pending" }, { status: 202 }));
+    // Two chunks, the way a multipart upload arrives.
+    const { init } = streamedUpload([MIB, size - MIB]);
+
+    const response = await call(PUT, RESUME_PATH, RESUME_URL, init);
+
+    const [url, sentInit] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe("http://api.internal:8000/api/v1/recruiting/applications/a1/resume");
+    const forwarded = new Uint8Array(sentInit?.body as ArrayBuffer);
+    expect(forwarded.byteLength).toBe(size);
+    expect(forwarded.every((byte) => byte === 0x61)).toBe(true);
+    expect(response.status).toBe(202);
   });
 });
 

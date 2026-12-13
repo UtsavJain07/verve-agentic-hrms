@@ -9,6 +9,13 @@ import { badgeText, useNotificationStore } from "@/lib/notifications/unread-stor
 
 const EVENT = { id: "n1", kind: "leave.decided", title: "Your leave was approved", link: "/app/leave", created_at: "2026-12-10T04:30:00Z", unread: 2 };
 
+/** Refreshing `group` refreshes each of `keys`: every one starts with the group's key. */
+function expectWithin(group: readonly unknown[], ...keys: (readonly unknown[])[]) {
+  for (const key of keys) {
+    expect(key.slice(0, group.length)).toEqual(group);
+  }
+}
+
 describe("stream events", () => {
   it("are read into typed notifications", () => {
     expect(parseStreamNotification(JSON.stringify(EVENT))).toEqual(EVENT);
@@ -21,10 +28,31 @@ describe("stream events", () => {
     expect(parseStreamNotification(JSON.stringify({ ...EVENT, unread: "2" }))).toBeNull();
   });
 
+  it("include hiring and onboarding news", () => {
+    const received = { ...EVENT, kind: "application.received", title: "Asha Rao applied for Senior Backend Engineer" };
+    expect(parseStreamNotification(JSON.stringify(received))).toEqual(received);
+    expect(TOPICS).toHaveLength(30);
+    expect(TOPICS.slice(-12)).toEqual([
+      "requisition.requested",
+      "requisition.decided",
+      "application.received",
+      "interview.scheduled",
+      "interview.cancelled",
+      "scorecard.submitted",
+      "resume.uploaded",
+      "offer.sent",
+      "offer.decided",
+      "application.hired",
+      "checklist.created",
+      "checklist.task_overdue",
+    ]);
+  });
+
   it("each have words for every kind", () => {
     for (const topic of TOPICS) {
       expect(TOPIC_LABELS[topic]).toMatch(/^[A-Z]/);
     }
+    expect(new Set(TOPICS.map((topic) => TOPIC_LABELS[topic])).size).toBe(TOPICS.length);
   });
 
   it("read a payroll run's progress as its id only", () => {
@@ -81,6 +109,63 @@ describe("what a notification makes stale", () => {
     expect(queryKeys.performance.review("v1").slice(0, reviews.length)).toEqual(reviews);
   });
 
+  it("refreshes the approvals inbox and the jobs after news of a job opening", () => {
+    for (const topic of ["requisition.requested", "requisition.decided"] as const) {
+      expect(invalidationsFor(topic)).toEqual([queryKeys.notifications.all, queryKeys.approvals.all, queryKeys.recruiting.allRequisitions]);
+    }
+  });
+
+  it("brings a new application onto the open board, and its count onto the jobs list", () => {
+    expect(invalidationsFor("application.received")).toEqual([
+      queryKeys.notifications.all,
+      queryKeys.recruiting.allRequisitions,
+      queryKeys.recruiting.allPipelines,
+    ]);
+  });
+
+  it("refreshes every interview list and interview after interview news, each application's included", () => {
+    for (const topic of ["interview.scheduled", "interview.cancelled"] as const) {
+      expect(invalidationsFor(topic)).toEqual([queryKeys.notifications.all, queryKeys.recruiting.allInterviews]);
+    }
+  });
+
+  it("refreshes the scorecards and the board after a scorecard, and the offers and the board after offer news", () => {
+    const { allOffers, allPipelines, allScorecards } = queryKeys.recruiting;
+    expect(invalidationsFor("scorecard.submitted")).toEqual([queryKeys.notifications.all, allScorecards, allPipelines]);
+    for (const topic of ["offer.sent", "offer.decided"] as const) {
+      expect(invalidationsFor(topic)).toEqual([queryKeys.notifications.all, allOffers, allPipelines]);
+    }
+  });
+
+  it("refreshes the board, the jobs, the directory and onboarding after a hire", () => {
+    expect(invalidationsFor("application.hired")).toEqual([
+      queryKeys.notifications.all,
+      queryKeys.recruiting.allPipelines,
+      queryKeys.recruiting.allRequisitions,
+      queryKeys.people.all,
+      queryKeys.onboarding.all,
+    ]);
+  });
+
+  it("refreshes onboarding after checklist news, and nothing for a resume's text being read", () => {
+    for (const topic of ["checklist.created", "checklist.task_overdue"] as const) {
+      expect(invalidationsFor(topic)).toEqual([queryKeys.notifications.all, queryKeys.onboarding.all]);
+    }
+    expect(invalidationsFor("resume.uploaded")).toEqual([queryKeys.notifications.all]);
+  });
+
+  it("covers each group of hiring and onboarding data with one key", () => {
+    const { recruiting, onboarding } = queryKeys;
+    expectWithin(recruiting.allRequisitions, recruiting.requisitions({ status: "open" }), recruiting.requisition("r1"));
+    expectWithin(recruiting.allPipelines, recruiting.pipeline("r1"));
+    expectWithin(recruiting.application("a1"), recruiting.timeline("a1"));
+    expectWithin(recruiting.allInterviews, recruiting.interviews({ scope: "mine" }), recruiting.interview("i1"), recruiting.applicationInterviews("a1"));
+    expectWithin(recruiting.allScorecards, recruiting.scorecards("a1"));
+    expectWithin(recruiting.allOffers, recruiting.offers({ application_id: "a1" }), recruiting.offer("o1"));
+    expectWithin(recruiting.all, recruiting.resume("a1"), recruiting.offerTemplates, recruiting.hirePreview("a1"));
+    expectWithin(onboarding.all, onboarding.checklists({ kind: "onboarding" }), onboarding.checklist("c1"), onboarding.myTasks, onboarding.templates);
+  });
+
   it("refreshes a payroll run, with its summary and lists, as it moves on", () => {
     const run = payrollProgressInvalidation("r1");
     expect(run).toEqual(queryKeys.payroll.run("r1"));
@@ -102,6 +187,8 @@ describe("what a notification makes stale", () => {
       queryKeys.bankChanges,
       queryKeys.performance.allReviews,
       queryKeys.announcements.all,
+      queryKeys.recruiting.all,
+      queryKeys.onboarding.all,
     ]);
   });
 });

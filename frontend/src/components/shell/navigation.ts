@@ -3,7 +3,9 @@ import {
   Banknote,
   Briefcase,
   Building2,
+  CalendarClock,
   CalendarDays,
+  ClipboardCheck,
   Clock,
   LayoutGrid,
   ListChecks,
@@ -65,6 +67,17 @@ export const GROWTH_NAV: readonly NavLink[] = [
 ];
 
 /**
+ * Jobs and their pipelines for the people who hire. Interviews and onboarding
+ * are everyone's: any employee may sit on an interview panel, and every new
+ * person gets an onboarding checklist.
+ */
+export const HIRING_NAV: readonly NavLink[] = [
+  { href: "/app/recruiting", label: "Recruiting", icon: Briefcase, requires: "recruiting.read" },
+  { href: "/app/recruiting/interviews", label: "Interviews", icon: CalendarClock },
+  { href: "/app/onboarding", label: "Onboarding", icon: ClipboardCheck },
+];
+
+/**
  * Pages for some roles only: the audit log for HR and admins, user
  * management, the email outbox and the background jobs for admins. Hiding a
  * link is a courtesy, not the protection: the API refuses these requests
@@ -102,7 +115,6 @@ export interface UpcomingArea {
 
 /** Areas still being built. They are listed as text, never as links. */
 export const UPCOMING_AREAS: readonly UpcomingArea[] = [
-  { label: "Recruiting", summary: "Openings, a hiring pipeline, interviews and offers.", icon: Briefcase },
   { label: "Vera", summary: "The AI copilot: it proposes, explains its reasons and waits for approval." },
 ];
 
@@ -110,7 +122,21 @@ export function isActiveLink(pathname: string, link: Pick<NavLink, "href" | "exa
   return pathname === link.href || (!link.exact && pathname.startsWith(`${link.href}/`));
 }
 
-/** Labels for pages that are not in the navigation themselves. */
+/** Every sidebar link, in sidebar order. */
+const SIDEBAR_LINKS: readonly NavLink[] = [...WORKSPACE_NAV, ...TIME_NAV, ...PAY_NAV, ...GROWTH_NAV, ...HIRING_NAV, ...ADMIN_NAV, ...SYSTEM_NAV];
+
+/**
+ * The sidebar link of the page at `pathname`, or undefined outside the app's
+ * sections. One address can sit below two links, and the longer link is the
+ * closer one: /app/recruiting/interviews belongs to Interviews, not to
+ * Recruiting.
+ */
+export function currentLink(pathname: string): NavLink | undefined {
+  const matches = SIDEBAR_LINKS.filter((link) => isActiveLink(pathname, link));
+  return matches.sort((a, b) => b.href.length - a.href.length)[0];
+}
+
+/** Labels for pages that are not in the navigation themselves. The first matching prefix wins. */
 const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/app/people/mosaic", label: "Mosaic" },
   { prefix: "/app/people/", label: "Profile" },
@@ -120,12 +146,15 @@ const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/app/payslips/", label: "Payslip" },
   { prefix: "/app/performance/reviews", label: "Reviews" },
   { prefix: "/app/performance/ninebox", label: "9-box" },
+  { prefix: "/app/recruiting/jobs/", label: "Pipeline" },
+  { prefix: "/app/recruiting/interviews/", label: "Interview" },
+  { prefix: "/app/onboarding/templates", label: "Templates" },
+  { prefix: "/app/onboarding/", label: "Checklist" },
 ];
 
 /** The breadcrumb trail for the page at `pathname`, for the topbar. */
 export function breadcrumbFor(pathname: string): string[] {
-  const links = [...WORKSPACE_NAV, ...TIME_NAV, ...PAY_NAV, ...GROWTH_NAV, ...ADMIN_NAV, ...SYSTEM_NAV];
-  const section = links.find((link) => isActiveLink(pathname, link));
+  const section = currentLink(pathname);
   const subpage = SUBPAGE_LABELS.find(({ prefix }) => pathname.startsWith(prefix));
   return [section?.label, subpage?.label].filter((label): label is string => label !== undefined);
 }

@@ -21,4 +21,17 @@ export const TOPIC_LABELS: Record<Topic, string> = {
   "review.self_submitted": "Self-review submitted",
   "review.completed": "Review completed",
   "announcement.published": "Announcement published",
+  "requisition.requested": "Job opening requested",
+  "requisition.decided": "Job opening decided",
+  "application.received": "Application received",
+  "interview.scheduled": "Interview scheduled",
+  "interview.cancelled": "Interview cancelled",
+  "scorecard.submitted": "Scorecard submitted",
+  // Never shown: it only starts reading the resume's text.
+  "resume.uploaded": "Resume uploaded",
+  "offer.sent": "Offer sent",
+  "offer.decided": "Offer decided",
+  "application.hired": "Candidate hired",
+  "checklist.created": "Checklist started",
+  "checklist.task_overdue": "Checklist tasks overdue",
 };

@@ -10,7 +10,8 @@ import type { Topic } from "@/lib/api/types";
 
 /**
  * Every topic, in the API's order. Each is a kind of notification except
- * `payroll.compute_requested`, which only starts the payroll job.
+ * `payroll.compute_requested`, which only starts the payroll job, and
+ * `resume.uploaded`, which only starts reading the resume's text.
  */
 export const TOPICS = [
   "leave.requested",
@@ -31,6 +32,18 @@ export const TOPICS = [
   "review.self_submitted",
   "review.completed",
   "announcement.published",
+  "requisition.requested",
+  "requisition.decided",
+  "application.received",
+  "interview.scheduled",
+  "interview.cancelled",
+  "scorecard.submitted",
+  "resume.uploaded",
+  "offer.sent",
+  "offer.decided",
+  "application.hired",
+  "checklist.created",
+  "checklist.task_overdue",
 ] as const satisfies readonly Topic[];
 
 // Fails to compile when the API gains a kind this list does not have yet.

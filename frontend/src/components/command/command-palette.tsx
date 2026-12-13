@@ -7,7 +7,7 @@ import { CalendarRange, CornerDownLeft, Grid3x3, LogOut, Monitor, Moon, Search, 
 import { Dialog } from "radix-ui";
 
 import { useViewer } from "@/components/session/viewer-provider";
-import { ADMIN_NAV, GROWTH_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo } from "@/components/shell/navigation";
+import { ADMIN_NAV, GROWTH_NAV, HIRING_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo } from "@/components/shell/navigation";
 import { useTheme } from "@/components/theme/theme-provider";
 import { TileAvatar } from "@/components/verve/tile-avatar";
 import { signOut } from "@/lib/auth/sign-out";
@@ -48,6 +48,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
     ...(can(viewer, "leave.approve") ? [{ href: "/app/attendance/team", label: "Team board", icon: UsersRound }] : []),
     ...visibleTo(viewer, PAY_NAV),
     ...GROWTH_NAV,
+    ...visibleTo(viewer, HIRING_NAV),
     ...visibleTo(viewer, ADMIN_NAV),
     ...SYSTEM_NAV,
   ];
