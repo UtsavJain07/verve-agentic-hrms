@@ -8,6 +8,7 @@ then runs with no reaper at all, and a killed run leaves its containers behind. 
 that gap with a connection of its own, kept only once Ryuk has acknowledged the label on it.
 """
 
+import atexit
 import contextlib
 import socket
 import time
@@ -25,6 +26,17 @@ PAUSE_SECONDS: Final = 0.5
 # Open until the process ends: Ryuk waits while any of the session's connections is open, and
 # removes the session's containers a few seconds after the last one closes.
 _held: list[socket.socket] = []
+
+
+@atexit.register
+def _release_held() -> None:
+    """Close the held connection as the process ends.
+
+    The operating system would close it anyway (and does when the process is killed); closing it
+    here keeps Python from warning about an unclosed socket at the end of every run.
+    """
+    while _held:
+        _held.pop().close()
 
 
 def hold_reaper() -> None:

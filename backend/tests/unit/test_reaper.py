@@ -6,8 +6,10 @@ A fake reaper on localhost stands in for Ryuk, so these run without Docker.
 import socket
 import threading
 
+import pytest
 from testcontainers.core.labels import LABEL_SESSION_ID, SESSION_ID
 
+from testkit import reaper
 from testkit.reaper import _acknowledged_connection
 
 LABEL_LINE = f"label={LABEL_SESSION_ID}={SESSION_ID}\r\n".encode()
@@ -63,3 +65,14 @@ def test_nothing_listening_gives_no_connection() -> None:
         port = server.getsockname()[1]
     # The port was just released, so nothing listens on it now.
     assert _acknowledged_connection("127.0.0.1", port) is None
+
+
+def test_the_held_connection_is_closed_as_the_process_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+    ours, theirs = socket.socketpair()
+    monkeypatch.setattr(reaper, "_held", [ours])
+
+    reaper._release_held()
+
+    assert reaper._held == []
+    assert ours.fileno() == -1
+    theirs.close()
