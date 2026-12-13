@@ -1,7 +1,7 @@
 """Row-level security context: what each transaction tells Postgres about its user.
 
 When a session's transaction begins, `apply_context` runs one statement that sets, for that
-transaction only (`set_config(..., true)`):
+transaction only (`set_config(..., true)`; a savepoint inside it changes nothing):
 
 - `app.user_id`, `app.employee_id` and `app.role` from the session's `RequestContext`,
 - `app.break_glass`, which starts off,
@@ -54,16 +54,22 @@ def context_settings(context: RequestContext | None) -> dict[str, str]:
 
 
 def apply_context(
-    session: Session, _transaction: SessionTransaction, connection: Connection
+    session: Session, transaction: SessionTransaction, connection: Connection
 ) -> None:
     """`after_begin` listener: set the transaction's row-level security context.
+
+    A savepoint (`begin_nested()`) fires the event too, but it is part of a transaction whose
+    context is set already and may have moved on since (a `system_role` block, break-glass), so
+    it is left alone; rolling a savepoint back restores the settings as they were.
 
     Args:
         session: The session whose transaction began. `session.info["context"]` holds the
             `RequestContext`, and `session.info["statement_timeout_ms"]` the timeout.
-        _transaction: Unused, part of the event's signature.
+        transaction: The transaction that began; nothing is set for a savepoint.
         connection: The connection the transaction began on.
     """
+    if transaction.nested:
+        return
     context: RequestContext | None = session.info.get(CONTEXT_KEY)
     timeout_ms: int = session.info.get(STATEMENT_TIMEOUT_KEY, STATEMENT_TIMEOUT_MS)
     connection.execute(
