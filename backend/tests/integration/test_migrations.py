@@ -30,7 +30,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0013",)]
+HEAD: Final = [("0018",)]
 # The lists that tables of several revisions share: (constraint, or the column with a default).
 SHARED_LISTS: Final = (
     "ck_domain_events_topic",
@@ -66,29 +66,70 @@ PAYROLL_TOPICS: Final = (
     "bank_change.requested",
     "bank_change.decided",
 )
+TALENT_TOPICS: Final = ("review.self_submitted", "review.completed", "announcement.published")
+RECRUITING_TOPICS: Final = (
+    "requisition.requested",
+    "requisition.decided",
+    "application.received",
+    "interview.scheduled",
+    "interview.cancelled",
+    "scorecard.submitted",
+)
+# Topics that only start a job: no one is notified of them, so they are never a kind.
+INTERNAL_TOPICS: Final = ("payroll.compute_requested", "resume.uploaded")
 TOPICS_AT: Final = {
     "0009": EARLIER_TOPICS,
     "0010": EARLIER_TOPICS,
     "0011": EARLIER_TOPICS + PAYROLL_TOPICS,
-    "0012": EARLIER_TOPICS + PAYROLL_TOPICS + ("review.self_submitted", "review.completed"),
-    "0013": EARLIER_TOPICS
+    "0012": EARLIER_TOPICS + PAYROLL_TOPICS + TALENT_TOPICS[:2],
+    "0013": EARLIER_TOPICS + PAYROLL_TOPICS + TALENT_TOPICS,
+    "0014": EARLIER_TOPICS + PAYROLL_TOPICS + TALENT_TOPICS,
+    "0015": EARLIER_TOPICS + PAYROLL_TOPICS + TALENT_TOPICS + RECRUITING_TOPICS,
+    "0016": EARLIER_TOPICS
     + PAYROLL_TOPICS
-    + ("review.self_submitted", "review.completed", "announcement.published"),
+    + TALENT_TOPICS
+    + RECRUITING_TOPICS
+    + ("resume.uploaded",),
+    "0017": EARLIER_TOPICS
+    + PAYROLL_TOPICS
+    + TALENT_TOPICS
+    + RECRUITING_TOPICS
+    + ("resume.uploaded", "offer.sent", "offer.decided"),
+    "0018": EARLIER_TOPICS
+    + PAYROLL_TOPICS
+    + TALENT_TOPICS
+    + RECRUITING_TOPICS
+    + ("resume.uploaded", "offer.sent", "offer.decided")
+    + ("application.hired", "checklist.created", "checklist.task_overdue"),
 }
+REVISIONS: Final = tuple(TOPICS_AT)
 # A probe row of each kind: one the first of these revisions knows, then one of each later one.
 PROBE_TOPICS: Final = (
     "leave.requested",
     "payroll.computed",
     "review.completed",
     "announcement.published",
+    "requisition.requested",
+    "resume.uploaded",
+    "offer.sent",
+    "application.hired",
 )
 PROBE_KINDS: Final = (
     "leave.decided",
     "payslip.released",
     "review.completed",
     "announcement.published",
+    "requisition.decided",
+    "offer.decided",
+    "checklist.created",
 )
-PROBE_APPROVALS: Final = {"payroll_run": uuid.uuid4(), "bank_change": uuid.uuid4()}
+# An approval of each subject added after the first revision, and the revision that added it.
+PROBE_APPROVALS: Final = {
+    "payroll_run": uuid.uuid4(),
+    "bank_change": uuid.uuid4(),
+    "requisition": uuid.uuid4(),
+}
+SUBJECT_ADDED_IN: Final = {"payroll_run": "0011", "bank_change": "0011", "requisition": "0015"}
 PROBE_JOB_CHANGE: Final = uuid.uuid4()
 # Priya turned two kinds off; Arjun chose only the kinds there were before payroll.
 PRIYA_OFF: Final = ("leave.decided", "payslip.released")
@@ -117,7 +158,12 @@ def shared_lists(url: str) -> dict[str, tuple[str, ...]]:
 
 
 def kinds(topics: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(topic for topic in topics if topic != "payroll.compute_requested")
+    return tuple(topic for topic in topics if topic not in INTERNAL_TOPICS)
+
+
+def subjects_at(revision: str) -> tuple[str, ...]:
+    """The approval subjects added after the first revision that `revision` knows."""
+    return tuple(subject for subject, added in SUBJECT_ADDED_IN.items() if revision >= added)
 
 
 def expected_lists(revision: str) -> dict[str, tuple[str, ...]]:
@@ -130,8 +176,7 @@ def expected_lists(revision: str) -> dict[str, tuple[str, ...]]:
         "ck_email_outbox_kind": kinds(topics),
         "ck_notification_preferences_email_kinds": kinds(topics),
         "email_kinds default": kinds(topics),
-        "ck_approvals_subject_type": subjects
-        + (("payroll_run", "bank_change") if revision >= "0011" else ()),
+        "ck_approvals_subject_type": subjects + subjects_at(revision),
         "ck_job_history_reason": reasons
         + (("demotion",) if revision >= "0012" else ())
         + ("exit",),
@@ -187,7 +232,7 @@ def add_probes(url: str) -> None:
         "location_id, 'demotion', created_at, updated_at, 1 FROM app.job_history LIMIT 1",
         (PROBE_JOB_CHANGE,),
     )
-    head_kinds = kinds(TOPICS_AT["0013"])
+    head_kinds = kinds(TOPICS_AT[REVISIONS[-1]])
     for email, chosen in (
         (priya, [kind for kind in head_kinds if kind not in PRIYA_OFF]),
         (PERSONA_EMAILS[Persona.ARJUN], list(EARLIER_TOPICS)),
@@ -227,7 +272,7 @@ def expected_probes(revision: str) -> dict[str, list[str]]:
         "events": sorted(topic for topic in PROBE_TOPICS if topic in topics),
         "notifications": sorted(kind for kind in PROBE_KINDS if kind in topics),
         "emails": sorted(kind for kind in PROBE_KINDS if kind in topics),
-        "approvals": sorted(PROBE_APPROVALS) if revision >= "0011" else [],
+        "approvals": sorted(subjects_at(revision)),
         "job change": ["demotion" if revision >= "0012" else "transfer"],
     }
 
@@ -300,7 +345,7 @@ def test_the_shared_lists_match_the_code_at_the_latest_revision(database: Databa
         "ck_approvals_subject_type": tuple(SubjectType),
         "ck_job_history_reason": tuple(JobChange),
     }
-    assert expected_lists("0013") == shared_lists(database.owner_url)
+    assert expected_lists(REVISIONS[-1]) == shared_lists(database.owner_url)
 
 
 def test_each_revision_widens_the_shared_lists_and_its_downgrade_narrows_them(
@@ -310,7 +355,7 @@ def test_each_revision_widens_the_shared_lists_and_its_downgrade_narrows_them(
     priya, arjun = PERSONA_EMAILS[Persona.PRIYA], PERSONA_EMAILS[Persona.ARJUN]
     add_probes(url)
 
-    for revision in ("0012", "0011", "0010", "0009"):
+    for revision in reversed(REVISIONS[:-1]):
         command.downgrade(config, revision)
         known = kinds(TOPICS_AT[revision])
         assert shared_lists(url) == expected_lists(revision), revision
@@ -319,7 +364,7 @@ def test_each_revision_widens_the_shared_lists_and_its_downgrade_narrows_them(
             priya: tuple(kind for kind in known if kind not in PRIYA_OFF),
             arjun: EARLIER_TOPICS,
         }, revision
-    for revision in ("0010", "0011", "0012", "0013"):
+    for revision in REVISIONS[1:]:
         command.upgrade(config, revision)
         known = kinds(TOPICS_AT[revision])
         assert shared_lists(url) == expected_lists(revision), revision
@@ -361,5 +406,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0013." in plain(result.stdout)
+    assert "The database is at the latest migration, 0018." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD

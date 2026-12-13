@@ -111,7 +111,8 @@ async def test_talent_added_to_an_older_company_leaves_the_earlier_rows_as_they_
 ) -> None:
     database = copy_database(admin_url, roles, company_template.name)
     try:
-        # A company seeded before talent existed: no talent rows, and a seed event without it.
+        # A company seeded without talent: no talent rows, and a seed event naming every other
+        # part.
         execute(database.owner_url, f"TRUNCATE {', '.join(TALENT_TABLES)}, audit.audit_log")
         async with (
             sessions_on(database.app_url) as sessions,
@@ -126,7 +127,7 @@ async def test_talent_added_to_an_older_company_leaves_the_earlier_rows_as_they_
                     "seed": 42,
                     "anchor_date": "2026-10-26",
                     "people": 150,
-                    "parts": ["company", "time-and-leave", "payroll"],
+                    "parts": [part.value for part in SeedPart if part is not SeedPart.TALENT],
                 },
             )
         before = digests(database, EARLIER_TABLES)

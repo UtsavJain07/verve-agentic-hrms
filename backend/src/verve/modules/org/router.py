@@ -230,9 +230,11 @@ async def exit_employee(
 ) -> Employee:
     """Record a last working day; refused while people still report to the person (409).
 
-    An exit dated today or earlier deactivates the person's user and ends their sessions, so it
-    is refused for the last active admin (409 `last-admin`).
+    An exit dated before today deactivates the person's user and ends their sessions, so it is
+    refused for the last active admin (409 `last-admin`).
     """
+    # A leaver works the whole last working day, so an exit dated today or later stays on notice
+    # and the nightly exits job completes it after that day.
     employee = await service.exit_employee(session, employee_id, body)
     set_etag(response, employee.version)
     return employee

@@ -1269,16 +1269,37 @@ async def test_a_future_exit_puts_someone_on_notice(
     assert (again.status_code, problem_type(again)) == (409, "conflict")
 
 
-async def test_an_exit_dated_today_takes_effect_at_once(
+async def test_an_exit_dated_today_keeps_the_person_on_notice_through_the_day(
     api: httpx.AsyncClient, company: Database, company_app: FastAPI
 ) -> None:
+    # A leaver works the whole last working day; the nightly exits job completes the exit after.
     hr = await sign_in_as(api, "meera")
     priya = persona_id(company, Persona.PRIYA)
+    session = await persona_session(api, "priya")
 
     response = await api.post(
         f"{V1}/people/{priya}/exit",
         headers=hr,
         json={"exit_date": company_app.state.clock.today().isoformat(), "reason": "Resigned"},
+    )
+
+    assert response.json()["status"] == "notice"
+    assert priya in ids(await every_card(api, hr, limit=100))
+    assert user_of(company, priya)[2] is True
+    assert (await refresh(api, session)).status_code == 200
+
+
+async def test_an_exit_dated_before_today_takes_effect_at_once(
+    api: httpx.AsyncClient, company: Database, company_app: FastAPI
+) -> None:
+    hr = await sign_in_as(api, "meera")
+    priya = persona_id(company, Persona.PRIYA)
+    yesterday = company_app.state.clock.today() - timedelta(days=1)
+
+    response = await api.post(
+        f"{V1}/people/{priya}/exit",
+        headers=hr,
+        json={"exit_date": yesterday.isoformat(), "reason": "Resigned"},
     )
 
     assert response.json()["status"] == "exited"
@@ -1292,11 +1313,12 @@ async def test_an_exit_that_takes_effect_ends_the_persons_sign_in(
     hr = await sign_in_as(api, "meera")
     priya = persona_id(company, Persona.PRIYA)
     session = await persona_session(api, "priya")
+    yesterday = company_app.state.clock.today() - timedelta(days=1)
 
     response = await api.post(
         f"{V1}/people/{priya}/exit",
         headers=hr,
-        json={"exit_date": company_app.state.clock.today().isoformat(), "reason": "Resigned"},
+        json={"exit_date": yesterday.isoformat(), "reason": "Resigned"},
     )
 
     assert response.status_code == 200, response.text
@@ -1345,7 +1367,7 @@ async def test_an_exit_of_someone_without_a_user_changes_no_user(
     response = await api.post(
         f"{V1}/people/{created.json()['id']}/exit",
         headers=hr,
-        json={"exit_date": today.isoformat(), "reason": "Contract ended"},
+        json={"exit_date": (today - timedelta(days=1)).isoformat(), "reason": "Contract ended"},
     )
 
     assert response.json()["status"] == "exited"
@@ -1358,7 +1380,8 @@ async def test_the_last_active_admin_cannot_leave_until_there_is_another(
     # An exit that takes effect deactivates the user, and somebody must still manage users.
     hr = await sign_in_as(api, "meera")
     kabir = persona_id(company, Persona.KABIR)
-    leaving = {"exit_date": company_app.state.clock.today().isoformat(), "reason": "Resigned"}
+    yesterday = company_app.state.clock.today() - timedelta(days=1)
+    leaving = {"exit_date": yesterday.isoformat(), "reason": "Resigned"}
 
     refused = await api.post(f"{V1}/people/{kabir}/exit", headers=hr, json=leaving)
 

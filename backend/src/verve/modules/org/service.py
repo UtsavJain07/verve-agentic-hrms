@@ -52,6 +52,11 @@ from verve.modules.identity.users import (
     deactivate_leaver,
 )
 from verve.modules.leave.models import LeaveLock
+from verve.modules.onboarding.checklists import (
+    access_revoked,
+    start_offboarding,
+    start_onboarding,
+)
 from verve.modules.org.cards import (
     CURRENT_STATUSES,
     card_from_row,
@@ -81,6 +86,7 @@ from verve.modules.org.schemas import (
     Transfer,
 )
 from verve.modules.org.tiles import tile_color
+from verve.modules.recruiting.requisitions import unfinished_requisitions
 
 NO_SUCH_EMPLOYEE: Final = "There is no such employee."
 # Text search with the "simple" configuration: no stemming or stop words, names stay whole.
@@ -118,6 +124,13 @@ class HeadsDepartment(Conflict):
 
     slug = "heads-department"
     title = "Heads a department"
+
+
+class HasOpenRequisitions(Conflict):
+    """The person is hiring manager of a job opening not yet closed; HR reassigns it first (409)."""
+
+    slug = "has-open-requisitions"
+    title = "Has open requisitions"
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,14 +278,21 @@ async def employee_row(
 
 
 async def create_employee(
-    session: AsyncSession, principal: Principal, hire: EmployeeCreate
+    session: AsyncSession,
+    principal: Principal,
+    hire: EmployeeCreate,
+    *,
+    application_id: uuid.UUID | None = None,
 ) -> Employee:
     """Hire someone: their record, an empty private record, a job history row and a user.
+
+    Their onboarding checklist starts from the matching templates, if any match.
 
     Args:
         session: An HR or admin session.
         principal: Who is hiring.
         hire: The new person.
+        application_id: The application they were hired from, for a hire from recruiting.
 
     Returns:
         The new person's record, with the next free code such as `EMP-1151`.
@@ -329,6 +349,7 @@ async def create_employee(
         entity_id=employee.id,
         after=_snapshot(employee, ("code", "first_name", "last_name", "work_email", *JOB_FIELDS)),
     )
+    await start_onboarding(session, employee, application_id=application_id)
     return await get_employee(session, employee.id)
 
 
@@ -440,16 +461,18 @@ async def transfer_employee(
 async def exit_employee(
     session: AsyncSession, employee_id: uuid.UUID, request: ExitRequest
 ) -> Employee:
-    """Record that someone leaves: on notice until the exit date, then exited.
+    """Record that someone leaves: on notice through their last working day, then exited.
 
-    An exit dated today or earlier takes effect at once, so it also deactivates the person's
-    user and ends their sessions. Someone on notice keeps signing in until they leave.
+    An exit dated before today takes effect at once, so it also deactivates the person's user
+    and ends their sessions. Someone on notice keeps signing in through their last working day
+    (the exit date), and the nightly exits job completes the exit after it.
 
     Raises:
         NotFound: If there is no such person.
         Conflict: If they already have an exit date.
         HasDirectReports: If people still report to them.
         HeadsDepartment: If they head a department.
+        HasOpenRequisitions: If they are hiring manager of a job opening not yet closed.
         ValidationFailed: If the exit date is before the person's last job change.
         LastAdmin: If the exit takes effect at once and their user is the last active admin.
     """
@@ -466,10 +489,16 @@ async def exit_employee(
     )
     if headed is not None:
         raise HeadsDepartment(f"This person heads {headed}. Name a new head for it first.")
+    openings = await unfinished_requisitions(session, employee.id)
+    if openings:
+        jobs = "a job opening" if openings == 1 else f"{openings} job openings"
+        raise HasOpenRequisitions(
+            f"This person is hiring manager of {jobs} not yet closed. Reassign them first."
+        )
     today = session_clock(session).today()
     employee.exit_date = request.exit_date
     employee.exit_reason = request.reason
-    employee.status = EmployeeStatus.EXITED if request.exit_date <= today else EmployeeStatus.NOTICE
+    employee.status = EmployeeStatus.EXITED if request.exit_date < today else EmployeeStatus.NOTICE
     await session.flush()
     session.add(_job_history(employee, request.exit_date, JobChange.EXIT))
     await audit.record(
@@ -479,22 +508,27 @@ async def exit_employee(
         entity_id=employee.id,
         after={"exit_date": request.exit_date, "status": employee.status, "reason": request.reason},
     )
+    # The offboarding checklist starts before the person's access is touched.
+    await start_offboarding(session, employee, last_day=request.exit_date)
     if employee.status is EmployeeStatus.EXITED:
         await deactivate_leaver(session, employee.id)
+        await access_revoked(session, employee.id)
         await _record_exit(session, employee)
     return await get_employee(session, employee.id)
 
 
 async def apply_exits(session: AsyncSession, day: date) -> int:
-    """Make the exits dated `day` or earlier take effect: the person has left, their user is off.
+    """Make the exits dated before `day` take effect: the person has left, their user is off.
 
-    Runs as the system from the nightly job. People another run is handling are skipped, so two
-    workers never complete the same exit. Each person is handled on their own: one who cannot
-    leave yet (the last active admin) is logged and stays on notice, and the others still leave.
+    Runs as the system from the nightly job. A leaver works their whole last working day, so
+    the run on the day after it completes the exit. People another run is handling are skipped,
+    so two workers never complete the same exit. Each person is handled on their own: one who
+    cannot leave yet (the last active admin) is logged and stays on notice, and the others still
+    leave.
 
     Args:
         session: A session in a `system` context.
-        day: The day whose exits are due, from the job's scheduled time.
+        day: The job's day, from its scheduled time; exits dated before it are due.
 
     Returns:
         How many exits took effect.
@@ -502,7 +536,7 @@ async def apply_exits(session: AsyncSession, day: date) -> int:
     leavers = (
         await session.scalars(
             select(EmployeeRow)
-            .where(EmployeeRow.status == EmployeeStatus.NOTICE, EmployeeRow.exit_date <= day)
+            .where(EmployeeRow.status == EmployeeStatus.NOTICE, EmployeeRow.exit_date < day)
             .order_by(EmployeeRow.id)
             .with_for_update(skip_locked=True)
         )
@@ -533,6 +567,7 @@ async def _complete_exit(session: AsyncSession, employee: EmployeeRow) -> None:
         after={"status": employee.status},
     )
     await deactivate_leaver(session, employee.id)
+    await access_revoked(session, employee.id)
     await _record_exit(session, employee)
 
 

@@ -485,7 +485,11 @@ async def seed_earlier_parts(database: Database) -> None:
                 "seed": DEFAULT_SEED,
                 "anchor_date": SEEDED_ANCHOR.isoformat(),
                 "people": 0,
-                "parts": [SeedPart.PAYROLL.value, SeedPart.TALENT.value],
+                "parts": [
+                    part.value
+                    for part in SeedPart
+                    if part not in {SeedPart.COMPANY, SeedPart.TIME_AND_LEAVE}
+                ],
             },
         )
     result = await seed_database(

@@ -22,12 +22,17 @@ from verve.jobs.deps import JobDeps
 from verve.modules.approvals.service import remind_approvals
 from verve.modules.comms.service import publish_due
 from verve.modules.events.service import PUBLISHED_EVENTS_KEPT, prune_published
+from verve.modules.files.storage import PostgresStorage
 from verve.modules.leave.periodic import accrue_month, close_year
+from verve.modules.onboarding.reminders import remind_overdue
 from verve.modules.org.service import apply_exits
 from verve.modules.time.service import auto_close
 
 # Finished jobs are kept a week for the admin view, like published events.
 SUCCEEDED_JOBS_KEPT: Final = timedelta(days=7)
+# A file is uploaded and attached to its record in one transaction, so a file nothing points to
+# a day later never will be.
+ORPHAN_FILES_KEPT: Final = timedelta(days=1)
 _DELETE_OLD_JOBS: Final = text(
     "DELETE FROM procrastinate.procrastinate_jobs job "
     "WHERE job.status = 'succeeded' "
@@ -45,11 +50,13 @@ class Pruned:
         idempotency_keys: Keys older than a day.
         events: Events published more than a week ago.
         jobs: Jobs that succeeded more than a week ago.
+        files: Uploaded files older than a day that no record points to.
     """
 
     idempotency_keys: int
     events: int
     jobs: int
+    files: int
 
 
 def local_date(when: datetime) -> date:
@@ -82,9 +89,15 @@ async def remind(deps: JobDeps, when: datetime) -> int:
 
 
 async def exits(deps: JobDeps, when: datetime) -> int:
-    """Make the exits dated on or before the day of `when` take effect."""
+    """Make the exits dated before the day of `when` take effect: the last day is worked."""
     async with _system(deps, "apply_exits") as session:
         return await apply_exits(session, local_date(when))
+
+
+async def remind_onboarding(deps: JobDeps, when: datetime) -> int:
+    """Remind the owners of overdue checklist tasks, once per checklist on the day of `when`."""
+    async with _system(deps, "remind_onboarding") as session:
+        return await remind_overdue(session, when)
 
 
 async def publish_announcements(deps: JobDeps, when: datetime) -> int:
@@ -94,7 +107,7 @@ async def publish_announcements(deps: JobDeps, when: datetime) -> int:
 
 
 async def prune(deps: JobDeps, when: datetime) -> Pruned:
-    """Delete idempotency keys older than a day, and events and jobs finished over a week ago."""
+    """Delete old idempotency keys, events and jobs finished over a week ago, and orphan files."""
     async with _system(deps, "prune") as session:
         keys = await session.execute(
             delete(IdempotencyRecord).where(IdempotencyRecord.created_at < when - IDEMPOTENCY_TTL),
@@ -102,7 +115,13 @@ async def prune(deps: JobDeps, when: datetime) -> Pruned:
         )
         events = await prune_published(session, when - PUBLISHED_EVENTS_KEPT)
         jobs = await session.execute(_DELETE_OLD_JOBS, {"cutoff": when - SUCCEEDED_JOBS_KEPT})
-        return Pruned(idempotency_keys=rows_changed(keys), events=events, jobs=rows_changed(jobs))
+        files = await PostgresStorage().prune_orphans(session, before=when - ORPHAN_FILES_KEPT)
+        return Pruned(
+            idempotency_keys=rows_changed(keys),
+            events=events,
+            jobs=rows_changed(jobs),
+            files=files,
+        )
 
 
 def _system(deps: JobDeps, reason: str) -> AbstractAsyncContextManager[AsyncSession]:

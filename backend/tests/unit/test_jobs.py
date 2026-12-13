@@ -25,6 +25,7 @@ from verve.jobs.app import (
     CONSUMER_TASKS,
     EVENTS_QUEUE,
     PAYROLL_COMPUTE_TASK,
+    RESUME_EXTRACT_TASK,
     RETRY_STALLED_TASK,
     SCHEDULE_QUEUE,
     SCHEDULES,
@@ -32,20 +33,25 @@ from verve.jobs.app import (
     payroll_compute_task,
     periodic_task,
     register_tasks,
+    resume_extract_task,
     retry_stalled,
     schedule_tasks,
 )
 from verve.jobs.deps import DEPS_KEY, JobDeps, scheduled_time
 from verve.jobs.relay import Relay, _wait_any
-from verve.jobs.schedules import local_date
+from verve.jobs.schedules import Pruned, local_date
 from verve.jobs.worker import WorkerStartupError, load_rules, run_worker
 from verve.modules.events.models import Topic
 from verve.modules.events.service import NOTIFIED_TOPICS, Consumer, consumers_of
+from verve.modules.files.storage import PostgresStorage
 from verve.modules.payroll import compute
 from verve.modules.payroll.rules import load_rules_dir
+from verve.modules.recruiting import resumes
 
 # 00:05 in Kolkata on 1 November is 18:35 UTC on 31 October.
 JUST_AFTER_MIDNIGHT: Final = datetime(2026, 10, 31, 18, 35, tzinfo=UTC)
+# The topics that only start a job, and that nobody hears of.
+INTERNAL_TOPICS: Final = {Topic.PAYROLL_COMPUTE_REQUESTED, Topic.RESUME_UPLOADED}
 
 
 def test_periodic_jobs_work_on_the_company_date_of_their_scheduled_time() -> None:
@@ -70,7 +76,13 @@ def test_payroll_compute_requests_go_to_the_compute_job_only() -> None:
     assert Topic.PAYROLL_COMPUTE_REQUESTED not in NOTIFIED_TOPICS
     for topic in NOTIFIED_TOPICS:
         assert consumers_of(topic) == (Consumer.NOTIFY, Consumer.EMAIL)
-    assert set(NOTIFIED_TOPICS) == set(Topic) - {Topic.PAYROLL_COMPUTE_REQUESTED}
+    assert set(NOTIFIED_TOPICS) == set(Topic) - INTERNAL_TOPICS
+
+
+def test_uploaded_resumes_go_to_the_extraction_job_only() -> None:
+    assert consumers_of(Topic.RESUME_UPLOADED) == (Consumer.RESUME_EXTRACT,)
+    assert CONSUMER_TASKS[Consumer.RESUME_EXTRACT] == RESUME_EXTRACT_TASK == "verve.resume_extract"
+    assert Topic.RESUME_UPLOADED not in NOTIFIED_TOPICS
 
 
 def test_announcements_are_published_every_five_minutes() -> None:
@@ -78,6 +90,14 @@ def test_announcements_are_published_every_five_minutes() -> None:
 
     assert publisher.cron == "*/5 * * * *"
     assert publisher.run is schedules.publish_announcements
+
+
+def test_overdue_onboarding_tasks_are_reminded_every_morning() -> None:
+    (reminder,) = [s for s in SCHEDULES if s.name == "verve.remind_onboarding"]
+
+    # 04:00 UTC is 09:30 in Kolkata.
+    assert reminder.cron == "0 4 * * *"
+    assert reminder.run is schedules.remind_onboarding
 
 
 def in_memory_app() -> procrastinate.App:
@@ -150,6 +170,26 @@ async def test_the_compute_task_hands_the_event_to_the_payroll_compute_job(
     assert seen == [(deps, event_id)]
 
 
+async def test_the_resume_task_hands_the_event_to_the_extraction_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def extract(deps: Any, event_id: uuid.UUID) -> None:
+        seen.append((deps, event_id))
+
+    deps, event_id = object(), uuid.uuid4()
+    context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
+    monkeypatch.setattr(resumes, "extract", extract)
+    monkeypatch.setattr(
+        jobs_app, "deps_of", lambda job_context: job_context.additional_context[DEPS_KEY]
+    )
+
+    await resume_extract_task(context, str(event_id))
+
+    assert seen == [(deps, event_id)]
+
+
 async def test_the_publisher_publishes_what_is_due_at_its_scheduled_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -171,21 +211,101 @@ async def test_the_publisher_publishes_what_is_due_at_its_scheduled_time(
     assert seen == [((deps, "publish_announcements"), JUST_AFTER_MIDNIGHT)]
 
 
-async def test_stalled_jobs_are_put_back_in_the_queue() -> None:
+async def test_the_reminder_reminds_what_is_overdue_at_its_scheduled_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def remind_overdue(session: Any, when: datetime) -> int:
+        seen.append((session, when))
+        return 3
+
+    @contextlib.asynccontextmanager
+    async def system(deps: Any, reason: str) -> Any:
+        yield (deps, reason)
+
+    monkeypatch.setattr(schedules, "remind_overdue", remind_overdue)
+    monkeypatch.setattr(schedules, "_system", system)
+    deps: Any = object()
+
+    assert await schedules.remind_onboarding(deps, JUST_AFTER_MIDNIGHT) == 3
+    assert seen == [((deps, "remind_onboarding"), JUST_AFTER_MIDNIGHT)]
+
+
+class Deleted:
+    """The result of a statement that deleted some rows."""
+
+    def __init__(self, rowcount: int) -> None:
+        self.rowcount = rowcount
+
+
+class Deleting:
+    """A session whose every statement deletes one row."""
+
+    async def execute(self, statement: Any, *args: Any, **kwargs: Any) -> Deleted:  # noqa: ARG002
+        return Deleted(1)
+
+
+async def test_the_prune_also_removes_files_nothing_has_pointed_to_for_a_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+    session = Deleting()
+
+    async def prune_orphans(storage: Any, used: Any, *, before: datetime) -> int:
+        seen.append((type(storage), used, before))
+        return 4
+
+    async def prune_published(used: Any, cutoff: datetime) -> int:  # noqa: ARG001
+        return 2
+
+    @contextlib.asynccontextmanager
+    async def system(deps: Any, reason: str) -> Any:  # noqa: ARG001
+        yield session
+
+    monkeypatch.setattr(PostgresStorage, "prune_orphans", prune_orphans)
+    monkeypatch.setattr(schedules, "prune_published", prune_published)
+    monkeypatch.setattr(schedules, "_system", system)
+
+    pruned = await schedules.prune(object(), JUST_AFTER_MIDNIGHT)  # type: ignore[arg-type]
+
+    assert pruned == Pruned(idempotency_keys=1, events=2, jobs=1, files=4)
+    assert seen == [(PostgresStorage, session, JUST_AFTER_MIDNIGHT - timedelta(days=1))]
+
+
+async def test_stalled_jobs_are_put_back_in_the_queue_due_at_the_databases_time() -> None:
     retried: list[Any] = []
+    database_now = datetime(2026, 10, 26, 4, 30, tzinfo=UTC)
 
     class Manager:
         async def get_stalled_jobs(self, seconds_since_heartbeat: float) -> list[str]:
             assert seconds_since_heartbeat == jobs_app.STALLED_AFTER_SECONDS
             return ["first", "second"]
 
-        async def retry_job(self, job: str) -> None:
-            retried.append(job)
+        async def retry_job(self, job: str, retry_at: datetime) -> None:
+            retried.append((job, retry_at))
 
-    app: Any = type("App", (), {"job_manager": Manager()})()
+    class Connector:
+        async def execute_query_one_async(self, query: str) -> dict[str, datetime]:
+            assert query == "SELECT now() AS now"
+            return {"now": database_now}
+
+    app: Any = type("App", (), {"job_manager": Manager(), "connector": Connector()})()
 
     assert await retry_stalled(app) == 2
-    assert retried == ["first", "second"]
+    assert retried == [("first", database_now), ("second", database_now)]
+
+
+async def test_without_stalled_jobs_the_database_is_not_asked_the_time() -> None:
+    class Manager:
+        async def get_stalled_jobs(self, seconds_since_heartbeat: float) -> list[str]:
+            assert seconds_since_heartbeat == jobs_app.STALLED_AFTER_SECONDS
+            return []
+
+    # No connector at all: reading the database's clock would fail.
+    app: Any = type("App", (), {"job_manager": Manager()})()
+
+    assert await retry_stalled(app) == 0
 
 
 async def test_the_relay_waits_for_a_wake_up_a_stop_or_the_sweep() -> None:

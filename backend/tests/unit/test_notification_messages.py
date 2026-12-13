@@ -8,10 +8,25 @@ import pytest
 from verve.modules.events.models import DomainEvent, Topic
 from verve.modules.events.service import NOTIFIED_TOPICS
 from verve.modules.notifications import messages
-from verve.modules.notifications.messages import RECIPIENTS, TEXTS, merged, messages_for
-from verve.modules.notifications.rules import Recipient, date_text, days_text, range_text
+from verve.modules.notifications.messages import (
+    RECIPIENTS,
+    TEXTS,
+    external_emails_for,
+    merged,
+    messages_for,
+)
+from verve.modules.notifications.rules import (
+    ExternalEmail,
+    Recipient,
+    date_text,
+    days_text,
+    range_text,
+)
 
 PRIYA: Final = "019a0000-0000-7000-8000-000000000001"
+# Topics people will hear of whose words their modules have still to give: a version that adds
+# topics lists them here until its messages arrive.
+AWAITING_WORDS: Final[frozenset[Topic]] = frozenset()
 LEAVE: Final[dict[str, Any]] = {
     "code": "LV-0155",
     "employee_id": PRIYA,
@@ -127,7 +142,8 @@ def test_each_event_has_its_words(
 
 
 def test_every_topic_people_hear_of_has_recipients_and_words() -> None:
-    assert set(RECIPIENTS) == set(TEXTS) == set(NOTIFIED_TOPICS)
+    assert AWAITING_WORDS.issubset(NOTIFIED_TOPICS)
+    assert set(RECIPIENTS) == set(TEXTS) == set(NOTIFIED_TOPICS) - AWAITING_WORDS
 
 
 def test_two_modules_cannot_both_define_a_topics_messages() -> None:
@@ -143,6 +159,30 @@ async def test_an_event_without_messages_fails_rather_than_reaching_nobody() -> 
 
     with pytest.raises(LookupError, match=r"payroll\.compute_requested events"):
         await messages_for(None, event)  # type: ignore[arg-type]
+
+
+async def test_most_events_email_nobody_without_a_user() -> None:
+    event = DomainEvent(topic=Topic.LEAVE_DECIDED, payload=LEAVE)
+
+    assert await external_emails_for(None, event) == []  # type: ignore[arg-type]
+
+
+async def test_an_event_with_candidate_emails_returns_them_whole(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    email = ExternalEmail("asha.verma@mail.example.com", "Your application", "Thank you.")
+    seen: list[Any] = []
+
+    async def thank(session: Any, event: DomainEvent) -> list[ExternalEmail]:
+        seen.append((session, event.topic))
+        return [email]
+
+    monkeypatch.setattr(messages, "EXTERNAL_EMAILS", {Topic.APPLICATION_RECEIVED: thank})
+    event = DomainEvent(topic=Topic.APPLICATION_RECEIVED, payload={})
+    session: Any = object()
+
+    assert await external_emails_for(session, event) == [email]
+    assert seen == [(session, Topic.APPLICATION_RECEIVED)]
 
 
 class Scalar:

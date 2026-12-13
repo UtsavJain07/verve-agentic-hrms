@@ -33,7 +33,7 @@ from verve.core.clock import FrozenClock
 from verve.core.context import RequestContext, system_context
 from verve.core.db import libpq_url, make_session_factory, sqlalchemy_url, transaction
 from verve.core.ids import IdFactory
-from verve.core.rls import enable_break_glass, system_role
+from verve.core.rls import BREAK_GLASS_ON, enable_break_glass, system_role
 from verve.core.security import Principal
 from verve.modules.identity.schemas import Persona
 
@@ -407,6 +407,53 @@ THEIR_POSTS: Final = (
     "OR (audience = 'locations' AND (SELECT location_id FROM app.employees "
     "WHERE id = %(employee)s) = ANY (audience_ids))))"
 )
+# Recruiting: an approved job is everyone's to read, and a job of theirs is theirs in any status.
+# Its applications, candidates, moves, interviews and seats are its hiring manager's; a panelist
+# reads their own seats, and the interviews and applications they sit on.
+APPROVED_OR_THEIR_JOBS: Final = (
+    "status IN ('open', 'on_hold', 'closed') OR hiring_manager_id = %(employee)s"
+)
+ON_THEIR_JOBS: Final = (
+    "requisition_id IN (SELECT id FROM app.requisitions WHERE hiring_manager_id = %(employee)s)"
+)
+THEIR_SEATS: Final = f"{THEIR_RECORD} OR {ON_THEIR_JOBS}"
+THEIR_INTERVIEWS: Final = (
+    f"{ON_THEIR_JOBS} OR id IN (SELECT interview_id FROM app.interview_panelists "  # noqa: S608
+    f"WHERE {THEIR_RECORD})"
+)
+THEIR_APPLICATIONS: Final = (
+    f"{ON_THEIR_JOBS} OR id IN (SELECT application_id FROM app.interview_panelists "  # noqa: S608
+    f"WHERE {THEIR_RECORD})"
+)
+THEIR_CANDIDATES: Final = (
+    f"id IN (SELECT candidate_id FROM app.applications WHERE {THEIR_APPLICATIONS})"  # noqa: S608
+)
+THEIR_MOVES: Final = (
+    f"application_id IN (SELECT id FROM app.applications WHERE {THEIR_APPLICATIONS})"  # noqa: S608
+)
+# A scorecard is its writer's. The others of an application are read only without an open seat
+# on it (a seat on a cancelled interview is not open), HR and admins included: by HR and admins,
+# by the job's hiring manager, and by a panelist who submitted theirs.
+OPEN_SEAT: Final = (
+    "application_id IN (SELECT p.application_id FROM app.interview_panelists p "
+    "JOIN app.interviews i ON i.id = p.interview_id WHERE p.employee_id = %(employee)s "
+    "AND p.submitted_at IS NULL AND i.status <> 'cancelled')"
+)
+SUBMITTED_SEAT: Final = (
+    "application_id IN (SELECT application_id FROM app.interview_panelists "
+    "WHERE employee_id = %(employee)s AND submitted_at IS NOT NULL)"
+)
+THEIR_SCORECARDS: Final = (
+    f"interviewer_id = %(employee)s OR (NOT {OPEN_SEAT} AND ({ON_THEIR_JOBS} OR {SUBMITTED_SEAT}))"
+)
+ALL_UNLESS_SEATED: Final = f"interviewer_id = %(employee)s OR NOT {OPEN_SEAT}"
+THEIR_RATINGS: Final = f"scorecard_id IN (SELECT id FROM app.scorecards WHERE {THEIR_SCORECARDS})"  # noqa: S608
+RATINGS_UNLESS_SEATED: Final = (
+    f"scorecard_id IN (SELECT id FROM app.scorecards WHERE {ALL_UNLESS_SEATED})"  # noqa: S608
+)
+IN_THEIR_CHECKLISTS: Final = (
+    f"checklist_id IN (SELECT id FROM app.checklists WHERE {THEIR_SUBTREE})"  # noqa: S608
+)
 # Which rows each of WHO sees, as a condition the owner (who bypasses the policies) can count.
 READS: Final = {
     "app.users": {"nobody": NONE, "priya": THEIR_USER, "arjun": THEIR_USER} | PEOPLE_ADMINS_SEE_ALL,
@@ -487,6 +534,58 @@ READS: Final = {
     | PEOPLE_ADMINS_SEE_ALL,
     "app.announcement_reactions": {"nobody": NONE, "system": ALL}
     | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    # Recruiting: HR, admins and the system read every row; the rest follow their jobs and seats.
+    "app.requisitions": {
+        "nobody": NONE,
+        "priya": APPROVED_OR_THEIR_JOBS,
+        "arjun": APPROVED_OR_THEIR_JOBS,
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.interview_panelists": {"nobody": NONE, "priya": THEIR_SEATS, "arjun": THEIR_SEATS}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.interviews": {"nobody": NONE, "priya": THEIR_INTERVIEWS, "arjun": THEIR_INTERVIEWS}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.applications": {"nobody": NONE, "priya": THEIR_APPLICATIONS, "arjun": THEIR_APPLICATIONS}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.candidates": {"nobody": NONE, "priya": THEIR_CANDIDATES, "arjun": THEIR_CANDIDATES}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.application_moves": {"nobody": NONE, "priya": THEIR_MOVES, "arjun": THEIR_MOVES}
+    | PEOPLE_ADMINS_SEE_ALL,
+    # A resume is read with its application, as its moves are; its file only by the system.
+    "app.resumes": {"nobody": NONE, "priya": THEIR_MOVES, "arjun": THEIR_MOVES}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.files": ONLY_THE_SYSTEM,
+    # Nobody with an open seat on the application, HR included, reads its other scorecards.
+    "app.scorecards": {
+        "nobody": NONE,
+        "priya": THEIR_SCORECARDS,
+        "arjun": THEIR_SCORECARDS,
+        "meera": ALL_UNLESS_SEATED,
+        "kabir": ALL_UNLESS_SEATED,
+        "system": ALL,
+    },
+    "app.scorecard_ratings": {
+        "nobody": NONE,
+        "priya": THEIR_RATINGS,
+        "arjun": THEIR_RATINGS,
+        "meera": RATINGS_UNLESS_SEATED,
+        "kabir": RATINGS_UNLESS_SEATED,
+        "system": ALL,
+    },
+    # Offers carry pay: HR's only.
+    "app.offer_templates": HR_ONLY,
+    "app.offers": HR_ONLY,
+    # Onboarding: the templates are HR's and admins'. A checklist and its tasks follow the
+    # person's subtree, as attendance does.
+    "app.checklist_templates": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
+    "app.checklist_template_tasks": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
+    "app.checklists": SELF_SUBTREE_OR_PEOPLE_ADMINS,
+    "app.checklist_tasks": {
+        "nobody": NONE,
+        "priya": IN_THEIR_CHECKLISTS,
+        "arjun": IN_THEIR_CHECKLISTS,
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
 }
 
 
@@ -752,6 +851,26 @@ async def test_the_system_role_ends_even_when_its_block_raises(
         role = await session.scalar(text("SELECT current_setting('app.role')"))
 
     assert role == "employee"
+
+
+async def test_a_savepoint_keeps_the_role_and_break_glass_its_transaction_has(
+    secured: Database, contexts: dict[str, RequestContext | None]
+) -> None:
+    probe = text("SELECT current_setting('app.role'), current_setting('app.break_glass')")
+    async with (
+        sessions_on(secured.app_url) as sessions,
+        transaction(sessions, contexts["kabir"]) as session,
+    ):
+        await enable_break_glass(session)
+        async with system_role(session):
+            async with session.begin_nested():
+                in_savepoint = (await session.execute(probe)).one()
+            after_savepoint = (await session.execute(probe)).one()
+        after_block = (await session.execute(probe)).one()
+
+    # A savepoint is part of its transaction: it starts with the settings already in force.
+    assert in_savepoint == after_savepoint == ("system", BREAK_GLASS_ON)
+    assert after_block == ("admin", BREAK_GLASS_ON)
 
 
 async def test_break_glass_shows_an_admin_everyones_pay_until_the_transaction_ends(

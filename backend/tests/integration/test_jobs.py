@@ -18,13 +18,16 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
+from procrastinate import utils as procrastinate_utils
 
 from testkit import LogCapture
 from testkit.databases import Database, fetch_all
 from testkit.jobs import ANCHOR, Jobs, ask_for_leave, delivered, until
 from testkit.leave import application, apply, decide
+from testkit.onboarding import every_onboarding_event
 from testkit.payroll import new_run, read_run, take_step
 from testkit.people import leave_type_id
+from testkit.recruiting import every_recruiting_event
 from testkit.timing import budget
 from verve.core.broker import Broker, BrokerEvent, MemoryBroker, RedisBroker
 from verve.core.config import AppProfile, WorkerSettings
@@ -34,6 +37,7 @@ from verve.jobs import consumers, schedules
 from verve.jobs.app import make_job_app, retry_stalled
 from verve.jobs.relay import Relay
 from verve.jobs.worker import WorkerStartupError, run_worker
+from verve.modules.events.models import Topic
 from verve.modules.events.service import NOTIFIED_TOPICS
 from verve.modules.identity.schemas import Persona
 from verve.modules.notifications.messages import RECIPIENTS
@@ -45,6 +49,13 @@ NOW: Final = datetime(2026, 10, 26, 4, 30, tzinfo=UTC)
 FIRST_OF_NOVEMBER: Final = datetime(2026, 10, 31, 18, 35, tzinfo=UTC)
 FIRST_OF_DECEMBER: Final = datetime(2026, 11, 30, 18, 35, tzinfo=UTC)
 NEW_YEAR: Final = datetime(2026, 12, 31, 18, 40, tzinfo=UTC)
+# The exits job's runs at 00:20 in Kolkata on 25 and 26 December. EMP-1141's last working day is
+# 25 December, so the run on that day leaves EMP-1141 on notice and the next one completes the exit.
+CHRISTMAS_EXITS: Final = datetime(2026, 12, 24, 18, 50, tzinfo=UTC)
+BOXING_DAY_EXITS: Final = datetime(2026, 12, 25, 18, 50, tzinfo=UTC)
+# Topics whose events the every-kind test below does not make yet: a version that adds topics
+# lists them here until it does.
+AWAITING_FLOWS: Final[frozenset[Topic]] = frozenset()
 NEXT_MONDAY: Final = date(2026, 11, 2)
 THOUSAND: Final = 1000
 ACCRUAL_SECONDS: Final = 10.0
@@ -429,9 +440,11 @@ async def test_every_kind_of_event_reaches_the_people_it_concerns(
     )
     await decide(api, arjun, correction.json()["approval_id"], "reject", "No badge record")
     await schedules.remind(jobs.deps, NOW)
-    await schedules.exits(jobs.deps, datetime(2026, 12, 24, 18, 50, tzinfo=UTC))
+    await schedules.exits(jobs.deps, BOXING_DAY_EXITS)
     await review_and_announce(api, as_, people)
     await run_payroll(api, as_, company, jobs, people)
+    recruiting = await every_recruiting_event(api, as_, company.owner_url, people)
+    await every_onboarding_event(api, as_, jobs.deps, recruiting["application"], NOW)
 
     await jobs.relay().drain()
     await jobs.work()
@@ -441,9 +454,10 @@ async def test_every_kind_of_event_reaches_the_people_it_concerns(
         "SELECT e.topic, count(n.id) FROM app.domain_events e "
         "LEFT JOIN app.notifications n ON n.event_id = e.id GROUP BY e.id, e.topic",
     )
-    # Every topic that notifies people (all but the compute request, which only starts the
-    # compute job) has messages, and reached someone: a topic that gains them needs a flow above.
-    notified = {topic.value for topic in NOTIFIED_TOPICS}
+    # Every topic that notifies people (all but the compute request and the uploaded resume,
+    # which only start a job) has messages, and reached someone: a topic that gains them needs a
+    # flow above.
+    notified = {topic.value for topic in NOTIFIED_TOPICS if topic not in AWAITING_FLOWS}
     assert {topic.value for topic in RECIPIENTS} == notified
     assert {topic for topic, _ in reached} - notified == {"payroll.compute_requested"}
     assert {topic for topic, _ in reached if topic in notified} == notified
@@ -707,17 +721,18 @@ async def test_reminders_go_out_at_most_once_a_day(company: Database, jobs: Jobs
         schedules.remind(jobs.deps, NOW + timedelta(days=1)),
     )
 
-    # Due within a day, or overdue: Harrison's, Isaac's and Shaurya's today; tomorrow all six,
-    # the seeded bank-account change (due two days after it was asked for) included.
-    assert today == 3
+    # Due within a day, or overdue: Harrison's, Isaac's and Shaurya's and the job opening waiting
+    # for approval today; tomorrow all seven, the seeded bank-account change (due two days after it
+    # was asked for) included.
+    assert today == 4
     assert an_hour_later == 0
-    assert sorted(tomorrow) == [0, 6]
-    # One reminder a day each: the three due today got two, the others one.
+    assert sorted(tomorrow) == [0, 7]
+    # One reminder a day each: the four due today got two, the others one.
     assert fetch_all(
         company.owner_url,
         "SELECT count(*) FROM app.domain_events WHERE topic = 'approval.reminder' "
         "GROUP BY aggregate_id ORDER BY 1",
-    ) == [(1,), (1,), (1,), (2,), (2,), (2,)]
+    ) == [(1,), (1,), (1,), (2,), (2,), (2,), (2,)]
     assert fetch_all(
         company.owner_url,
         "SELECT DISTINCT reminded_on FROM app.approvals WHERE status = 'pending'",
@@ -728,21 +743,21 @@ async def test_reminders_go_out_at_most_once_a_day(company: Database, jobs: Jobs
     )
 
 
-async def test_an_exit_takes_effect_on_its_date(company: Database, jobs: Jobs) -> None:
+async def test_an_exit_takes_effect_the_night_after_the_last_working_day(
+    company: Database, jobs: Jobs
+) -> None:
     ((leaver, user_id),) = fetch_all(
         company.owner_url,
         "SELECT e.id, u.id FROM app.employees e LEFT JOIN app.users u ON u.employee_id = e.id "
         "WHERE e.code = 'EMP-1141'",
     )
-    christmas_eve = datetime(2026, 12, 23, 18, 50, tzinfo=UTC)
-    christmas = datetime(2026, 12, 24, 18, 50, tzinfo=UTC)
 
-    early = await schedules.exits(jobs.deps, christmas_eve)
+    on_the_last_day = await schedules.exits(jobs.deps, CHRISTMAS_EXITS)
     together = await asyncio.gather(
-        schedules.exits(jobs.deps, christmas), schedules.exits(jobs.deps, christmas)
+        schedules.exits(jobs.deps, BOXING_DAY_EXITS), schedules.exits(jobs.deps, BOXING_DAY_EXITS)
     )
 
-    assert early == 0
+    assert on_the_last_day == 0
     assert sorted(together) == [0, 1]
     assert fetch_all(
         company.owner_url, "SELECT status, version FROM app.employees WHERE id = %s", (leaver,)
@@ -758,6 +773,36 @@ async def test_an_exit_takes_effect_on_its_date(company: Database, jobs: Jobs) -
     ) == [("employee.exited",)]
 
 
+async def test_an_exit_dated_today_is_completed_by_the_job_that_night(
+    api: httpx.AsyncClient,
+    as_: SignIn,
+    company: Database,
+    jobs: Jobs,
+    people: dict[Persona, Principal],
+) -> None:
+    priya = people[Persona.PRIYA]
+    recorded = await api.post(
+        f"/api/v1/people/{priya.employee_id}/exit",
+        json={"exit_date": ANCHOR.isoformat(), "reason": "Resigned"},
+        headers=as_(Persona.MEERA),
+    )
+    status = (
+        "SELECT e.status, u.is_active FROM app.employees e JOIN app.users u "
+        "ON u.employee_id = e.id WHERE e.id = %s"
+    )
+
+    # The runs at 00:20 in Kolkata on Priya's last working day, then on the day after it.
+    that_morning = await schedules.exits(jobs.deps, datetime(2026, 10, 25, 18, 50, tzinfo=UTC))
+    working = fetch_all(company.owner_url, status, (priya.employee_id,))
+    that_night = await schedules.exits(jobs.deps, datetime(2026, 10, 26, 18, 50, tzinfo=UTC))
+
+    assert recorded.status_code == 200, recorded.text
+    assert recorded.json()["status"] == "notice"
+    assert (that_morning, working) == (0, [("notice", True)])
+    assert that_night == 1
+    assert fetch_all(company.owner_url, status, (priya.employee_id,)) == [("exited", False)]
+
+
 async def test_the_last_admins_exit_waits_while_the_others_go_ahead(
     company: Database, jobs: Jobs, people: dict[Persona, Principal]
 ) -> None:
@@ -768,7 +813,7 @@ async def test_the_last_admins_exit_waits_while_the_others_go_ahead(
         (people[Persona.KABIR].employee_id,),
     )
 
-    completed = await schedules.exits(jobs.deps, datetime(2026, 12, 24, 18, 50, tzinfo=UTC))
+    completed = await schedules.exits(jobs.deps, BOXING_DAY_EXITS)
 
     assert completed == 1
     assert fetch_all(
@@ -814,7 +859,7 @@ async def test_pruning_drops_old_keys_events_and_finished_jobs(
 
     pruned = await schedules.prune(jobs.deps, NOW)
 
-    assert (pruned.idempotency_keys, pruned.events, pruned.jobs) == (1, 1, 1)
+    assert (pruned.idempotency_keys, pruned.events, pruned.jobs, pruned.files) == (1, 1, 1, 0)
     assert fetch_all(owner, "SELECT key FROM app.idempotency_keys") == [("fresh",)]
     assert fetch_all(owner, "SELECT published_at IS NULL FROM app.domain_events ORDER BY 1") == [
         (False,),
@@ -846,6 +891,31 @@ async def test_a_job_whose_worker_stopped_is_queued_again(company: Database, job
     ) == [("succeeded",)]
 
 
+async def test_a_stalled_job_is_due_again_by_the_databases_clock_not_this_ones(
+    company: Database, jobs: Jobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ((job_id,),) = fetch_all(
+        company.owner_url,
+        "INSERT INTO procrastinate.procrastinate_jobs (queue_name, task_name, args, status) "
+        "VALUES ('events', 'verve.notify', %s, 'doing') RETURNING id",
+        ('{"event_id": "00000000-0000-0000-0000-000000000002"}',),
+    )
+    # This process's clock runs an hour ahead of the database's.
+    monkeypatch.setattr(
+        procrastinate_utils, "utcnow", lambda: datetime.now(UTC) + timedelta(hours=1)
+    )
+
+    retried = await retry_stalled(jobs.queue)
+    await jobs.work()
+
+    assert retried == 1
+    assert fetch_all(
+        company.owner_url,
+        "SELECT status::text FROM procrastinate.procrastinate_jobs WHERE id = %s",
+        (job_id,),
+    ) == [("succeeded",)]
+
+
 async def test_a_periodic_job_is_deferred_once_per_tick_and_runs_on_the_worker(
     company: Database, jobs: Jobs
 ) -> None:
@@ -867,7 +937,9 @@ async def test_a_periodic_job_is_deferred_once_per_tick_and_runs_on_the_worker(
         "SELECT status::text FROM procrastinate.procrastinate_jobs WHERE id = %s",
         (deferred[0],),
     ) == [("succeeded",)]
+    # Due within a day: Harrison's, Isaac's and Shaurya's approvals and the job opening waiting
+    # for approval.
     assert fetch_all(
         company.owner_url,
         "SELECT count(*) FROM app.domain_events WHERE topic = 'approval.reminder'",
-    ) == [(3,)]
+    ) == [(4,)]

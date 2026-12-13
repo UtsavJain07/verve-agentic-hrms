@@ -1,10 +1,11 @@
 """Writes the planned demo company to a database, as the schema owner.
 
 The demo data comes in parts: the company itself (people, teams, pay, sign-ins), then time and
-leave, then payroll, then talent (grades, reviews, goals and announcements). The seed runs in one
-transaction with an explicit `system` context, a frozen clock at the anchor date and seeded id
-factories, so the same seed and anchor give byte-identical rows. It writes one audit event
-describing the run.
+leave, then payroll, then talent (grades, reviews, goals and announcements), then recruiting (jobs,
+candidates, interviews and offers), then onboarding (joiners' and leavers' checklists). The seed
+runs in one transaction with an explicit `system` context, a frozen clock at the anchor date and
+seeded id factories, so the same seed and anchor give byte-identical rows. It writes one audit
+event describing the run.
 
 A database that already has data is refused, emptied first (`reset`), or given only the parts
 it lacks (`if_empty`): a company seeded before a part existed gets that part on upgrade. People
@@ -47,7 +48,9 @@ from verve.seed.company import (
     PersonPlan,
     plan_company,
 )
+from verve.seed.onboarding import store_onboarding
 from verve.seed.payroll import store_payroll
+from verve.seed.recruiting import store_recruiting
 from verve.seed.talent import store_talent
 from verve.seed.timeoff import store_time_and_leave
 
@@ -56,6 +59,22 @@ SEED_STATEMENT_TIMEOUT_MS: Final = 120_000
 # A new table that refers to one of them belongs here too; until it is added, the reset fails
 # instead of quietly emptying it.
 SEEDED_TABLES: Final = (
+    "app.checklist_tasks",
+    "app.checklists",
+    "app.checklist_template_tasks",
+    "app.checklist_templates",
+    "app.offers",
+    "app.offer_templates",
+    "app.scorecard_ratings",
+    "app.scorecards",
+    "app.interview_panelists",
+    "app.interviews",
+    "app.resumes",
+    "app.files",
+    "app.application_moves",
+    "app.applications",
+    "app.candidates",
+    "app.requisitions",
     "app.email_outbox",
     "app.notifications",
     "app.notification_preferences",
@@ -105,6 +124,8 @@ class SeedPart(StrEnum):
     TIME_AND_LEAVE = "time-and-leave"
     PAYROLL = "payroll"
     TALENT = "talent"
+    RECRUITING = "recruiting"
+    ONBOARDING = "onboarding"
 
 
 def _seeded(part: SeedPart) -> TextClause:
@@ -116,8 +137,9 @@ def _seeded(part: SeedPart) -> TextClause:
 
 
 # A part is present when any of the tables only it (or HR) fills has rows. Attendance is not one
-# of them: anyone can clock in. Payroll and talent are present when a seed run wrote them: their
-# tables come with later migrations, and people fill them as soon as they use those features.
+# of them: anyone can clock in. Payroll, talent, recruiting and onboarding are present when a seed
+# run wrote them: their tables come with later migrations, and people fill them as soon as they use
+# those features.
 _PRESENT: Final = {
     SeedPart.COMPANY: text(
         "SELECT EXISTS (SELECT 1 FROM app.employees) OR EXISTS (SELECT 1 FROM app.users) "
@@ -129,6 +151,8 @@ _PRESENT: Final = {
     ),
     SeedPart.PAYROLL: _seeded(SeedPart.PAYROLL),
     SeedPart.TALENT: _seeded(SeedPart.TALENT),
+    SeedPart.RECRUITING: _seeded(SeedPart.RECRUITING),
+    SeedPart.ONBOARDING: _seeded(SeedPart.ONBOARDING),
 }
 # Whether the people in the database came from the seed; only then may parts be added to them.
 _SEEDED_BEFORE: Final = text(
@@ -248,7 +272,7 @@ async def store_parts(session: AsyncSession, plan: CompanyPlan, parts: tuple[See
     if SeedPart.COMPANY in parts:
         await store_company(session, plan)
     elif SeedPart.TIME_AND_LEAVE not in parts:
-        # Payroll and talent cover everyone the database already holds.
+        # The later parts cover everyone the database already holds.
         people = await session.scalar(select(func.count()).select_from(Employee)) or 0
     if SeedPart.TIME_AND_LEAVE in parts:
         people = await store_time_and_leave(session, seed=plan.seed, anchor=plan.anchor)
@@ -256,6 +280,10 @@ async def store_parts(session: AsyncSession, plan: CompanyPlan, parts: tuple[See
         await store_payroll(session, seed=plan.seed, anchor=plan.anchor)
     if SeedPart.TALENT in parts:
         await store_talent(session, seed=plan.seed, anchor=plan.anchor)
+    if SeedPart.RECRUITING in parts:
+        await store_recruiting(session, seed=plan.seed, anchor=plan.anchor)
+    if SeedPart.ONBOARDING in parts:
+        await store_onboarding(session, seed=plan.seed, anchor=plan.anchor)
     await audit.record(
         session,
         action="seed.generated",

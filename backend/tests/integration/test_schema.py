@@ -17,6 +17,7 @@ from verve.modules.approvals.models import Approval
 from verve.modules.audit.models import AuditLog
 from verve.modules.comms.models import Announcement, AnnouncementReaction
 from verve.modules.events.models import DomainEvent
+from verve.modules.files.models import StoredFileRow
 from verve.modules.identity.models import RefreshToken, User
 from verve.modules.leave.models import (
     Availability,
@@ -26,6 +27,12 @@ from verve.modules.leave.models import (
     LedgerEntry,
 )
 from verve.modules.notifications.models import EmailMessage, Notification, NotificationPreference
+from verve.modules.onboarding.models import (
+    ChecklistRow,
+    ChecklistTaskRow,
+    ChecklistTemplateRow,
+    TemplateTaskRow,
+)
 from verve.modules.org.grades import GradeRow
 from verve.modules.org.models import (
     Compensation,
@@ -52,6 +59,19 @@ from verve.modules.performance.models import (
     Review,
     ReviewCycle,
 )
+from verve.modules.recruiting.models import (
+    ApplicationMoveRow,
+    ApplicationRow,
+    CandidateRow,
+    InterviewPanelistRow,
+    InterviewRow,
+    OfferRow,
+    OfferTemplateRow,
+    RequisitionRow,
+    ScorecardRatingRow,
+    ScorecardRow,
+)
+from verve.modules.recruiting.resumes import ResumeRow
 from verve.modules.time.models import Attendance, Holiday, Regularisation
 
 PROTECTED_SCHEMAS: Final = ["app", "audit"]
@@ -95,6 +115,22 @@ MODELS: Final = (
     NineBoxPlacement,
     Announcement,
     AnnouncementReaction,
+    StoredFileRow,
+    RequisitionRow,
+    CandidateRow,
+    ApplicationRow,
+    ApplicationMoveRow,
+    ResumeRow,
+    InterviewRow,
+    InterviewPanelistRow,
+    ScorecardRow,
+    ScorecardRatingRow,
+    OfferTemplateRow,
+    OfferRow,
+    ChecklistTemplateRow,
+    TemplateTaskRow,
+    ChecklistRow,
+    ChecklistTaskRow,
 )
 # How Postgres's format_type() spells each type the models compile to.
 POSTGRES_TYPES: Final = {
@@ -256,6 +292,24 @@ def test_even_the_system_context_cannot_rewrite_the_audit_log(
 
 @pytest.mark.parametrize("table", ["app.leave_ledger", "app.email_outbox"])
 def test_ledgers_are_insert_only_for_the_app_role(database: Database, table: str) -> None:
+    (row,) = fetch_all(
+        database.admin_url,
+        "SELECT has_table_privilege('verve_app', %s, 'INSERT'), "
+        "has_table_privilege('verve_app', %s, 'UPDATE'), "
+        "has_table_privilege('verve_app', %s, 'DELETE')",
+        (table, table, table),
+    )
+
+    assert row == (True, False, False)
+
+
+@pytest.mark.parametrize(
+    "table", ["app.application_moves", "app.scorecards", "app.scorecard_ratings"]
+)
+def test_a_candidates_moves_and_scorecards_are_insert_only_for_the_app_role(
+    database: Database, table: str
+) -> None:
+    # A candidate's history is never rewritten, and a submitted scorecard is final.
     (row,) = fetch_all(
         database.admin_url,
         "SELECT has_table_privilege('verve_app', %s, 'INSERT'), "

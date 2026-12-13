@@ -2,8 +2,9 @@
 
 Two kinds of task run here:
 
-- consumers (`verve.notify`, `verve.email`, `verve.payroll_compute`), one job per event and
-  consumer, deferred by the outbox relay and never from inside a domain transaction;
+- consumers (`verve.notify`, `verve.email`, `verve.payroll_compute`, `verve.resume_extract`),
+  one job per event and consumer, deferred by the outbox relay and never from inside a domain
+  transaction;
 - periodic jobs, deferred by the worker on their schedule. Crons are written in UTC for the
   company's local times (IST is UTC+5:30), and each job works on the period of the time it was
   scheduled for, so a late or repeated run is harmless.
@@ -27,17 +28,20 @@ from verve.jobs import consumers, schedules
 from verve.jobs.deps import JobDeps, deps_of, scheduled_time
 from verve.modules.events.service import Consumer
 from verve.modules.payroll import compute
+from verve.modules.recruiting import resumes
 
 EVENTS_QUEUE: Final = "events"
 SCHEDULE_QUEUE: Final = "schedule"
 NOTIFY_TASK: Final = "verve.notify"
 EMAIL_TASK: Final = "verve.email"
 PAYROLL_COMPUTE_TASK: Final = "verve.payroll_compute"
+RESUME_EXTRACT_TASK: Final = "verve.resume_extract"
 RETRY_STALLED_TASK: Final = "verve.retry_stalled"
 CONSUMER_TASKS: Final = {
     Consumer.NOTIFY: NOTIFY_TASK,
     Consumer.EMAIL: EMAIL_TASK,
     Consumer.PAYROLL_COMPUTE: PAYROLL_COMPUTE_TASK,
+    Consumer.RESUME_EXTRACT: RESUME_EXTRACT_TASK,
 }
 # A consumer that keeps failing ends as a failed job, which an admin can retry.
 CONSUMER_RETRY: Final = RetryStrategy(max_attempts=5, exponential_wait=2)
@@ -74,14 +78,16 @@ SCHEDULES: Final = (
     Schedule("verve.close_leave_year", "40 18 31 12 *", schedules.close_leave_year),
     # Daily at 00:15 IST: punches left open yesterday.
     Schedule("verve.close_attendance", "45 18 * * *", schedules.close_attendance),
-    # Daily at 00:20 IST: exits dated today.
+    # Daily at 00:20 IST: exits dated before today, so a leaver works their whole last day.
     Schedule("verve.apply_exits", "50 18 * * *", schedules.exits),
     # Hourly: reminders, at most one per approval per day.
     Schedule("verve.remind_approvals", "5 * * * *", schedules.remind),
-    # Daily at 03:00 IST: old idempotency keys, events and finished jobs.
+    # Daily at 03:00 IST: old idempotency keys, events and finished jobs, and orphan files.
     Schedule("verve.prune", "30 21 * * *", schedules.prune),
     # Every five minutes: scheduled announcements that are due.
     Schedule("verve.publish_announcements", "*/5 * * * *", schedules.publish_announcements),
+    # Daily at 09:30 IST: overdue onboarding and offboarding tasks, one reminder per checklist.
+    Schedule("verve.remind_onboarding", "0 4 * * *", schedules.remind_onboarding),
 )
 
 
@@ -121,6 +127,9 @@ def register_tasks(app: procrastinate.App) -> None:
     app.task(
         name=PAYROLL_COMPUTE_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY
     )(payroll_compute_task)
+    app.task(name=RESUME_EXTRACT_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
+        resume_extract_task
+    )
     for schedule in SCHEDULES:
         app.task(name=schedule.name, queue=SCHEDULE_QUEUE, pass_context=True, retry=SCHEDULE_RETRY)(
             periodic_task(schedule.run)
@@ -155,6 +164,12 @@ async def payroll_compute_task(context: JobContext, event_id: str) -> None:
     log.info("payroll_compute_done", event_id=event_id)
 
 
+async def resume_extract_task(context: JobContext, event_id: str) -> None:
+    """Consumer task: read the text of the resume that one `resume.uploaded` names."""
+    await resumes.extract(deps_of(context), uuid.UUID(event_id))
+    log.info("resume_extract_done", event_id=event_id)
+
+
 def periodic_task(run: ScheduledRun) -> Callable[[JobContext, int], Awaitable[None]]:
     """Wrap a scheduled job as a task that receives procrastinate's scheduled timestamp."""
 
@@ -175,12 +190,19 @@ async def retry_stalled_task(context: JobContext, timestamp: int) -> None:  # no
 async def retry_stalled(app: procrastinate.App) -> int:
     """Retry the jobs stuck in `doing` on workers that stopped sending heartbeats.
 
+    Each job is due again at the database's present time, not this process's: a retry stamped
+    with a clock running ahead of the database's would wait in the queue until the database
+    caught up (a container's clock can lag its host's by seconds).
+
     Returns:
         How many jobs were put back in the queue.
     """
     stalled = list(
         await app.job_manager.get_stalled_jobs(seconds_since_heartbeat=STALLED_AFTER_SECONDS)
     )
+    if not stalled:
+        return 0
+    database = await app.connector.execute_query_one_async("SELECT now() AS now")
     for job in stalled:
-        await app.job_manager.retry_job(job)
+        await app.job_manager.retry_job(job, retry_at=database["now"])
     return len(stalled)

@@ -146,8 +146,9 @@ def seed_command(
         bool,
         typer.Option(
             "--if-empty",
-            help="Add only the parts of the demo data the database lacks (time and leave, payroll "
-            "or talent, for a company seeded by an older version); do nothing if it has them all.",
+            help="Add only the parts of the demo data the database lacks (time and leave, "
+            "payroll, talent, recruiting or onboarding, for a company seeded by an older version); "
+            "do nothing if it has them all.",
         ),
     ] = False,
     reset: Annotated[

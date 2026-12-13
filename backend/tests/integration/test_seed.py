@@ -49,6 +49,10 @@ from verve.seed.store import (
 ANCHOR: Final = date(2026, 10, 26)
 SIZE: Final = 40
 ALL_PARTS: Final = tuple(SeedPart)
+# The parts as the seed's audit event lists them.
+ALL_PART_NAMES: Final = [part.value for part in SeedPart]
+# The parts a company seeded by a version without payroll lacks.
+AFTER_TIME_AND_LEAVE: Final = ALL_PARTS[ALL_PARTS.index(SeedPart.TIME_AND_LEAVE) + 1 :]
 # Tables nobody fills until people sign in, retry requests, correct their attendance or get
 # notified.
 FILLED_BY_USE: Final = {
@@ -61,9 +65,10 @@ FILLED_BY_USE: Final = {
     "app.domain_events",
 }
 # Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
+# Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
 MAY_BE_EMPTY: Final = {"app.payroll_anomalies"}
-# The tables of the payroll and talent parts, which came after the company, time and leave.
-PAYROLL_AND_TALENT_TABLES: Final = frozenset(
+# The tables of the parts that came after the company, time and leave.
+LATER_PART_TABLES: Final = frozenset(
     {
         "app.salary_structures",
         "app.payroll_runs",
@@ -80,6 +85,22 @@ PAYROLL_AND_TALENT_TABLES: Final = frozenset(
         "app.ninebox_placements",
         "app.announcements",
         "app.announcement_reactions",
+        "app.requisitions",
+        "app.candidates",
+        "app.applications",
+        "app.application_moves",
+        "app.files",
+        "app.resumes",
+        "app.interviews",
+        "app.interview_panelists",
+        "app.scorecards",
+        "app.scorecard_ratings",
+        "app.offer_templates",
+        "app.offers",
+        "app.checklist_templates",
+        "app.checklist_template_tasks",
+        "app.checklists",
+        "app.checklist_tasks",
     }
 )
 PRIYA: Final = PERSONA_EMAILS[Persona.PRIYA]
@@ -233,7 +254,7 @@ async def test_reset_replaces_people_sessions_and_the_audit_log(company: Databas
                 "seed": 9,
                 "anchor_date": "2026-10-26",
                 "people": 20,
-                "parts": ["company", "time-and-leave", "payroll", "talent"],
+                "parts": ALL_PART_NAMES,
             },
         )
     ]
@@ -293,7 +314,7 @@ async def test_the_seed_is_one_audited_event_on_an_unbroken_chain(company: Datab
                 "seed": 42,
                 "anchor_date": "2026-10-26",
                 "people": 150,
-                "parts": ["company", "time-and-leave", "payroll", "talent"],
+                "parts": ALL_PART_NAMES,
             },
         )
     ]
@@ -454,7 +475,7 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
         assert fetch_all(
             upgraded[0].owner_url,
             "SELECT after -> 'parts' FROM audit.audit_log ORDER BY seq",
-        ) == [(["company", "time-and-leave", "payroll", "talent"],), (["time-and-leave"],)]
+        ) == [(ALL_PART_NAMES,), (["time-and-leave"],)]
         again = await seed_database(
             upgraded[0].owner_url, seed=42, size=150, anchor=ANCHOR, if_empty=True
         )
@@ -464,18 +485,19 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
             drop_database(admin_url, database.name)
 
 
-async def test_if_empty_adds_payroll_and_talent_to_a_company_seeded_before_them(
+async def test_if_empty_adds_the_later_parts_to_a_company_seeded_before_them(
     migrated: Migrated,
 ) -> None:
     older, at_once = [await asyncio.to_thread(migrated) for _ in range(2)]
-    # A company seeded by a version without payroll and talent: only the parts there were then.
+    # A company seeded by a version without payroll and the parts after it: only the parts there
+    # were then.
     await store_only(older, (SeedPart.COMPANY, SeedPart.TIME_AND_LEAVE))
     before = table_digests(older)
 
     result = await seed_company(older, if_empty=True)
     await seed_company(at_once)
 
-    assert result == SeedResult(SeedOutcome.SEEDED, SIZE, (SeedPart.PAYROLL, SeedPart.TALENT))
+    assert result == SeedResult(SeedOutcome.SEEDED, SIZE, AFTER_TIME_AND_LEAVE)
     after = table_digests(older)
     # The new parts write as many rows as when the company is seeded at once (their ids and
     # times differ, because the seed's clock had been read less often by then) ...
@@ -485,9 +507,10 @@ async def test_if_empty_adds_payroll_and_talent_to_a_company_seeded_before_them(
         for table, (rows, _) in table_digests(at_once).items()
         if table != "audit.audit_log"
     }
-    # ... and leave the earlier parts alone, except the approvals they add (payroll runs and the
-    # pending bank-account change) and the bank account that change clears.
-    earlier = set(after) - PAYROLL_AND_TALENT_TABLES
+    # ... and leave the earlier parts alone, except the approvals they add (payroll runs, the
+    # pending bank-account change and the job opening waiting for approval) and the bank account
+    # that change clears.
+    earlier = set(after) - LATER_PART_TABLES
     assert {table for table in earlier if after[table] != before[table]} == {
         "app.approvals",
         "app.employee_private",
@@ -495,7 +518,7 @@ async def test_if_empty_adds_payroll_and_talent_to_a_company_seeded_before_them(
     }
     assert fetch_all(
         older.owner_url, "SELECT after -> 'parts' FROM audit.audit_log ORDER BY seq"
-    ) == [(["company", "time-and-leave"],), (["payroll", "talent"],)]
+    ) == [(["company", "time-and-leave"],), ([part.value for part in AFTER_TIME_AND_LEAVE],)]
     assert await seed_company(older, if_empty=True) == SeedResult(SeedOutcome.SKIPPED, 0)
 
 
