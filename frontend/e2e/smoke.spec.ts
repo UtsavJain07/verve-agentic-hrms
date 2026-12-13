@@ -103,5 +103,20 @@ test.describe("accessibility", () => {
         await expectAccessible(page);
       });
     }
+    test(`the careers pages have no serious or critical axe violations (${theme} theme)`, async ({ page }) => {
+      await page.addInitScript((value) => window.localStorage.setItem("verve-theme", value), theme);
+      await page.goto("/careers");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      // While React swaps the streamed job list in, a hidden copy of it is briefly in the page too.
+      await expect(page.getByTestId("sandbox-notice").filter({ visible: true })).toBeVisible();
+      const listing = page.getByTestId("job-card").getByRole("link").first();
+      await expect(listing).toBeVisible();
+      await expectAccessible(page);
+
+      await listing.click();
+      await page.waitForURL(/\/careers\/[0-9a-f-]{36}$/);
+      await expect(page.getByTestId("apply-form")).toBeVisible();
+      await expectAccessible(page);
+    });
   }
 });

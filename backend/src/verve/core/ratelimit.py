@@ -1,6 +1,10 @@
-"""Sign-in rate limits and account lockout.
+"""Rate limits: a limiter for any route, and the sign-in limits with account lockout.
 
-Two limits protect password sign-in:
+`RateLimiter` counts each request against the limits a route names, such as "10 a client IP
+every 10 minutes", and refuses it once any of them is passed. Limits are fixed windows: a
+window's count starts again when the next one begins.
+
+Two limits protect password sign-in (`LoginLimiter`):
 
 - per client IP: 5 attempts a minute, whatever the outcome;
 - per account: after 10 failed attempts within an hour the account locks for 1 minute, and
@@ -11,15 +15,17 @@ Persona sign-in (the demo role picker) has no password to guess, so it has only 
 and never locks anything. Limits answer 429 `rate-limited` with `Retry-After`.
 
 Counters live in Redis when it is configured (shared by every process) and in memory otherwise.
-Account keys are hashed, so no email address is stored in Redis.
+Keys are hashed, so no email or IP address is stored in Redis.
 """
 
 import hashlib
 import math
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Final
+from typing import Annotated, Final
 
 import structlog
+from fastapi import Depends, Request
 
 from verve.core.clock import Clock, unix_ms
 from verve.core.errors import RateLimited
@@ -42,6 +48,7 @@ ACCOUNT_WINDOW: Final = timedelta(hours=1)
 FIRST_LOCKOUT: Final = timedelta(minutes=1)
 MAX_LOCKOUT: Final = timedelta(minutes=60)
 UNKNOWN_IP: Final = "unknown"
+RATE_LIMITED_DETAIL: Final = "Too many requests. Try again later."
 
 log = structlog.get_logger(__name__)
 
@@ -60,6 +67,77 @@ def lockout_for(failures: int) -> timedelta:
     doublings = failures - ACCOUNT_FAILURE_LIMIT
     # 2**6 minutes is already past the cap, so larger shifts are never computed.
     return min(FIRST_LOCKOUT * (1 << min(doublings, 6)), MAX_LOCKOUT)
+
+
+@dataclass(frozen=True, slots=True)
+class Limit:
+    """At most `limit` requests for `key` in each window of length `window`.
+
+    Attributes:
+        name: What is limited, such as `careers:ip`; it keeps two limits on the same key apart.
+        key: Whose requests count together, such as a client IP, or an email address in lower
+            case. Only its hash is stored.
+        limit: The most requests one window allows.
+        window: The length of a window.
+    """
+
+    name: str
+    key: str
+    limit: int
+    window: timedelta
+
+
+class RateLimiter:
+    """Counts requests against limits and refuses those that pass one.
+
+    Args:
+        counter: Counts requests in fixed windows.
+        clock: The application clock.
+    """
+
+    def __init__(self, counter: WindowCounter, clock: Clock) -> None:
+        self._counter = counter
+        self._clock = clock
+
+    @classmethod
+    def for_redis(cls, redis: RedisConnector, clock: Clock) -> "RateLimiter":
+        """Build a limiter on Redis when it is configured, else on process memory."""
+        if redis.client is None:
+            return cls(MemoryWindowCounter(clock), clock)
+        return cls(RedisWindowCounter(redis.client, clock), clock)
+
+    async def check(self, *limits: Limit) -> None:
+        """Count one request against each of `limits`.
+
+        Every limit counts the request, even once another is passed, so a client that keeps
+        trying stays refused.
+
+        Raises:
+            RateLimited: If the request passes any of the limits; `Retry-After` is the wait
+                until every window it passed has ended.
+        """
+        passed = [
+            limit
+            for limit in limits
+            if await self._counter.hit(_limit_key(limit), limit.window) > limit.limit
+        ]
+        if passed:
+            raise RateLimited(
+                max(self._wait(limit.window) for limit in passed), RATE_LIMITED_DETAIL
+            )
+
+    def _wait(self, window: timedelta) -> int:
+        window_ms = window // timedelta(milliseconds=1)
+        return _seconds(window_ms - unix_ms(self._clock.now()) % window_ms)
+
+
+def get_rate_limiter(request: Request) -> RateLimiter:
+    """FastAPI dependency returning the app's rate limiter."""
+    limiter: RateLimiter = request.app.state.rate_limiter
+    return limiter
+
+
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
 
 
 class LoginLimiter:
@@ -149,6 +227,10 @@ class LoginLimiter:
 
 def _account_key(email: str) -> str:
     return hashlib.sha256(email.strip().lower().encode()).hexdigest()
+
+
+def _limit_key(limit: Limit) -> str:
+    return f"rate:{limit.name}:{hashlib.sha256(limit.key.encode()).hexdigest()}"
 
 
 def _seconds(milliseconds: int) -> int:

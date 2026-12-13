@@ -3,8 +3,10 @@ import Link from "next/link";
 import { BrandLink } from "@/components/verve/brand-link";
 import { RELEASE_NAME } from "@/lib/app-version";
 
+// Careers is here as well as in the header, which hides it on narrow phones.
 const FOOTER_LINKS = [
   { href: "/app", label: "Open the app" },
+  { href: "/careers", label: "Careers" },
   { href: "/status", label: "System status" },
 ] as const;
 

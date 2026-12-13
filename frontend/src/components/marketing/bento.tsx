@@ -7,6 +7,7 @@ import {
   Briefcase,
   CalendarDays,
   CircleCheck,
+  ClipboardCheck,
   FlaskConical,
   Layers,
   Megaphone,
@@ -29,6 +30,11 @@ import { cn } from "@/lib/utils";
  * The landing page's honest bento. Lit (glazed) tiles are things that run in
  * this release; outlined tiles are still being built. No numbers anywhere:
  * measured results arrive with the releases that measure them.
+ *
+ * The grid fills row by row, so the spans below are chosen to leave no empty
+ * cell: at four columns the tiles cover 28 cells (Vera takes two by two), at
+ * two columns 26 (single tiles come in pairs). A tile added or widened has to
+ * keep both counts whole.
  */
 
 interface LiveItem {
@@ -126,11 +132,33 @@ const LIVE: readonly LiveItem[] = [
     accent: "jade",
     span: "sm:col-span-2",
   },
+  {
+    title: "Recruiting",
+    description:
+      "A careers page anyone can apply through, a hiring pipeline worked by drag or by keyboard, private scorecards, offers, and a hire in one step.",
+    icon: Briefcase,
+    accent: "marigold",
+    span: "sm:col-span-2",
+    link: { href: "/careers", label: "See the open jobs" },
+  },
+  {
+    title: "Onboarding",
+    description:
+      "A checklist for every joiner and leaver, with tasks for HR, IT, the manager and the person, and a reminder when one runs late.",
+    icon: ClipboardCheck,
+    accent: "terracotta",
+    span: "sm:col-span-2",
+    link: { href: "/app/onboarding", label: "Follow a checklist" },
+  },
 ];
 
 const COMING: readonly ComingItem[] = [
-  { title: "Recruiting", description: "Openings, a hiring pipeline, interviews and offers.", icon: Briefcase },
-  { title: "MCP server", description: "Verve's tools for other AI clients, behind personal access tokens.", icon: Plug },
+  {
+    title: "MCP server",
+    description: "Verve's tools for other AI clients, behind personal access tokens.",
+    icon: Plug,
+    span: "sm:col-span-2",
+  },
   {
     title: "VerveBench evaluations",
     description: "A suite of graded tasks that checks the AI before each release ships.",

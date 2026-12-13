@@ -1,12 +1,14 @@
-"""Sign-in rate limits and account lockout, on process memory and a frozen clock."""
+"""Rate limits for any route, sign-in limits and account lockout, on memory and a frozen clock."""
 
+import hashlib
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Final
 
 import pytest
+from fastapi import FastAPI
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from testkit import LogCapture
+from testkit import AppRunner, LogCapture
 from verve.core import redis as redis_module
 from verve.core.clock import FrozenClock, unix_ms
 from verve.core.errors import RateLimited
@@ -14,7 +16,10 @@ from verve.core.ratelimit import (
     ACCOUNT_FAILURE_LIMIT,
     LOGIN_IP_LIMIT,
     PERSONA_IP_LIMIT,
+    Limit,
     LoginLimiter,
+    RateLimiter,
+    RateLimiterDep,
     lockout_for,
 )
 from verve.core.redis import (
@@ -28,6 +33,8 @@ from verve.core.redis import (
 EMAIL = "priya.nair@example.com"
 IP = "203.0.113.7"
 MINUTE = timedelta(minutes=1)
+# Three requests from one IP every ten minutes.
+IP_LIMIT: Final = Limit("test:ip", IP, 3, timedelta(minutes=10))
 
 
 @pytest.fixture
@@ -340,3 +347,109 @@ async def test_the_limiter_keeps_locking_while_redis_is_down(
 
     with pytest.raises(RateLimited):
         await limiter.check_account(EMAIL)
+
+
+@pytest.fixture
+def rate_limiter(clock: FrozenClock) -> RateLimiter:
+    return RateLimiter.for_redis(RedisConnector(None), clock)
+
+
+async def test_a_limit_allows_its_requests_in_each_window(
+    rate_limiter: RateLimiter, clock: FrozenClock
+) -> None:
+    for _ in range(IP_LIMIT.limit):
+        await rate_limiter.check(IP_LIMIT)
+
+    assert await retry_after(rate_limiter.check(IP_LIMIT)) == 600
+    clock.advance(timedelta(minutes=10))
+    await rate_limiter.check(IP_LIMIT)
+
+
+async def test_retry_after_waits_for_the_longest_window_passed(
+    rate_limiter: RateLimiter, clock: FrozenClock
+) -> None:
+    # 10:00 in Kolkata is 04:30 UTC: the minute's window ends in 60 seconds, the hour's in 1800.
+    minute = Limit("test:minute", IP, 1, MINUTE)
+    hour = Limit("test:hour", IP, 2, timedelta(hours=1))
+    await rate_limiter.check(minute, hour)
+
+    assert await retry_after(rate_limiter.check(minute, hour)) == 60
+    assert await retry_after(rate_limiter.check(minute, hour)) == 1800
+    clock.advance(MINUTE)
+    assert await retry_after(rate_limiter.check(minute, hour)) == 1740
+
+
+async def test_every_limit_counts_the_requests_another_refuses(rate_limiter: RateLimiter) -> None:
+    tight = Limit("test:tight", IP, 1, MINUTE)
+    loose = Limit("test:loose", IP, 3, MINUTE)
+    await rate_limiter.check(tight, loose)
+    for _ in range(2):
+        with pytest.raises(RateLimited):
+            await rate_limiter.check(tight, loose)
+
+    with pytest.raises(RateLimited):
+        await rate_limiter.check(loose)
+
+
+async def test_limits_count_each_name_and_key_apart(rate_limiter: RateLimiter) -> None:
+    await rate_limiter.check(Limit("test:ip", IP, 1, MINUTE))
+    await rate_limiter.check(Limit("test:ip", "198.51.100.4", 1, MINUTE))
+    await rate_limiter.check(Limit("test:email", IP, 1, MINUTE))
+
+    with pytest.raises(RateLimited):
+        await rate_limiter.check(Limit("test:ip", IP, 1, MINUTE))
+
+
+class Counted:
+    """A window counter that keeps the keys it counts."""
+
+    def __init__(self) -> None:
+        self.keys: list[tuple[str, timedelta]] = []
+
+    async def hit(self, key: str, window: timedelta) -> int:
+        self.keys.append((key, window))
+        return 1
+
+    async def reset(self, key: str, window: timedelta) -> None:
+        self.keys.remove((key, window))
+
+
+async def test_limits_count_a_hash_of_their_key_and_never_the_key(clock: FrozenClock) -> None:
+    counted = Counted()
+
+    await RateLimiter(counted, clock).check(Limit("test:email", EMAIL, 2, MINUTE))
+
+    digest = hashlib.sha256(EMAIL.encode()).hexdigest()
+    assert counted.keys == [(f"rate:test:email:{digest}", MINUTE)]
+
+
+async def test_the_rate_limiter_counts_in_redis_when_it_is_configured(clock: FrozenClock) -> None:
+    # Nothing listens on port 1; building the limiter never connects.
+    connector = RedisConnector("redis://127.0.0.1:1/0")
+    try:
+        assert isinstance(RateLimiter.for_redis(connector, clock)._counter, RedisWindowCounter)
+    finally:
+        await connector.aclose()
+    without_redis = RateLimiter.for_redis(RedisConnector(None), clock)
+    assert isinstance(without_redis._counter, MemoryWindowCounter)
+
+
+async def test_routes_share_the_apps_rate_limiter(app: FastAPI, run_app: AppRunner) -> None:
+    seen: list[RateLimiter] = []
+    once = Limit("test:once", IP, 1, MINUTE)
+
+    @app.post("/limited")
+    async def limited(limiter: RateLimiterDep) -> None:
+        seen.append(limiter)
+        await limiter.check(once)
+
+    async with run_app(app) as client:
+        first = await client.post("/limited")
+        second = await client.post("/limited")
+        shared = app.state.rate_limiter
+
+    assert first.status_code == 200
+    assert second.status_code == 429
+    assert second.json()["type"] == "urn:verve:problem:rate-limited"
+    assert int(second.headers["retry-after"]) >= 1
+    assert seen == [shared, shared]
