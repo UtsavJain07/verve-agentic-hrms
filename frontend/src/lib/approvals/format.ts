@@ -2,18 +2,19 @@ import type { Approval, ApprovalStatus } from "@/lib/api/types";
 import { formatDayShort } from "@/lib/time/calendar";
 import { formatDays, formatSpan } from "@/lib/time/leave";
 
-import { bankChangeSubject, payrollRunSubject } from "./subjects";
+import { bankChangeSubject, payrollRunSubject, requisitionSubject } from "./subjects";
 
 /*
  * How an approval reads: what it is about, and how soon it is due.
  */
 
 /** The parts of an approval that say what it is about: one subject is set, by its type. */
-export type ApprovalSubjects = Pick<Approval, "leave" | "regularisation" | "payroll_run" | "bank_change">;
+export type ApprovalSubjects = Pick<Approval, "leave" | "regularisation" | "payroll_run" | "bank_change" | "requisition">;
 
 /**
  * "Casual leave, Fri 11 Dec to Mon 14 Dec (2 days)", "Attendance correction
- * for Wed 2 Dec", "Payroll for October 2026" or "New bank account XXXXXXXX4321".
+ * for Wed 2 Dec", "Payroll for October 2026", "New bank account XXXXXXXX4321"
+ * or "Job opening: Backend Engineer (2 openings)".
  */
 export function subjectOf(approval: ApprovalSubjects): string {
   if (approval.payroll_run) {
@@ -21,6 +22,9 @@ export function subjectOf(approval: ApprovalSubjects): string {
   }
   if (approval.bank_change) {
     return bankChangeSubject({ accountMasked: approval.bank_change.account_masked });
+  }
+  if (approval.requisition) {
+    return requisitionSubject(approval.requisition);
   }
   if (approval.leave) {
     const { leave } = approval;
@@ -33,7 +37,7 @@ export function subjectOf(approval: ApprovalSubjects): string {
   return "A request";
 }
 
-/** The requester's reason; a payroll run has none (its brief says what it is). */
+/** The requester's reason; a payroll run and a job opening have none (their briefs say what they are). */
 export function reasonOf(approval: ApprovalSubjects): string | null {
   return approval.leave?.reason ?? approval.regularisation?.reason ?? approval.bank_change?.reason ?? null;
 }

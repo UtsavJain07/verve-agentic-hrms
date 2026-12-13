@@ -55,6 +55,30 @@ export function leaveApproval(id: string, requester: string, overrides: Partial<
   } as Approval;
 }
 
+/** A job opening waiting for HR, submitted by its hiring manager; it carries no pay. */
+export function requisitionApproval(id: string, requester: string, overrides: Partial<Approval> = {}): Approval {
+  return leaveApproval(id, requester, {
+    subject_type: "requisition",
+    subject_id: `req-${id}`,
+    approver_rule: "hr",
+    approver: null,
+    leave: null,
+    regularisation: null,
+    requisition: {
+      id: `req-${id}`,
+      title: "Backend Engineer",
+      department: { id: "dept-eng", name: "Engineering", hue: 4 },
+      location: { id: "loc-blr", name: "Bengaluru", city: "Bengaluru" },
+      employment_type: "full_time",
+      openings: 2,
+      grade_from: "L2",
+      grade_to: "L3",
+      hiring_manager_name: requester,
+    },
+    ...overrides,
+  });
+}
+
 export const IMPACT: ImpactBrief = {
   team_size: 5,
   team_out: [],

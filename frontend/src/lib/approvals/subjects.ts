@@ -1,12 +1,13 @@
-import type { Approval, BankChangeSubject, PayrollRunSubject } from "@/lib/api/types";
+import type { Approval, BankChangeSubject, EmploymentType, PayrollRunSubject, RequisitionSubject } from "@/lib/api/types";
 import { severitySummary } from "@/lib/payroll/anomalies";
 import { periodLabel } from "@/lib/payroll/period";
 import type { SeverityCounts } from "@/lib/payroll/views";
 
 /*
- * The two approvals payroll adds, as the inbox shows them: a run waiting to
- * be finalized, and a bank account change waiting for HR. Neither carries
- * money (admins can list approvals); HR sees a run's totals from its summary.
+ * The approvals payroll and hiring add, as the inbox shows them: a run
+ * waiting to be finalized, a bank account change and a job opening waiting
+ * for HR. None carries money (admins can list approvals); HR sees a run's
+ * totals from its summary, and a job's pay is decided in its offers.
  */
 
 /** A payroll run waiting for its second pair of eyes (the API's PayrollRunSubject). */
@@ -77,4 +78,45 @@ export function bankChangeSubjectOf(subject: BankChangeSubject): BankChangeSubje
 /** Payroll runs are finalized one at a time, through the finalize dialog, so they never join a bulk decision. */
 export function decidesInBulk(approval: Pick<Approval, "subject_type">): boolean {
   return approval.subject_type !== "payroll_run";
+}
+
+/** A job opening waiting for HR to open it (the API's RequisitionSubject). */
+export interface RequisitionSubjectView {
+  title: string;
+  department: string;
+  office: string;
+  employmentType: EmploymentType;
+  openings: number;
+  gradeFrom: string | null;
+  gradeTo: string | null;
+  hiringManager: string;
+}
+
+/** "Job opening: Backend Engineer (2 openings)". */
+export function requisitionSubject(subject: Pick<RequisitionSubjectView, "title" | "openings">): string {
+  return `Job opening: ${subject.title} (${subject.openings} ${subject.openings === 1 ? "opening" : "openings"})`;
+}
+
+/** "L2 to L3", "L3", "L2 or above", "Up to L3", or null when the job names no grade. */
+export function gradeRangeText(from: string | null, to: string | null): string | null {
+  if (from && to) {
+    return from === to ? from : `${from} to ${to}`;
+  }
+  if (from) {
+    return `${from} or above`;
+  }
+  return to ? `Up to ${to}` : null;
+}
+
+export function requisitionSubjectOf(subject: RequisitionSubject): RequisitionSubjectView {
+  return {
+    title: subject.title,
+    department: subject.department.name,
+    office: subject.location.name,
+    employmentType: subject.employment_type,
+    openings: subject.openings,
+    gradeFrom: subject.grade_from,
+    gradeTo: subject.grade_to,
+    hiringManager: subject.hiring_manager_name,
+  };
 }

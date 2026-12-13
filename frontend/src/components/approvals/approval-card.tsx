@@ -14,13 +14,14 @@ import { TileAvatar } from "@/components/verve/tile-avatar";
 import type { Approval, ApprovalDetail, Decision } from "@/lib/api/types";
 import { dueText, reasonOf, subjectOf } from "@/lib/approvals/format";
 import { approvalDetailOptions } from "@/lib/approvals/queries";
-import { bankChangeSubjectOf } from "@/lib/approvals/subjects";
+import { bankChangeSubjectOf, requisitionSubjectOf } from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { firstNameOf } from "@/lib/people/names";
 
 import { BankChangeBrief } from "./bank-change-brief";
 import { ImpactBrief } from "./impact-brief";
 import { PayrollCardBrief } from "./payroll-card-brief";
+import { RequisitionBrief } from "./requisition-brief";
 
 /** How the card on top leaves: thrown off the stack once decided, or put back when moving on. */
 export type ExitWay = "decided" | "moved";
@@ -134,17 +135,21 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
 
 /**
  * What the request would mean: a payroll run's people, preparers and open
- * anomalies (with HR's totals), a bank change's new account, or a leave's
- * impact brief once it has loaded. Corrections to attendance have none.
+ * anomalies (with HR's totals), a bank change's new account, a job opening's
+ * role and openings, or a leave's impact brief once it has loaded.
+ * Corrections to attendance have none.
  */
 function BriefOf({ approval, detail }: { approval: Approval; detail: UseQueryResult<ApprovalDetail> }) {
-  const { payroll_run: payrollRun, bank_change: bankChange } = approval;
+  const { payroll_run: payrollRun, bank_change: bankChange, requisition } = approval;
   if (payrollRun) {
     return <PayrollCardBrief approval={{ ...approval, payroll_run: payrollRun }} />;
   }
   if (bankChange) {
     const requester = approval.requested_by;
     return <BankChangeBrief subject={bankChangeSubjectOf(bankChange)} firstName={firstNameOf(requester.name, requester.preferred_name)} />;
+  }
+  if (requisition) {
+    return <RequisitionBrief subject={requisitionSubjectOf(requisition)} />;
   }
   if (detail.isPending) {
     return <Skeleton className="h-64" />;
