@@ -15,6 +15,9 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    // An action that cannot happen (its element covered, hidden or missing) fails after 30 s
+    // instead of using up the whole test's time, so the failure names the step.
+    actionTimeout: 30_000,
     trace: "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
