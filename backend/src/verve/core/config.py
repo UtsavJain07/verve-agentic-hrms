@@ -181,6 +181,10 @@ class Settings(ClockSettings, PayrollRulesSettings):
         database_url_direct: The app role's direct (not pooled) URL, for `LISTEN` when realtime
             events go through Postgres (no Redis). Defaults to `database_url`.
         run_worker_in_process: Reserved for the single-process demo; ignored, with a log line.
+        careers_sandbox: Whether the public careers form is a sandbox: its pages say so, and it
+            accepts only addresses at the reserved example domains. On unless turned off.
+        company_name: The company's name on the careers pages, in offer letters and in the
+            emails to candidates.
         payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
     """
 
@@ -192,6 +196,8 @@ class Settings(ClockSettings, PayrollRulesSettings):
     bff_shared_secret: LongSecret | None = None
     database_url_direct: PostgresUrl | None = None
     run_worker_in_process: bool = False
+    careers_sandbox: bool = True
+    company_name: str = Field(default="Azulejo Labs", min_length=1, max_length=100)
 
     @property
     def docs_enabled(self) -> bool:

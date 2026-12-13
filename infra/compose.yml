@@ -69,6 +69,8 @@ services:
       WEB_CONCURRENCY: "1"
       JWT_SECRET: ${JWT_SECRET:?run make env to add it to .env}
       BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?run make env to add it to .env}
+      CAREERS_SANDBOX: ${CAREERS_SANDBOX:-}
+      COMPANY_NAME: ${COMPANY_NAME:-}
     ports:
       - "127.0.0.1:${VERVE_API_PORT:-8000}:8000"
     depends_on:
@@ -98,6 +100,7 @@ services:
       DATABASE_URL: postgresql://verve_app:${VERVE_APP_PASSWORD}@db:5432/verve
       REDIS_URL: redis://redis:6379/0
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      COMPANY_NAME: ${COMPANY_NAME:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
