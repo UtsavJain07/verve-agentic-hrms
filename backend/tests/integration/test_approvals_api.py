@@ -120,8 +120,9 @@ async def test_the_inbox_pages_with_a_cursor(api: httpx.AsyncClient, as_: SignIn
         headers=as_(Persona.MEERA),
     )
 
-    # HR sees every pending approval, oldest first: the leave requests, and the change of bank
-    # account the demo payroll leaves waiting. History comes newest first.
+    # HR sees every pending approval, oldest first: the leave requests, the change of bank
+    # account the demo payroll leaves waiting and the job opening the demo hiring leaves waiting.
+    # History comes newest first.
     ids = [item["id"] for item in pending]
     assert ids == sorted(set(ids))
     assert [item["leave"]["code"] for item in pending if item["leave"] is not None] == [
@@ -131,7 +132,10 @@ async def test_the_inbox_pages_with_a_cursor(api: httpx.AsyncClient, as_: SignIn
         "LV-0153",
         "LV-0154",
     ]
-    assert [item["subject_type"] for item in pending if item["leave"] is None] == ["bank_change"]
+    assert [item["subject_type"] for item in pending if item["leave"] is None] == [
+        "bank_change",
+        "requisition",
+    ]
     shown = [item["id"] for item in history.json()["items"] + following.json()["items"]]
     assert shown == sorted(shown, reverse=True)
     assert len(set(shown)) == 6

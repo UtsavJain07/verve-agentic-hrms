@@ -15,6 +15,7 @@ from typing import Annotated, Any, Final, Self
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from verve.core.schemas import Instant
+from verve.core.schemas import UserRef as UserRef  # noqa: PLC0414 - still importable from here
 from verve.modules.org.schemas import EmployeeCard
 from verve.modules.payroll.models import (
     AnomalyRule,
@@ -46,18 +47,6 @@ AnomalyNote = Annotated[
 ]
 AccountNumber = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{9,18}$")]
 BankReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-
-
-class UserRef(BaseModel):
-    """A user who did something to a payroll record.
-
-    Attributes:
-        id: The user's id; equal to the signed-in user's id when it was them.
-        name: Their name, from their employee record (their email when they have none).
-    """
-
-    id: uuid.UUID
-    name: str
 
 
 class PayrollAction(StrEnum):

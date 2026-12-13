@@ -8,8 +8,8 @@ longer pending).
 
 Who decides depends on the subject. Leave and attendance corrections: the named approver, or HR
 and admins. Payroll runs: HR, but never whoever computed or submitted the run (four eyes).
-Bank-account changes: HR. Admins decide neither of the payroll subjects, and nobody decides
-their own request.
+Bank-account changes and job openings (requisitions): HR. Admins decide none of these, and
+nobody decides their own request.
 """
 
 import uuid
@@ -71,6 +71,7 @@ from verve.modules.payroll.finalize import (
 from verve.modules.payroll.models import BankChangeRequest, PayrollRun
 from verve.modules.payroll.rules import RulesBook
 from verve.modules.payroll.users import ref_of, user_refs
+from verve.modules.recruiting.approval import requisition_subjects, settle_requisition
 from verve.modules.time.models import Regularisation, WorkMode
 from verve.modules.time.service import settle_regularisation
 
@@ -81,9 +82,10 @@ DECIDED_TOPIC: Final = {
     SubjectType.REGULARISATION: Topic.REGULARISATION_DECIDED,
     SubjectType.PAYROLL_RUN: Topic.PAYROLL_DECIDED,
     SubjectType.BANK_CHANGE: Topic.BANK_CHANGE_DECIDED,
+    SubjectType.REQUISITION: Topic.REQUISITION_DECIDED,
 }
-# Subjects only HR decides, as a group; admins decide neither.
-HR_SUBJECTS: Final = (SubjectType.PAYROLL_RUN, SubjectType.BANK_CHANGE)
+# Subjects only HR decides, as a group; admins decide none of them.
+HR_SUBJECTS: Final = (SubjectType.PAYROLL_RUN, SubjectType.BANK_CHANGE, SubjectType.REQUISITION)
 
 
 class ApprovalNotYours(Forbidden):
@@ -199,7 +201,7 @@ async def may_decide(session: AsyncSession, principal: Principal, approval: Appr
     """Whether the caller may decide an approval; never their own request.
 
     Leave and attendance corrections: the named approver, or HR and admins. A payroll run: HR
-    who neither computed nor submitted it. A bank-account change: HR.
+    who neither computed nor submitted it. A bank-account change or a job opening: HR.
     """
     if approval.requested_by == principal.employee_id:
         return False
@@ -208,7 +210,7 @@ async def may_decide(session: AsyncSession, principal: Principal, approval: Appr
             # Only HR sees a run in review, so for anyone else there is nothing to decide.
             run = await session.get(PayrollRun, approval.subject_id)
             return run is not None and may_finalize(principal, run)
-        case SubjectType.BANK_CHANGE:
+        case SubjectType.BANK_CHANGE | SubjectType.REQUISITION:
             return principal.role is Role.HR
         case SubjectType.LEAVE_REQUEST | SubjectType.REGULARISATION:
             return approval.approver_id == principal.employee_id or principal.role in (
@@ -220,7 +222,9 @@ async def may_decide(session: AsyncSession, principal: Principal, approval: Appr
 def _refusal(principal: Principal, approval: ApprovalRow) -> Forbidden:
     """Return the problem that says why the caller may not decide an approval."""
     if approval.subject_type in HR_SUBJECTS and principal.role is not Role.HR:
-        return ApprovalNotYours("Only HR decides payroll runs and bank-account changes.")
+        return ApprovalNotYours(
+            "Only HR decides payroll runs, bank-account changes and job openings."
+        )
     # A run's approval is asked for by its submitter, who is one of the four eyes.
     if approval.subject_type is SubjectType.PAYROLL_RUN:
         return FourEyes(FOUR_EYES)
@@ -241,6 +245,7 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
     )
     runs = await _payroll_subjects(session, _subjects_of(rows, SubjectType.PAYROLL_RUN))
     changes = await _bank_subjects(session, _subjects_of(rows, SubjectType.BANK_CHANGE))
+    openings = await requisition_subjects(session, _subjects_of(rows, SubjectType.REQUISITION))
     return [
         Approval(
             id=row.id,
@@ -260,6 +265,7 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
             regularisation=corrections.get(row.subject_id),
             payroll_run=runs.get(row.subject_id),
             bank_change=changes.get(row.subject_id),
+            requisition=openings.get(row.subject_id),
             version=row.version,
         )
         for row in rows
@@ -456,6 +462,8 @@ async def _settle(  # noqa: PLR0913 - the approval, its decider and the decision
             )
         case SubjectType.BANK_CHANGE:
             return await settle_bank_change(session, subject, approved=approved, note=note)
+        case SubjectType.REQUISITION:
+            return await settle_requisition(session, subject, approved=approved, note=note)
 
 
 async def decide_many(

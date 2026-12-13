@@ -32,11 +32,13 @@ class Consumer(StrEnum):
     NOTIFY = "notify"
     EMAIL = "email"
     PAYROLL_COMPUTE = "payroll_compute"
+    RESUME_EXTRACT = "resume_extract"
 
 
 # Internal topics start work in the background, and nobody is notified of them.
 _INTERNAL: Final[Mapping[Topic, tuple[Consumer, ...]]] = {
     Topic.PAYROLL_COMPUTE_REQUESTED: (Consumer.PAYROLL_COMPUTE,),
+    Topic.RESUME_UPLOADED: (Consumer.RESUME_EXTRACT,),
 }
 # Every other topic is shown in the app and, by the recipient's preferences, sent as a (mock)
 # email.

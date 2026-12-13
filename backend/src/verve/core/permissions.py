@@ -39,6 +39,7 @@ class Permission(StrEnum):
     ANNOUNCEMENTS_MANAGE = "announcements.manage"
     RECRUITING_READ = "recruiting.read"
     RECRUITING_WRITE = "recruiting.write"
+    RECRUITING_MANAGE = "recruiting.manage"
     KNOWLEDGE_MANAGE = "knowledge.manage"
     ANALYTICS_QUERY = "analytics.query"
     AUDIT_READ = "audit.read"
@@ -71,13 +72,15 @@ _MANAGER: Final = _EVERYONE | {
     Permission.ANALYTICS_QUERY,
     Permission.PERFORMANCE_CALIBRATE,
 }
-# HR and admins share the people-management features, company announcements included.
+# HR and admins share the people-management features, company announcements included, and in
+# recruiting they add candidates, keep their details and resumes, and work on every requisition.
 _PEOPLE_ADMIN: Final = _MANAGER | {
     Permission.EMPLOYEE_WRITE,
     Permission.KNOWLEDGE_MANAGE,
     Permission.AUDIT_READ,
     Permission.AI_QUALITY_READ,
     Permission.ANNOUNCEMENTS_MANAGE,
+    Permission.RECRUITING_MANAGE,
 }
 
 ROLE_PERMISSIONS: Final[Mapping[Role, frozenset[Permission]]] = MappingProxyType(

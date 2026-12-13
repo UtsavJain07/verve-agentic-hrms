@@ -9,7 +9,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from verve.core.context import CurrentPrincipal, request_id_of, trusted_client_ip
+from verve.core.context import ClientDep as ClientDep  # noqa: PLC0414 - still importable from here
+from verve.core.context import CurrentPrincipal
+from verve.core.context import get_client as get_client  # noqa: PLC0414 - still importable from here
 from verve.core.db import SessionDep, SessionFactoryDep
 from verve.core.ratelimit import LoginLimiter
 from verve.core.security import PasswordHasher
@@ -23,7 +25,7 @@ from verve.modules.identity.schemas import (
     RefreshRequest,
     TokenPair,
 )
-from verve.modules.identity.service import Auth, Client
+from verve.modules.identity.service import Auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -60,17 +62,7 @@ def get_auth(
     )
 
 
-def get_client(request: Request) -> Client:
-    """FastAPI dependency describing where the request comes from."""
-    return Client(
-        ip=trusted_client_ip(request),
-        user_agent=request.headers.get("user-agent"),
-        request_id=request_id_of(request),
-    )
-
-
 AuthDep = Annotated[Auth, Depends(get_auth)]
-ClientDep = Annotated[Client, Depends(get_client)]
 
 
 @router.post("/login", name="login")

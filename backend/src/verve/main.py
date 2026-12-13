@@ -29,9 +29,14 @@ from verve.core.db import make_engine, make_session_factory
 from verve.core.errors import document_problem_responses, register_error_handlers
 from verve.core.ids import IdFactory, ids_from_settings
 from verve.core.logging import configure_logging
-from verve.core.middleware import RequestContextMiddleware, SecurityHeadersMiddleware
+from verve.core.middleware import (
+    DEFAULT_BODY_LIMIT,
+    BodyLimitMiddleware,
+    RequestContextMiddleware,
+    SecurityHeadersMiddleware,
+)
 from verve.core.payroll_rules import load_payroll_rules
-from verve.core.ratelimit import LoginLimiter
+from verve.core.ratelimit import LoginLimiter, RateLimiter
 from verve.core.redis import RedisConnector
 from verve.core.security import PasswordHasher
 from verve.modules.admin.router import router as jobs_admin_router
@@ -39,12 +44,15 @@ from verve.modules.approvals.router import router as approvals_router
 from verve.modules.audit.router import router as audit_router
 from verve.modules.comms.router import router as announcements_router
 from verve.modules.dashboard.router import router as dashboard_router
+from verve.modules.files.limits import UPLOAD_BODY_LIMIT
 from verve.modules.identity.admin_router import router as admin_router
 from verve.modules.identity.router import router as auth_router
 from verve.modules.leave.router import availability_router
 from verve.modules.leave.router import router as leave_router
 from verve.modules.notifications.router import STREAM_LIFETIME
 from verve.modules.notifications.router import router as notifications_router
+from verve.modules.onboarding.hire_router import router as hire_router
+from verve.modules.onboarding.router import router as onboarding_router
 from verve.modules.org.grades import router as grades_router
 from verve.modules.org.router import org_router
 from verve.modules.org.router import router as people_router
@@ -52,6 +60,9 @@ from verve.modules.payroll.bank import router as bank_changes_router
 from verve.modules.payroll.router import router as payroll_router
 from verve.modules.payroll.structures import router as salary_structures_router
 from verve.modules.performance.router import router as performance_router
+from verve.modules.recruiting.careers_router import router as careers_router
+from verve.modules.recruiting.resume_router import router as resume_router
+from verve.modules.recruiting.router import router as recruiting_router
 from verve.modules.system.router import health_router
 from verve.modules.system.router import router as system_router
 from verve.modules.system.service import EngineDatabase, refuse_unsafe_role
@@ -85,7 +96,14 @@ API_ROUTERS: Final = (
     grades_router,
     performance_router,
     announcements_router,
+    recruiting_router,
+    resume_router,
+    careers_router,
+    onboarding_router,
+    hire_router,
 )
+# The routes that take a file (multipart), so a larger body; every other route takes 1 MiB.
+UPLOAD_ROUTES: Final = frozenset({"add_application", "upload_resume", "apply_for_job"})
 
 log = structlog.get_logger(__name__)
 
@@ -134,15 +152,29 @@ def create_app(
     )
     app.state.password_hasher = PasswordHasher()
     app.state.login_limiter = LoginLimiter.for_redis(RedisConnector(None), clock)
+    app.state.rate_limiter = RateLimiter.for_redis(RedisConnector(None), clock)
     register_error_handlers(app)
     # Starlette runs the last-added middleware first: security headers wrap everything,
-    # including the 500 response the request context middleware may send.
+    # including the 500 response the request context middleware may send, and the body limit
+    # runs inside both, so its 413 carries the request id and the headers too.
+    app.add_middleware(BodyLimitMiddleware, default=DEFAULT_BODY_LIMIT, routes=upload_limits())
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hsts_enabled)
     app.include_router(health_router)
     for router in API_ROUTERS:
         app.include_router(router, prefix=API_PREFIX)
     return app
+
+
+def upload_limits() -> dict[tuple[str, str], int]:
+    """Return the method and full path of each upload route, with the body it may take."""
+    return {
+        (method, API_PREFIX + route.path): UPLOAD_BODY_LIMIT
+        for router in API_ROUTERS
+        for route in router.routes
+        if isinstance(route, APIRoute) and route.name in UPLOAD_ROUTES
+        for method in route.methods or ()
+    }
 
 
 def client_openapi(app: FastAPI) -> dict[str, Any]:
@@ -199,6 +231,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     app.state.redis = RedisConnector(redis_url)
     app.state.login_limiter = LoginLimiter.for_redis(app.state.redis, app.state.clock)
+    app.state.rate_limiter = RateLimiter.for_redis(app.state.redis, app.state.clock)
     # Streams listen on a direct connection: a pooler in transaction mode would drop the LISTEN.
     direct_url = settings.database_url_direct or settings.database_url
     app.state.broker = broker_for(

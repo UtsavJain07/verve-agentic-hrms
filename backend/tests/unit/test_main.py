@@ -74,7 +74,7 @@ async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0013"
+    assert started["migrations_head"] == "0018"
     assert started["clock_frozen"] is False
     assert started["payroll_rules"] == []
 

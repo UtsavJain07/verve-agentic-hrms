@@ -6,11 +6,12 @@ as a group (no named approver) reach every active HR user except the person who 
 of a payroll run reach the HR users who may finalize it.
 
 This module holds the rules of leave, attendance, approvals and people's exits, and merges them
-with the rules each later module keeps in its own `messages.py`.
+with the rules each later module keeps in its own `messages.py`, the emails to people without a
+user (candidates) among them.
 """
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -21,6 +22,7 @@ from verve.modules.approvals.models import Approval, SubjectType
 from verve.modules.comms import messages as comms
 from verve.modules.events.models import DomainEvent, Topic
 from verve.modules.notifications.rules import (
+    ExternalEmail,
     Recipient,
     RecipientRule,
     TextRule,
@@ -31,9 +33,11 @@ from verve.modules.notifications.rules import (
     range_text,
     users_of,
 )
+from verve.modules.onboarding import messages as onboarding
 from verve.modules.payroll import messages as payroll
 from verve.modules.payroll.finalize import eligible_finalizers
 from verve.modules.performance import messages as performance
+from verve.modules.recruiting import messages as recruiting
 
 APPROVALS_LINK: Final = "/app/approvals"
 LEAVE_LINK: Final = "/app/leave"
@@ -223,6 +227,29 @@ def merged[Rule](*parts: Mapping[Topic, Rule]) -> Mapping[Topic, Rule]:
 
 
 RECIPIENTS: Final = merged(
-    _RECIPIENTS, payroll.RECIPIENTS, performance.RECIPIENTS, comms.RECIPIENTS
+    _RECIPIENTS,
+    payroll.RECIPIENTS,
+    performance.RECIPIENTS,
+    comms.RECIPIENTS,
+    recruiting.RECIPIENTS,
+    onboarding.RECIPIENTS,
 )
-TEXTS: Final = merged(_TEXTS, payroll.TEXTS, performance.TEXTS, comms.TEXTS)
+TEXTS: Final = merged(
+    _TEXTS, payroll.TEXTS, performance.TEXTS, comms.TEXTS, recruiting.TEXTS, onboarding.TEXTS
+)
+# Candidates have no user: recruiting writes their emails whole.
+EXTERNAL_EMAILS: Final = merged(recruiting.EXTERNAL_EMAILS)
+
+
+async def external_emails_for(session: AsyncSession, event: DomainEvent) -> Sequence[ExternalEmail]:
+    """Return the emails an event sends to people without a user, such as a candidate.
+
+    Args:
+        session: A session in a `system` context.
+        event: The event.
+
+    Returns:
+        The emails, written whole; none for most topics.
+    """
+    rule = EXTERNAL_EMAILS.get(event.topic)
+    return [] if rule is None else await rule(session, event)

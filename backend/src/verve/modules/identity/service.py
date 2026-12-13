@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verve.core.clock import Clock
 from verve.core.config import Settings
-from verve.core.context import Channel, RequestContext, system_context
+from verve.core.context import Client as Client  # noqa: PLC0414 - still importable from here
 from verve.core.db import session_clock, transaction
 from verve.core.errors import NotFound, ProblemFieldError, Unauthorized, ValidationFailed
 from verve.core.ids import IdFactory
@@ -86,27 +86,6 @@ class Auth:
     hasher: PasswordHasher
     limiter: LoginLimiter
     settings: Settings
-
-
-@dataclass(frozen=True, slots=True)
-class Client:
-    """Where a sign-in request comes from.
-
-    Attributes:
-        ip: The trusted client IP address, if known.
-        user_agent: The `User-Agent` header, if any.
-        request_id: The request id.
-    """
-
-    ip: str | None
-    user_agent: str | None
-    request_id: str | None
-
-    def context(self, reason: str) -> RequestContext:
-        """Return the system context a sign-in flow for this client runs in."""
-        return system_context(
-            reason, channel=Channel.UI, request_id=self.request_id, client_ip=self.ip
-        )
 
 
 async def login(auth: Auth, email: str, password: str, client: Client) -> TokenPair:

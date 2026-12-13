@@ -38,6 +38,7 @@ PEOPLE_ADMIN = MANAGER | {
     P.AUDIT_READ,
     P.AI_QUALITY_READ,
     P.ANNOUNCEMENTS_MANAGE,
+    P.RECRUITING_MANAGE,
 }
 EXPECTED = {
     Role.EMPLOYEE: EVERYONE,
@@ -93,6 +94,14 @@ def test_announcements_are_managed_by_hr_and_admins_only() -> None:
     managing = {role for role in Role if P.ANNOUNCEMENTS_MANAGE in permissions_for(role)}
 
     assert managing == {Role.HR, Role.ADMIN}
+
+
+def test_managers_work_on_their_own_jobs_and_hr_and_admins_manage_recruiting() -> None:
+    managing = {role for role in Role if P.RECRUITING_MANAGE in permissions_for(role)}
+    working = {role for role in Role if P.RECRUITING_WRITE in permissions_for(role)}
+
+    assert managing == {Role.HR, Role.ADMIN}
+    assert working == {Role.MANAGER, Role.HR, Role.ADMIN}
 
 
 def test_leave_policy_is_hrs_and_the_background_jobs_are_admins() -> None:

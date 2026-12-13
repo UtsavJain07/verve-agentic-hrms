@@ -1,9 +1,10 @@
 """Field types shared by the request and response bodies of every module."""
 
+import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Final
 
-from pydantic import PlainSerializer, StringConstraints, WithJsonSchema
+from pydantic import BaseModel, PlainSerializer, StringConstraints, WithJsonSchema
 
 
 def format_instant(instant: datetime) -> str:
@@ -33,3 +34,15 @@ Email = Annotated[
     ),
 ]
 """An email address, trimmed and lower-cased; only its basic shape is checked."""
+
+
+class UserRef(BaseModel):
+    """A user who did something to a record, such as who submitted a payroll run.
+
+    Attributes:
+        id: The user's id; equal to the signed-in user's id when it was them.
+        name: Their name, from their employee record (their email when they have none).
+    """
+
+    id: uuid.UUID
+    name: str

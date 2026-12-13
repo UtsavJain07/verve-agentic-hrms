@@ -4,7 +4,8 @@
 transaction and is idempotent: a notification is unique per (event, user) and an email per
 (event, address), so an event delivered twice adds nothing the second time. `deliver` returns
 only the notifications it really added, so the caller announces each one on the broker once,
-after its transaction commits.
+after its transaction commits. `send_emails` also stores the emails some events send to people
+without a user, such as candidates.
 """
 
 import uuid
@@ -22,8 +23,9 @@ from verve.core.security import Principal
 from verve.modules.audit import service as audit
 from verve.modules.events.models import DomainEvent, Topic
 from verve.modules.events.service import NOTIFIED_TOPICS
-from verve.modules.notifications.messages import Message, messages_for
+from verve.modules.notifications.messages import Message, external_emails_for, messages_for
 from verve.modules.notifications.models import EmailMessage, Notification, NotificationPreference
+from verve.modules.notifications.rules import ExternalEmail
 from verve.modules.notifications.schemas import (
     NotificationItem,
     NotificationPage,
@@ -75,9 +77,10 @@ async def deliver(session: AsyncSession, event: DomainEvent) -> list[tuple[uuid.
 
 
 async def send_emails(session: AsyncSession, event: DomainEvent) -> int:
-    """Store the event's emails for the recipients who want this kind by email.
+    """Store the event's emails, for the users who want this kind by email and for candidates.
 
-    Nothing is sent anywhere: the mock outbox is where the email ends.
+    People without a user, such as candidates, have no preferences to ask, so their emails are
+    always stored. Nothing is sent anywhere: the mock outbox is where the email ends.
 
     Args:
         session: A session in a `system` context.
@@ -89,13 +92,16 @@ async def send_emails(session: AsyncSession, event: DomainEvent) -> int:
     messages = await messages_for(session, event)
     wanted = await _emailed_kinds(session, [message.recipient.user_id for message in messages])
     chosen = [m for m in messages if m.kind.value in wanted.get(m.recipient.user_id, ALL_KINDS)]
-    if not chosen:
+    external = await external_emails_for(session, event)
+    if not chosen and not external:
         return 0
     ids, now = session_ids(session), session_clock(session).now()
+    rows = [_email_row(message, event.id, ids.new(), now) for message in chosen]
+    rows += [_external_email_row(email, event, ids.new(), now) for email in external]
     # The ids returned are those of the rows really added: a repeat returns none.
     added = await session.scalars(
         insert(EmailMessage)
-        .values([_email_row(message, event.id, ids.new(), now) for message in chosen])
+        .values(rows)
         .on_conflict_do_nothing(index_elements=["event_id", "to_address"])
         .returning(EmailMessage.id)
     )
@@ -113,6 +119,21 @@ def _email_row(
         "body_text": f"{body}\n\n{EMAIL_FOOTER}",
         "kind": message.kind,
         "event_id": event_id,
+        "created_at": now,
+    }
+
+
+def _external_email_row(
+    email: ExternalEmail, event: DomainEvent, email_id: uuid.UUID, now: object
+) -> dict[str, object]:
+    # The rule wrote the whole body, footer included.
+    return {
+        "id": email_id,
+        "to_address": email.to,
+        "subject": email.subject,
+        "body_text": email.body,
+        "kind": event.topic,
+        "event_id": event.id,
         "created_at": now,
     }
 

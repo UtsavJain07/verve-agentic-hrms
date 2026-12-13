@@ -25,6 +25,7 @@ from starlette.exceptions import HTTPException
 
 from testkit import LogCapture
 from verve.core.errors import (
+    APPLICATION_STAGE_DETAIL,
     DATABASE_DOWN_DETAIL,
     DATABASE_SLOW_DETAIL,
     DUPLICATE_DETAIL,
@@ -34,6 +35,7 @@ from verve.core.errors import (
     PROBLEM_MEDIA_TYPE,
     RECORD_FINAL_DETAIL,
     STALE_ROW_DETAIL,
+    ApplicationStageConflict,
     BadRequest,
     Conflict,
     DomainError,
@@ -90,6 +92,7 @@ DATABASE_ERRORS: dict[str, Callable[[], Exception]] = {
     "no_table": lambda: ProgrammingError(STATEMENT, {}, pg.UndefinedTable("no such table")),
     "no_state": lambda: IntegrityError(STATEMENT, {}, Exception("a driver without codes")),
     "final": lambda: DatabaseError(STATEMENT, {}, raised_by_a_trigger("VR001")),
+    "stage": lambda: DatabaseError(STATEMENT, {}, raised_by_a_trigger("VR002")),
     "other_code": lambda: DatabaseError(STATEMENT, {}, raised_by_a_trigger("VR999")),
     "bug": lambda: RuntimeError("not a database error"),
 }
@@ -103,6 +106,7 @@ MAPPED_DATABASE_ERRORS = {
     "down": (ServiceUnavailable, DATABASE_DOWN_DETAIL),
     "pool": (ServiceUnavailable, DATABASE_DOWN_DETAIL),
     "final": (RecordFinal, RECORD_FINAL_DETAIL),
+    "stage": (ApplicationStageConflict, APPLICATION_STAGE_DETAIL),
 }
 
 
@@ -335,6 +339,7 @@ def test_other_errors_are_left_to_the_bug_handler(kind: str) -> None:
         ("down", HTTPStatus.SERVICE_UNAVAILABLE),
         ("pool", HTTPStatus.SERVICE_UNAVAILABLE),
         ("final", HTTPStatus.CONFLICT),
+        ("stage", HTTPStatus.CONFLICT),
     ],
 )
 async def test_clients_get_a_problem_for_a_mapped_database_error(
@@ -359,6 +364,16 @@ async def test_a_change_to_a_final_record_is_a_record_final_conflict(
     body = assert_problem(response, HTTPStatus.CONFLICT)
     assert body["type"] == "urn:verve:problem:record-final"
     assert body["title"] == "Record is final"
+
+
+async def test_a_refused_stage_change_is_an_application_stage_conflict(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/errors/database/stage")
+
+    body = assert_problem(response, HTTPStatus.CONFLICT)
+    assert body["type"] == "urn:verve:problem:application-stage"
+    assert body["title"] == "Stage change not allowed"
 
 
 async def test_an_unmapped_database_error_is_a_bug(

@@ -22,9 +22,11 @@ from testkit.jobs import Jobs, ask_for_leave, delivered, until
 from verve.core.broker import PAYROLL_PROGRESS_EVENT, BrokerEvent, PostgresBroker, RedisBroker
 from verve.core.security import Principal
 from verve.jobs import consumers
-from verve.modules.events.models import Topic
+from verve.modules.events.models import DomainEvent, Topic
 from verve.modules.events.service import NOTIFIED_TOPICS
 from verve.modules.identity.schemas import Persona
+from verve.modules.notifications import messages
+from verve.modules.notifications.rules import ExternalEmail
 
 type SignIn = Callable[[Persona], dict[str, str]]
 
@@ -326,6 +328,37 @@ async def test_admins_read_the_mock_email_outbox(
     assert "Open: /app/approvals" in emails[0]["body_text"]
     assert emails[0]["id"] > emails[1]["id"]
     assert for_hr.status_code == 403
+
+
+async def test_people_without_a_user_are_emailed_whatever_the_users_chose(
+    api: httpx.AsyncClient,
+    as_: SignIn,
+    company: Database,
+    jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A rule that emails someone without a user, as candidate emails do; Arjun wants no email.
+    letter = ExternalEmail("asha.verma@mail.example.com", "Your request", "Thank you.\n\nFooter.")
+
+    async def thank(_session: Any, _event: DomainEvent) -> list[ExternalEmail]:
+        return [letter]
+
+    monkeypatch.setattr(messages, "EXTERNAL_EMAILS", {Topic.LEAVE_REQUESTED: thank})
+    chosen = await api.put(
+        "/api/v1/notifications/preferences", json={"email_kinds": []}, headers=as_(Persona.ARJUN)
+    )
+    assert chosen.status_code == 200, chosen.text
+
+    (event_id,) = await notify_arjun(api, as_, company, jobs)
+    again = await consumers.email(jobs.deps, uuid.UUID(event_id))
+
+    # Stored as the rule wrote it, under the event's topic, once.
+    assert fetch_all(
+        company.owner_url,
+        "SELECT to_address, subject, body_text, kind FROM app.email_outbox WHERE event_id = %s",
+        (event_id,),
+    ) == [(letter.to, letter.subject, letter.body, "leave.requested")]
+    assert again == 0
 
 
 def failed_job(company: Database, event_id: str) -> int:

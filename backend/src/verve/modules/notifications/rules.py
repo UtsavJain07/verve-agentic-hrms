@@ -5,10 +5,14 @@ A module that records events says in its own `messages.py` who hears of each of 
 (`TEXTS: Mapping[Topic, TextRule]`); `verve.modules.notifications.messages` merges them. Both
 rules read the event's payload, which the service that recorded the event filled with the names,
 dates and ids the messages need.
+
+Some events also email people who have no user, such as a candidate
+(`EXTERNAL_EMAILS: Mapping[Topic, ExternalEmailRule]`). Those emails skip email preferences, since
+nobody without a user has any, and their rule writes the whole body, its footer included.
 """
 
 import uuid
-from collections.abc import Callable, Coroutine, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -18,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verve.core.security import Role
+from verve.modules.events.models import DomainEvent
 from verve.modules.identity.models import User
 
 
@@ -49,12 +54,29 @@ class Wording:
     link: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class ExternalEmail:
+    """An email to someone without a user, such as a candidate.
+
+    Attributes:
+        to: Their address.
+        subject: The subject line.
+        body: The whole plain-text body, its footer included.
+    """
+
+    to: str
+    subject: str
+    body: str
+
+
 # Who hears of an event, given a session in a `system` context and the event's payload.
 type RecipientRule = Callable[
     [AsyncSession, Mapping[str, Any]], Coroutine[Any, Any, list[Recipient]]
 ]
 # What the message says, given the event's payload.
 type TextRule = Callable[[Mapping[str, Any]], Wording]
+# The emails an event sends to people without a user, given a session in a `system` context.
+type ExternalEmailRule = Callable[[AsyncSession, DomainEvent], Awaitable[Sequence[ExternalEmail]]]
 
 
 async def users_of(session: AsyncSession, employee_ids: Iterable[str | None]) -> list[Recipient]:

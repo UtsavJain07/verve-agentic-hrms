@@ -6,9 +6,9 @@ the request id, so clients get the same error shape everywhere. Unexpected excep
 plain 500: the details go to the log, never to the client.
 
 A few database errors are not bugs and get their own status: a concurrent edit of the same row
-(412), a duplicate or a reference to a missing row (409), a change to a record that is final,
-which the database's guard triggers refuse (409), and an unreachable, overloaded or slow database
-(503).
+(412), a duplicate or a reference to a missing row (409), a change to a record that is final or a
+move of an application between stages that may not follow each other, both refused by the
+database's guard triggers (409), and an unreachable, overloaded or slow database (503).
 """
 
 from collections.abc import Mapping, Sequence
@@ -34,6 +34,7 @@ STALE_ROW_DETAIL: Final = "Someone changed this record at the same time. Read it
 DUPLICATE_DETAIL: Final = "This conflicts with an existing record, such as a duplicate email."
 MISSING_REFERENCE_DETAIL: Final = "This refers to a record that does not exist or is still in use."
 RECORD_FINAL_DETAIL: Final = "This record is final and can no longer change."
+APPLICATION_STAGE_DETAIL: Final = "The application cannot move between these two stages."
 DATABASE_SLOW_DETAIL: Final = "The database took too long to answer. Try again shortly."
 DATABASE_DOWN_DETAIL: Final = "The database is unavailable. Try again shortly."
 INVALID_VALUE_DETAIL: Final = (
@@ -46,6 +47,8 @@ FOREIGN_KEY_VIOLATION: Final = "23503"
 QUERY_CANCELED: Final = "57014"
 # Raised by Verve's own guard triggers when a write would change a final record.
 RECORD_FINAL: Final = "VR001"
+# Raised by the applications' stage guard when a move is not one the pipeline allows.
+STAGE_REFUSED: Final = "VR002"
 
 log = structlog.get_logger(__name__)
 
@@ -153,6 +156,17 @@ class RecordFinal(Conflict):
     title = "Record is final"
 
 
+class ApplicationStageConflict(Conflict):
+    """The application cannot move to that stage from its current one (409).
+
+    The recruiting pipeline raises it with the reason, and the database's stage guard refuses
+    the same moves for any write that gets past the pipeline.
+    """
+
+    slug = "application-stage"
+    title = "Stage change not allowed"
+
+
 class PreconditionFailed(DomainError):
     """The `If-Match` version is stale (412)."""
 
@@ -181,6 +195,14 @@ class ValidationFailed(DomainError):
     def for_field(cls, pointer: str, detail: str) -> Self:
         """Return the error for one field, such as `/body/exit_date`, with `detail` for both."""
         return cls(detail, errors=[ProblemFieldError(pointer=pointer, detail=detail)])
+
+
+class PayloadTooLarge(DomainError):
+    """The request body is larger than the route accepts (413)."""
+
+    status = HTTPStatus.CONTENT_TOO_LARGE
+    slug = "payload-too-large"
+    title = "Payload too large"
 
 
 class PreconditionRequired(DomainError):
@@ -283,9 +305,9 @@ def database_problem(exc: Exception) -> DomainError | None:
         exc: Any exception.
 
     Returns:
-        412 for a concurrent edit, 409 for a duplicate, a missing reference or a final record,
-        422 for a value the database cannot take, 503 for an unreachable or slow database, or
-        `None` for anything else.
+        412 for a concurrent edit, 409 for a duplicate, a missing reference, a final record or a
+        refused stage change, 422 for a value the database cannot take, 503 for an unreachable
+        or slow database, or `None` for anything else.
     """
     sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None)
     mapped: DomainError | None
@@ -298,6 +320,8 @@ def database_problem(exc: Exception) -> DomainError | None:
             mapped = Conflict(MISSING_REFERENCE_DETAIL)
         case DBAPIError() if sqlstate == RECORD_FINAL:
             mapped = RecordFinal(RECORD_FINAL_DETAIL)
+        case DBAPIError() if sqlstate == STAGE_REFUSED:
+            mapped = ApplicationStageConflict(APPLICATION_STAGE_DETAIL)
         case DBAPIError() if sqlstate == QUERY_CANCELED:
             mapped = ServiceUnavailable(DATABASE_SLOW_DETAIL)
         case DataError():

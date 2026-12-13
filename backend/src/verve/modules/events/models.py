@@ -15,7 +15,8 @@ from verve.core.models import Base, TextEnum
 class Topic(StrEnum):
     """What happened. A topic is also the kind of the notifications and emails it leads to.
 
-    One topic notifies nobody: `payroll.compute_requested` only starts the compute job.
+    Two topics notify nobody: `payroll.compute_requested` only starts the compute job, and
+    `resume.uploaded` only starts the resume's text extraction.
     """
 
     LEAVE_REQUESTED = "leave.requested"
@@ -36,6 +37,18 @@ class Topic(StrEnum):
     REVIEW_SELF_SUBMITTED = "review.self_submitted"
     REVIEW_COMPLETED = "review.completed"
     ANNOUNCEMENT_PUBLISHED = "announcement.published"
+    REQUISITION_REQUESTED = "requisition.requested"
+    REQUISITION_DECIDED = "requisition.decided"
+    APPLICATION_RECEIVED = "application.received"
+    INTERVIEW_SCHEDULED = "interview.scheduled"
+    INTERVIEW_CANCELLED = "interview.cancelled"
+    SCORECARD_SUBMITTED = "scorecard.submitted"
+    RESUME_UPLOADED = "resume.uploaded"
+    OFFER_SENT = "offer.sent"
+    OFFER_DECIDED = "offer.decided"
+    APPLICATION_HIRED = "application.hired"
+    CHECKLIST_CREATED = "checklist.created"
+    CHECKLIST_TASK_OVERDUE = "checklist.task_overdue"
 
 
 class DomainEvent(Base):

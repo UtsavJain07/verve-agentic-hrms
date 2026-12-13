@@ -70,7 +70,7 @@ async def _publish(
 
 
 async def email(deps: JobDeps, event_id: uuid.UUID) -> int:
-    """Store the (mock) emails of an event, for the recipients who want that kind by email.
+    """Store the (mock) emails of an event: to the users who want that kind, and to candidates.
 
     Returns:
         How many emails were stored; 0 when they already existed or the event is gone.

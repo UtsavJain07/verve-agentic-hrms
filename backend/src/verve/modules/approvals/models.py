@@ -17,6 +17,7 @@ class SubjectType(StrEnum):
     REGULARISATION = "regularisation"
     PAYROLL_RUN = "payroll_run"
     BANK_CHANGE = "bank_change"
+    REQUISITION = "requisition"
 
 
 class ApprovalKind(StrEnum):

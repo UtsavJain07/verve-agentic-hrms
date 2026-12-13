@@ -136,6 +136,39 @@ def request_id_of(request: Request) -> str | None:
     return request_id
 
 
+@dataclass(frozen=True, slots=True)
+class Client:
+    """Where a request without a signed-in user comes from, such as a sign-in.
+
+    Attributes:
+        ip: The trusted client IP address, if known.
+        user_agent: The `User-Agent` header, if any.
+        request_id: The request id.
+    """
+
+    ip: str | None
+    user_agent: str | None
+    request_id: str | None
+
+    def context(self, reason: str) -> RequestContext:
+        """Return the system context that work for this client runs in, from the web app."""
+        return system_context(
+            reason, channel=Channel.UI, request_id=self.request_id, client_ip=self.ip
+        )
+
+
+def get_client(request: Request) -> Client:
+    """FastAPI dependency describing where the request comes from."""
+    return Client(
+        ip=trusted_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=request_id_of(request),
+    )
+
+
+ClientDep = Annotated[Client, Depends(get_client)]
+
+
 async def get_principal(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],

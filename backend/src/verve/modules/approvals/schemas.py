@@ -18,7 +18,8 @@ from verve.modules.approvals.models import (
     SubjectType,
 )
 from verve.modules.leave.schemas import Absence
-from verve.modules.org.schemas import EmployeeCard
+from verve.modules.org.models import EmploymentType
+from verve.modules.org.schemas import DepartmentRef, EmployeeCard, LocationRef
 from verve.modules.payroll.models import BankChangeStatus, PayrollRunStatus
 from verve.modules.payroll.schemas import AnomalyCounts, UserRef
 from verve.modules.time.models import WorkMode
@@ -107,6 +108,32 @@ class BankChangeSubject(BaseModel):
     status: BankChangeStatus
 
 
+class RequisitionSubject(BaseModel):
+    """The job opening an approval decides.
+
+    Attributes:
+        id: The requisition's id.
+        title: The job's title.
+        department: The department.
+        location: The office.
+        employment_type: Full time, part time, contract or intern.
+        openings: How many people it hires.
+        grade_from: The lowest grade of its band; `null` without a band.
+        grade_to: The highest grade of its band; `null` without a band.
+        hiring_manager_name: The name of the person hiring.
+    """
+
+    id: uuid.UUID
+    title: str
+    department: DepartmentRef
+    location: LocationRef
+    employment_type: EmploymentType
+    openings: int
+    grade_from: str | None
+    grade_to: str | None
+    hiring_manager_name: str
+
+
 class Approval(BaseModel):
     """One approval in the inbox.
 
@@ -128,6 +155,7 @@ class Approval(BaseModel):
         regularisation: The correction, for attendance corrections.
         payroll_run: The run, for payroll approvals.
         bank_change: The change, for bank-account changes.
+        requisition: The job opening, for requisition approvals.
         version: For `If-Match`.
     """
 
@@ -148,6 +176,7 @@ class Approval(BaseModel):
     regularisation: RegularisationSubject | None = None
     payroll_run: PayrollRunSubject | None = None
     bank_change: BankChangeSubject | None = None
+    requisition: RequisitionSubject | None = None
     version: int
 
 
