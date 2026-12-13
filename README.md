@@ -9,14 +9,14 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 [![ci](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-E07A5F.svg)](LICENSE)
 
-> **Status: v0.4.0, Payroll, Performance and Announcements.** Verve is built in the open, one
-> tested version at a time. On top of sign-in, roles, the organisation (a fictional company of 150
-> people that you can explore as five different people), time, leave and approvals, this release
-> adds payroll computed by a deterministic engine from cited rules, with a four-eyes finalize and
-> records the database refuses to change, payslips, performance reviews with goals and a 9-box,
-> and announcements. Payroll is [simplified and illustrative](#payroll-simplified-and-illustrative).
-> Recruiting and the AI layer arrive in the versions listed under [Roadmap](#roadmap). All people
-> and companies in Verve are fictional.
+> **Status: v0.5.0, Recruiting, Careers and Onboarding.** Verve is built in the open, one tested
+> version at a time. On top of sign-in, roles, the organisation (a fictional company of 150 people
+> that you can explore as five different people), time, leave, approvals, payroll, performance and
+> announcements, this release adds a public careers page, a hiring pipeline with private scorecards
+> and offers, a hire in one transaction, and checklists for everyone joining or leaving. Payroll is
+> [simplified and illustrative](#payroll-simplified-and-illustrative), and the careers page is
+> [a sandbox](#the-careers-page-is-a-sandbox). The AI layer arrives in the versions listed under
+> [Roadmap](#roadmap). All people and companies in Verve are fictional.
 
 ## What Verve is designed to show
 - **Human-approved AI.** Vera, a LangGraph copilot, can read and propose, but every change it
@@ -32,7 +32,7 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
   locking and durable runs, plus clear degraded modes when a dependency is down.
 - **$0 to run.** Open-source components and free tiers only.
 
-## What works today (v0.4.0)
+## What works today (v0.5.0)
 | Area | Included |
 |---|---|
 | Sign-in | a role picker with five demo people (in development and demo setups) and an email and password form; Argon2id passwords; 15-minute access tokens and rotating refresh tokens with reuse detection, kept in an encrypted httpOnly cookie by the web server; sign-in rate limits and account lockout |
@@ -41,13 +41,16 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 | Audit | every change recorded in a SHA-256 hash-chained audit log, an audit viewer that verifies the chain, and per-person timelines |
 | Time | clocking in and out (office or home), a month heatmap of your days, corrections for missed punches that go through an approval, a nightly job that closes forgotten punches, holidays per office, and a team board for managers and HR |
 | Leave | balances kept as an insert-only ledger (monthly accrual, joiner proration, year-end expiry, HR adjustments), a live preview that skips weekends and holidays, half days, cancelling before the leave starts and withdrawing the rest after; the database itself refuses overlapping requests, and colleagues see who is out, never why |
-| Approvals | one engine for leave and attendance corrections (the manager decides, or their manager when the manager is away, or HR), payroll runs (an HR user other than the ones who prepared it) and bank-account changes (HR); nobody decides their own request; a 48-hour target with reminders; an inbox with an impact brief, keyboard shortcuts and bulk approval |
+| Approvals | one engine for leave and attendance corrections (the manager decides, or their manager when the manager is away, or HR), payroll runs (an HR user other than the ones who prepared it), bank-account changes and job openings (HR); nobody decides their own request; a 48-hour target with reminders; an inbox with an impact brief, keyboard shortcuts and bulk approval |
 | Payroll | salary structures; one rules file per financial year with a cited source for every number, checked at startup; a pure engine in decimal arithmetic for CTC splits, loss of pay, provident fund, state insurance, professional tax and new-regime income tax, checked against 13 payslips worked out by hand; runs that compute in the background with live progress, eight anomaly checks, review and a four-eyes finalize; final runs the database refuses to change |
 | Payslips | earnings, deductions, employer contributions and the year's tax projection, with a print view; your own once a run is final; bank-account changes that HR approves, stored only masked |
 | Performance | half-year review cycles, self and manager reviews with ratings, goals with key results and their progress, a 9-box grid that managers fill for their team by dragging or with the keyboard (nobody sees their own placement), and a grade ladder that tells promotions from demotions |
 | Announcements | Markdown posts for everyone, departments or offices; scheduling, one pinned post, notifications for important ones, and reactions shown only as counts |
+| Recruiting | job openings that HR approves; candidates from the careers page, referrals, sourcing or agencies; a pipeline from Applied to Hired moved by drag or keyboard, where every move is checked by the API and again by the database; resumes judged by their content and read by a separate, time-limited process; interviews with calendar invites; scorecards hidden until you submit yours; offers with letters from templates; and a hire that creates the employee, their user, pay and onboarding in one transaction. Hiring managers see only their own jobs' candidates |
+| Careers | a public page of open jobs and an application form with a resume upload, rate limits and a hidden field for bots; [a sandbox](#the-careers-page-is-a-sandbox) by default |
+| Onboarding | checklists from templates for everyone joining or leaving, with tasks for HR, IT, the manager and the person, due dates from the joining or last working day, and daily reminders for overdue tasks; a leaver's sign-in ends the night after their last day, which also completes their checklist's access task |
 | Notifications | in-app notifications that arrive live over server-sent events, email preferences, and a mock email outbox that admins can read (no email leaves the system) |
-| Background jobs | a worker fed by a transactional outbox, so a change that commits never loses its notification and one that rolls back never sends one; idempotent consumers, the payroll compute job, nightly, hourly and five-minute jobs, and an admin view of failed jobs with retry |
+| Background jobs | a worker fed by a transactional outbox, so a change that commits never loses its notification and one that rolls back never sends one; idempotent consumers, the payroll compute job, resume reading, nightly, hourly and five-minute jobs, and an admin view of failed jobs with retry |
 | App | the Command Center home page (with who is out today, your approvals, your balances and the latest announcements), a ⌘K command palette, navigation that follows your role, and admin pages for users and roles, jobs and the email outbox |
 | Platform | FastAPI with [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses, `Idempotency-Key` and `If-Match` on writes, PostgreSQL 18 with pgvector and least-privilege roles, a procrastinate job queue in PostgreSQL, optional Redis, Next.js 16 with the Verve design system, a deterministic seeded company, Docker Compose, and CI that includes browser tests with accessibility checks |
 
@@ -62,6 +65,9 @@ engineered; it is **not tax advice**, and it simplifies in these stated ways:
     and no deduction beyond the ₹75,000 standard deduction.
   - Monthly tax (s.392) spreads the year's projected tax, less what was already deducted, over the
     months left; it is rounded to the rupee. Annual income and tax are rounded to ₹10 (s.516).
+  - The year's income is projected as what was paid so far plus the months left at this month's
+    full pay. A change the rules file dates later in the year, such as a new provident-fund
+    ceiling, reaches the tax from the month it takes effect, and the monthly tax evens out then.
   - Once a person's last day is known, the projection stops at that month. Tax deducted earlier
     beyond the year's tax is not refunded through payroll (the person claims it in their return);
     the months left deduct nothing more.
@@ -95,6 +101,22 @@ engineered; it is **not tax advice**, and it simplifies in these stated ways:
     positive by carrying tax forward);
   - arrears, bonuses, reimbursements and loans;
   - the old regime and the year-end certificate (Form 130).
+
+## The careers page is a sandbox
+Anyone may open `/careers` and apply, so by default (`CAREERS_SANDBOX` unset or true) the form
+keeps the demo safe:
+- Both careers pages say the company is a demo and that nobody reads the applications.
+- The form accepts only addresses at the reserved example domains (`example.com`, `example.net`,
+  `example.org` and their subdomains, and names ending in `.example` or `.test`), so no real
+  person's address enters the system.
+- Requests are limited per client address, per job and per email address, a hidden field catches
+  simple bots, and a bot or a repeat application gets the same answer as a new one.
+- Nothing is emailed: candidates' emails, invites included, wait in the outbox that admins can read.
+
+Every seeded resume is generated at seed time and opens with "SYNTHETIC RESUME. This person and
+their history are fictional.", with fictional employers and no phone number, birth date or
+photo. A real deployment sets `CAREERS_SANDBOX=false` to accept any address, and `COMPANY_NAME` to
+name itself on the careers pages, in offer letters and in candidates' emails.
 
 ## Architecture
 ```mermaid
@@ -182,8 +204,8 @@ docs/        architecture overview and decision records
 | v0.1.0 | Foundations |
 | v0.2.0 | Identity, role-based access, row-level security and the organisation |
 | v0.3.0 | Time, leave and approvals |
-| **v0.4.0** | **Payroll, performance and announcements** (this release) |
-| v0.5.0 | Recruiting, careers page and onboarding |
+| v0.4.0 | Payroll, performance and announcements |
+| **v0.5.0** | **Recruiting, careers page and onboarding** (this release) |
 | v0.6.0 | LLM gateway and knowledge retrieval with citations |
 | v0.7.0 | Vera, the copilot, with human-in-the-loop approvals |
 | v0.8.0 | AI-assisted recruiting and analytics |

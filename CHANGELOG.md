@@ -4,6 +4,92 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-12
+Recruiting, Careers and Onboarding: a public careers page, a hiring pipeline with private
+scorecards and offers, a hire in one transaction, and checklists for everyone joining or leaving.
+
+### Added
+- A public careers page: the open jobs, each with its description and an application form that
+  takes a PDF or Word resume. The form needs no account. It is limited per client address, per
+  job and per email address (`429` with `Retry-After`), a hidden field catches simple bots, and a
+  bot or a repeat application gets exactly the answer a new one gets. With `CAREERS_SANDBOX` on,
+  the default, it accepts only addresses at the reserved example domains, and both pages say the
+  company is a demo.
+- Job openings from draft to closed: a hiring manager or HR drafts one, HR approves it in the
+  inbox (another HR user decides HR's own), and it is then open, on hold or closed, filled or
+  not; closing can reject the candidates left. A manager reads every approved opening and their
+  own drafts.
+- Candidates and applications: one candidate per email address, applications from the careers
+  page, a referral, sourcing or an agency, and a pipeline from Applied through Screening,
+  Interview and Offer to Hired, or Rejected or Withdrawn with a reason code. The API checks every
+  move against one transition table and offers only the moves it allows, and a database trigger
+  refuses any other change of stage. Every move is recorded with who made it.
+- Hiring managers see only their own openings' candidates, and an interviewer only the
+  applications they interview for; row-level security holds this beneath the API.
+- Resumes: an upload is judged by its bytes (a PDF, or a Word document without macros), stored
+  once per content in PostgreSQL, where only the system reads it after the caller's access was
+  checked, and downloaded only as an attachment. Its text is read by a background job in a
+  separate process with time, CPU and memory limits; encrypted, unreadable, image-only and slow
+  files are a status, never an error.
+- Interviews with a panel: the panel is notified, and the candidate's email carries an iCalendar
+  invite (`METHOD:REQUEST`, `METHOD:CANCEL` when cancelled, its `SEQUENCE` rising with each
+  change).
+- Scorecards on five competencies with a recommendation: final once submitted, and hidden from a
+  panelist, HR and admins included, until their own is in.
+- Offers from templates: terms that default to the opening's, a letter written from a Markdown
+  template with every value escaped, one live offer per application, a sent letter the database
+  refuses to change, and acceptance, decline with a reason, or withdrawal. Pay never enters the
+  audit log.
+- The hire in one transaction, from an accepted offer: the employee, their user (no password
+  yet), a pay revision from the offer's CTC, the private record with the candidate's email, the
+  onboarding checklist, the application at Hired and the opening's count, or none of it. The same
+  `Idempotency-Key` replays the answer, and two hires at once give one `201` and one `409`.
+- Onboarding and offboarding checklists from templates (company-wide, by department, by
+  employment type), with tasks for HR, IT, the manager and the person, each due a number of days
+  from the joining or the last working day. A task's owner or HR completes it, and a daily job
+  reminds owners of overdue tasks. An exit starts the leaver's checklist and is refused while the
+  person is hiring manager of an unfinished opening; the night after the last working day, the
+  job that ends the leaver's sign-in also completes their checklist's access task.
+- Notifications and emails when an opening is asked for or decided, an application arrives, an
+  interview is scheduled or cancelled, a scorecard is submitted, an offer is sent or decided,
+  someone is hired, a checklist gives you tasks, and a task runs late. Candidates' emails go to
+  the outbox; nothing is sent.
+- Pages:
+  - Recruiting: job openings with filters and the opening's drawer; a job's pipeline, moved by
+    drag or with the keyboard; the candidate drawer with the profile and other applications, the
+    resume's text, a timeline, interviews, scorecards and the offer; adding a candidate; the hire
+    dialog.
+  - Interviews: yours and everyone's, and an interview's page with your scorecard.
+  - The careers pages, the onboarding board, a checklist's page and the template editor.
+  - The job opening's card in the approvals inbox, with no pay on it.
+- Decision record 016 (uploaded files: checked by content, kept in PostgreSQL, parsed in a
+  separate process).
+
+### Changed
+- The seeded company gains recruiting (ten openings in every state, about 80 candidates with 95
+  applications in every stage, interviews with scorecards, offers and the two offer templates,
+  and generated resumes that each open with a line saying they are synthetic) and onboarding
+  (templates, checklists for recent joiners with some tasks overdue, and offboarding for everyone
+  on notice); `verve seed --if-empty` adds them to a company seeded by an earlier version.
+- The approvals engine also decides job openings.
+- Request bodies are limited before they are read: 6 MiB on upload routes and 1 MiB elsewhere at
+  the API, and 6 MiB at the web app's proxy (`413 payload-too-large`).
+- The payslip's tax explainer says how the year's income is projected: what was paid so far, and
+  the months left at this month's pay.
+- Navigation: Recruiting and Onboarding leave "Arriving next", and the site's header and footer
+  link to Careers.
+- The landing page lights the Recruiting and Onboarding tiles.
+- `.env.example` documents `CAREERS_SANDBOX` and `COMPANY_NAME`.
+- The `e2e` workflow runs two more journeys: the recruiting pipeline, and a careers application
+  followed through interview, scorecard, offer and hire to the first onboarding task.
+
+### Fixed
+- A savepoint inside a block that runs as the system kept the transaction's row-level security
+  settings only until it began: it fell back to the caller's role and cleared break-glass. It now
+  leaves them as they are.
+- A job whose worker stopped is put back in the queue due at the database's present time, so a
+  worker takes it at once even when the API's clock runs ahead of the database's.
+
 ## [0.4.0] - 2026-12-11
 Payroll, Performance and Announcements: payroll computed by a deterministic engine from cited
 rules, with a four-eyes finalize and records the database refuses to change; payslips; reviews,
@@ -246,6 +332,7 @@ Foundations: the platform skeleton that every later release builds on.
   published to GitHub Container Registry from `main`.
 - README, architecture overview, decision records 001, 002, 010 and 013, and a security policy.
 
+[0.5.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.1.0...v0.2.0

@@ -88,6 +88,13 @@ backend/src/verve/
                    anomalies, four-eyes finalize, payslips, bank-account changes
     performance/   review cycles, goals and key results, reviews, the 9-box
     comms/         announcements, their audiences, the publisher, reactions
+    files/         uploads judged by their content, the PostgreSQL file store, downloads, the
+                   text-extraction child process
+    recruiting/    job openings and their approval, candidates and applications, the pipeline and
+                   its transition table, resumes, interviews and invites, scorecards, offers and
+                   letters, the public careers API
+    onboarding/    checklist templates, checklists and their tasks, the hire, offboarding,
+                   reminders
     events/        the transactional outbox
     notifications/ in-app notifications, email preferences, the mock email outbox, the stream
     admin/         the jobs and email outbox views for admins
@@ -102,7 +109,7 @@ backend/migrations Alembic (async): tables, hierarchy and audit triggers, RLS po
 | Settings | pydantic-settings with a profile: `dev`, `test`, `demo` or `prod`. `demo` and `prod` refuse to start without a database URL |
 | Logging | structlog JSON lines with `request_id`; sensitive keys, URL passwords, bearer tokens, JWTs, access tokens and email addresses are redacted before a line is written |
 | Errors | every error is an RFC 9457 `application/problem+json` body: `type` (`urn:verve:problem:<slug>`), `title`, `status`, `detail`, `instance`, `request_id`, and `errors[]` for validation. Unexpected errors return a generic 500 and are logged with their stack trace, never returned |
-| Middleware | a request id on every request and response (`X-Request-ID`), one access-log line per request, and security headers (`nosniff`, no referrer, no framing, a deny-all content security policy, HSTS in deployed profiles) |
+| Middleware | a request id on every request and response (`X-Request-ID`), one access-log line per request, security headers (`nosniff`, no referrer, no framing, a deny-all content security policy, HSTS in deployed profiles), and body limits: a body over its route's limit (6 MiB on upload routes, 1 MiB elsewhere) is refused with `413 payload-too-large` before it is read |
 | Clock and ids | see [Determinism](#determinism) |
 | Database | an async SQLAlchemy engine over psycopg 3 with pre-ping and short timeouts, and one transaction per request |
 | Redis | optional; a connector that reports `ok`, `error` or `disabled`, and counters that fall back to memory when Redis is unreachable |
@@ -187,9 +194,10 @@ machine.
   transaction. A person who manages others or heads a department cannot leave until that is
   handed over, and someone leaving can't take on new reports or a department. Transfers take
   effect from today or an earlier date.
-- **People and their users stay in step.** An exit dated today or earlier deactivates the
-  person's user and ends their sessions (someone on notice keeps signing in until they leave),
-  and a new work email becomes the sign-in email. HR may not change users directly, so these
+- **People and their users stay in step.** An exit dated before today deactivates the
+  person's user and ends their sessions at once. Someone leaving on a later day is on notice and
+  keeps signing in through their last working day; the exits job turns sign-in off that night.
+  A new work email becomes the sign-in email. HR may not change users directly, so these
   steps run as `system` once HR's change has been allowed.
 - **There is always an admin.** Changes that could remove an admin lock the active admins' rows
   first, refuse to take away the last one, and re-read the acting admin's own row, so an admin
@@ -324,6 +332,53 @@ reader, since nobody may see their own placement. A person's timeline
   audience once. Reactions are private: people see counts and their own reaction, never who else
   reacted.
 
+### Recruiting, careers and onboarding (ADR 016)
+- **Job openings** (requisitions) are drafted by a hiring manager or HR and approved by HR through
+  the approvals engine (another HR user decides HR's own), then open, on hold or closed; closing
+  can reject the candidates left. Approved openings are readable by everyone; drafts only by
+  their hiring manager and HR.
+- **Applications** move through one transition table (Applied, Screening, Interview, Offer, Hired,
+  and Rejected or Withdrawn with a reason code of its own family). The API checks each move and
+  offers only the moves it would allow; a database trigger refuses any other change of stage
+  (SQLSTATE `VR002`), and only the hire reaches Hired. Every move is a row in
+  `application_moves`, audited.
+- **Who sees a candidate.** Row-level security gives HR and admins every application; a hiring
+  manager those of their own openings; anyone else only an application they sit on an interview
+  panel for. Scorecards are their writer's: the others of an application appear only once the
+  reader's own seat is submitted, HR and admins included. Offers are HR's alone.
+- **Interviews** notify their panel, and the candidate's email in the outbox carries an iCalendar
+  block (`METHOD:REQUEST`; `METHOD:CANCEL` when cancelled; the `SEQUENCE` rises on every change).
+- **Offers** take their terms from the opening unless HR changes them, and their letter is written
+  from a Markdown template with every merge field escaped. One live offer per application; a sent
+  letter never changes, which a trigger holds. Pay never enters the audit log.
+- **The hire** runs in one transaction from an accepted offer: the employee and their user (no
+  password yet), a pay revision from the offer's CTC, the private record with the candidate's
+  email, the onboarding checklist, the application at Hired and the opening's count (closed when
+  it is filled). A failure at any step leaves none of it, and the same `Idempotency-Key` replays
+  the answer.
+- **Uploaded files** are judged by their bytes, never their name: a PDF needs its header and
+  end-of-file marker, a DOCX must open as a ZIP within limits on entries, size and compression,
+  with no macros and no document type declarations. Files are stored once per SHA-256 in
+  `files`, which only the `system` context reads, after the caller's access to the owning resume
+  was checked; downloads are always attachments with `nosniff` and a sandboxing content security
+  policy. A nightly job deletes files nothing has pointed to for a day.
+- **Resume text** is read by a background job that runs `python -I -m
+  verve.modules.files.extract_child` with the bytes on stdin and a minimal environment, under a
+  10-second wall clock (its process group is killed) and CPU and memory limits, outside any
+  database transaction. Encrypted, unreadable, image-only and slow files are a status on the
+  resume, never an error, and the worker goes on.
+- **The careers API** is public: open jobs and their descriptions, nothing internal, and an apply
+  route that counts every request against limits per client address, per job and per email
+  address, drops a filled honeypot field silently, answers a repeat like a new application, and
+  with `CAREERS_SANDBOX` on accepts only addresses at the reserved example domains.
+- **Checklists** come from templates (company-wide, then by department, by employment type, or
+  both) on a hire or when people are added, and on an exit, with each task's due date counted
+  from the joining or the last working day. A task's owner (a named person, HR, the admins for
+  IT) or HR completes it; a daily job reminds owners of overdue tasks once a day. An exit is
+  refused while the person is hiring manager of an unfinished opening, and the night after the
+  last working day the exits job turns the leaver's sign-in off and completes the checklist's
+  access task in the same transaction.
+
 ### Jobs and events (ADR 011)
 - **The transactional outbox.** A service records an event in `domain_events` in the same
   transaction as the change it describes, so an event exists exactly when its change committed:
@@ -338,14 +393,14 @@ reader, since nobody may see their own placement. A person's timeline
   job, which an admin can retry from the jobs view (the retry is audited).
 - **The job queue** is procrastinate, in its own `procrastinate` schema: jobs are rows in
   PostgreSQL, so there is no separate broker to run and they are backed up with everything else.
-  Periodic jobs, at company times: leave accrual every night at 00:05 (each month is credited once, so a
-  missed night is made up the next day), the year-end expiry on 1 January, closing forgotten
-  punches at 00:15, exits dated today at 00:20, approval reminders every hour (for leave,
-  corrections, payroll runs and bank-account changes), scheduled announcements every 5 minutes,
-  and pruning at
-  03:00 (idempotency keys after a day, published events and succeeded jobs after a week). Every 5
-  minutes, jobs whose worker stopped sending heartbeats go back in the queue. Each job works on the
-  period of the time it was scheduled for, so a late or repeated run is harmless.
+  Periodic jobs, at company times: leave accrual every night at 00:05 (each month is credited once,
+  so a missed night is made up the next day), the year-end expiry on 1 January, closing forgotten
+  punches at 00:15, exits whose last working day has passed at 00:20, approval reminders every hour
+  (for leave, corrections, payroll runs and bank-account changes), scheduled announcements every 5
+  minutes, reminders of overdue onboarding tasks at 09:30, and pruning at 03:00 (idempotency keys
+  and files nothing refers to after a day, published events and succeeded jobs after a week). Every
+  5 minutes, jobs whose worker stopped sending heartbeats go back in the queue. Each job works on
+  the period of the time it was scheduled for, so a late or repeated run is harmless.
 - **Bookkeeping keeps a row's version.** What the system records about its own work, such as the
   day an approval was last reminded, is written with a plain update that leaves the row's
   `version` alone, so it never makes a person's `If-Match` stale. A real change, such as a
@@ -441,12 +496,15 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
   (the local stack) it sends no address rather than one the visitor could have written, and the
   API counts every sign-in against the web server's own address: the per-address limits then
   apply to all visitors together, stricter and never looser.
-- **Pages.** `/login` (a role picker of the demo people, and an email and password form), and
+- **Pages.** `/login` (a role picker of the demo people, and an email and password form), the
+  public careers pages (`/careers` and a job's page with its application form), and
   under `/app`: the Command Center, the people directory and mosaic, profiles, the org chart,
   departments, attendance and the team board, leave and the team calendar, the approvals inbox,
   payroll runs and a run's page for HR (live progress, a sankey of where the money goes,
   department bars, anomalies and the finalize dialog), payslips with a print view, goals, reviews
-  and the 9-box, announcements, the audit log for HR and admins, and users and roles, failed jobs
+  and the 9-box, announcements, recruiting (job openings, a job's pipeline board, the candidate
+  drawer, interviews and scorecards, offers), onboarding (the board, a checklist, the templates),
+  the audit log for HR and admins, and users and roles, failed jobs
   and the email outbox for admins. Navigation and actions follow the signed-in user's
   permissions; the API decides regardless.
 - **Live notifications.** The browser opens `/api/stream` on the web server, which checks the

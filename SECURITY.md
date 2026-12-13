@@ -49,6 +49,29 @@ guardrails, and this list grows with them.
   small department's sums would reveal pay. Bank account numbers are stored only masked, and
   the hash that idempotency keeps of each request is keyed with a secret, so no stored hash
   gives the full number back to someone who tries every value.
+- **Hiring stays with the people hiring.** A hiring manager sees the candidates, resumes,
+  interviews and scorecards of their own requisitions only; other managers see none of them. An
+  interviewer sees only the applications they interview for, and no other scorecard until they
+  submit their own, so the first opinion is their own; HR and admins on a panel wait the same way.
+  Offers and their templates stay with HR. Every stage change is checked against one transition
+  table by the API and again by a database trigger, and recorded with who made it, with a reason
+  code for every rejection or withdrawal.
+- **Onboarding and exits.** Checklists follow the private-record rule, and only a task's owner or
+  HR completes it. The night after a leaver's last working day, a job turns their sign-in off and
+  completes the checklist's "revoke access" task in the same transaction.
+- **Uploaded files are judged by their bytes, not their names** (ADR 016). A resume must really be
+  a PDF or a Word document without macros; anything else is refused, and size limits apply before
+  a request is parsed. Files are stored in PostgreSQL, where only the system context reads them,
+  after the caller's access to the owning resume was checked. Downloads are always attachments
+  with `nosniff` and a sandboxing content security policy, so nothing uploaded renders as a page of
+  Verve's. Text is extracted in a separate process with time and resource limits, which holds no
+  secrets and no database connection.
+- **The public careers form** needs no account and shows nothing internal: no hiring manager,
+  counts or employee ids. It is limited per client address, per job and per email address (429
+  with `Retry-After`), a hidden field catches simple bots, and a bot or a repeat application gets
+  exactly the answer a new one gets. With `CAREERS_SANDBOX` on, the default, the form accepts only
+  addresses at reserved example domains, so no real person's address enters a demo, and both
+  careers pages say so.
 - **The database guards the rules that matter most.** Leave balances live in an insert-only
   ledger that the runtime role can add to but never change; an exclusion constraint refuses
   overlapping leave even for requests sent at the same moment; and the runtime role cannot
