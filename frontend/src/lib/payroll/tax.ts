@@ -50,7 +50,7 @@ export function taxSums(tax: TaxView, fy: string): TaxSum[] {
       id: "income",
       title: `Your income for ${fy}`,
       lines: [
-        { id: "projected", label: "Projected income for the year", amount: tax.projectedIncome, sign: null },
+        { id: "projected", label: "Projected income: paid so far, and the months left at this month's pay", amount: tax.projectedIncome, sign: null },
         { id: "standard", label: "Standard deduction", amount: tax.standardDeduction, sign: "minus" },
         { id: "taxable", label: "Taxable income", amount: tax.taxableIncome, sign: null, total: true },
       ],

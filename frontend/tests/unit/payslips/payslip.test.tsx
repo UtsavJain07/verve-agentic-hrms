@@ -33,7 +33,7 @@ describe("income tax in plain words", () => {
     const [income, tax] = taxSums(TAX, "2026-27");
     expect(income!.title).toBe("Your income for 2026-27");
     expect(income!.lines.map((line) => `${line.sign ?? ""}${line.label}`)).toEqual([
-      "Projected income for the year",
+      "Projected income: paid so far, and the months left at this month's pay",
       "minusStandard deduction",
       "Taxable income",
     ]);
