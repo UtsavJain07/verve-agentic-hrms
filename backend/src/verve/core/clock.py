@@ -3,11 +3,18 @@
 Application code never reads the system time directly, and SQL never calls `now()`: both ask
 the `Clock`. A frozen clock starts at a fixed anchor date, so tests, recordings and evals see the
 same dates on every run, and "next week" or "this month's payroll" always mean the same days.
+
+Business time is the `Clock`'s. What happens on the wire runs on real seconds whatever the
+business date is: a model provider's minute and daily quotas, its circuit breakers and the waits
+between retries read a `Ticker` instead. `SystemClock` and `SystemTicker` are the only readers
+of real time.
 """
 
+import asyncio
 import threading
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from time import monotonic as monotonic_seconds
 from typing import Annotated, Final, Protocol, cast
 from zoneinfo import ZoneInfo
 
@@ -81,6 +88,35 @@ class FrozenClock:
             raise ValueError("a frozen clock only moves forward")
         with self._lock:
             self._instant += delta
+
+
+class Ticker(Protocol):
+    """Source of real time for what happens on the wire, even while business time is frozen."""
+
+    def monotonic(self) -> float:
+        """Return seconds from an arbitrary start; the value never goes back."""
+
+    def utc_day(self) -> date:
+        """Return today's date in UTC, the day a provider's daily limits count."""
+
+    async def sleep(self, seconds: float) -> None:
+        """Wait `seconds` (nothing for zero or less)."""
+
+
+class SystemTicker:
+    """The real ticker."""
+
+    def monotonic(self) -> float:
+        """Return the system's monotonic time in seconds."""
+        return monotonic_seconds()
+
+    def utc_day(self) -> date:
+        """Return today's date in UTC."""
+        return datetime.now(UTC).date()
+
+    async def sleep(self, seconds: float) -> None:
+        """Wait `seconds` of real time."""
+        await asyncio.sleep(max(seconds, 0.0))
 
 
 def unix_ms(instant: datetime) -> int:

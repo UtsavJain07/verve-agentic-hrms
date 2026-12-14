@@ -74,8 +74,8 @@ async def test_ready_with_the_app_role_and_redis(
         "status": "ok",
         "latency_ms": None,
         "detail": None,
-        "current": "0018",
-        "head": "0018",
+        "current": "0022",
+        "head": "0022",
     }
     assert checks["redis"]["status"] == "ok"
     jobs = checks["jobs"]

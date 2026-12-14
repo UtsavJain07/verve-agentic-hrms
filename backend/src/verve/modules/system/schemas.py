@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from verve.core.config import AppProfile, LlmMode
+from verve.core.config import AppProfile, LlmMode, RecordSource
 from verve.core.schemas import Instant
 
 
@@ -118,17 +118,33 @@ class ClockInfo(BaseModel):
     timezone: str
 
 
+class AiInfo(BaseModel):
+    """How the AI features reach their models, for the notes the pages show beside answers.
+
+    Attributes:
+        mode: How the gateway reaches models: `fake` answers come from demo models, `replay`
+            ones from recordings.
+        record_source: Who answers a call that is not recorded yet, while recording.
+        reranker_enabled: Whether search reranks its candidates.
+    """
+
+    mode: LlmMode
+    record_source: RecordSource
+    reranker_enabled: bool
+
+
 class MetaResponse(BaseModel):
-    """What is running: build, profile and clock.
+    """What is running: build, profile, clock and AI models.
 
     Attributes:
         name: The product name.
         version: The API version.
         commit: The git commit of the build.
         profile: The settings profile.
-        llm_mode: How the LLM gateway reaches models.
+        llm_mode: How the AI gateway reaches models (also `ai.mode`).
         api_version: The REST API version in the URL.
         clock: The application clock.
+        ai: How the AI features reach their models.
     """
 
     name: str
@@ -138,3 +154,4 @@ class MetaResponse(BaseModel):
     llm_mode: LlmMode
     api_version: str
     clock: ClockInfo
+    ai: AiInfo

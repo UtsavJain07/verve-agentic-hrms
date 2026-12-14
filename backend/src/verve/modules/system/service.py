@@ -28,6 +28,7 @@ from verve.core.clock import COMPANY_TZ, Clock, FrozenClock
 from verve.core.config import Settings
 from verve.core.redis import RedisPing
 from verve.modules.system.schemas import (
+    AiInfo,
     CheckResult,
     CheckStatus,
     ClockInfo,
@@ -313,7 +314,7 @@ def _jobs(
 
 
 def build_meta(settings: Settings, clock: Clock) -> MetaResponse:
-    """Describe the running build, its profile and its clock."""
+    """Describe the running build, its profile, its clock and how it reaches the AI models."""
     return MetaResponse(
         name="Verve",
         version=__version__,
@@ -326,6 +327,11 @@ def build_meta(settings: Settings, clock: Clock) -> MetaResponse:
             now=clock.now(),
             today=clock.today(),
             timezone=COMPANY_TZ.key,
+        ),
+        ai=AiInfo(
+            mode=settings.llm_mode,
+            record_source=settings.llm_record_source,
+            reranker_enabled=settings.reranker_enabled,
         ),
     )
 

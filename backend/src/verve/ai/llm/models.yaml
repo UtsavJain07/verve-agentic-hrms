@@ -1,0 +1,105 @@
+# The models the gateway may call. Read and checked at startup (`registry.load_registry`).
+#
+# Limits are the free plans' (Groq per model; Workers AI per account for neurons). Each model's
+# `limits_source` says where its limits were read and when; a provider's rate-limit headers may
+# lower them for a running process, never raise them. Prices are the paid plans' per million
+# input tokens, for the usage card's cost-equivalent; `null` where no price is recorded yet.
+version: 1
+
+providers:
+  groq:
+    kind: openai_compatible
+    base_url: "https://api.groq.com/openai/v1"
+  workers_ai:
+    kind: workers_ai
+    base_url: "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run"
+    # The whole account's neurons a day, counted from 00:00 UTC.
+    daily_neurons: 10000
+  fake:
+    kind: fake
+
+models:
+  - id: openai/gpt-oss-20b
+    provider: groq
+    context_window: 131072
+    limits: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
+    limits_source: "research 2026-12-09"
+    capabilities: {tools: true, json_schema: strict, streaming: true}
+    reasoning_effort: low
+    price_per_million_usd: null
+  - id: openai/gpt-oss-120b
+    provider: groq
+    context_window: 131072
+    limits: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
+    limits_source: "research 2026-12-09"
+    capabilities: {tools: true, json_schema: strict, streaming: true}
+    reasoning_effort: low
+    price_per_million_usd: null
+  - id: qwen/qwen3.8-27b
+    provider: groq
+    context_window: 131072
+    limits: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
+    limits_source: "Groq rate-limits page 2026-12-12, plan to confirm"
+    capabilities: {tools: true, json_schema: object, streaming: true}
+    price_per_million_usd: null
+  # Listed for the versions that call them; disabled until their limits are recorded.
+  - id: meta-llama/llama-prompt-guard-2-86m
+    provider: groq
+    enabled: false
+    context_window: 512
+    limits_source: unrecorded
+  - id: openai/gpt-oss-safeguard-20b
+    provider: groq
+    enabled: false
+    context_window: 131072
+    limits_source: unrecorded
+    capabilities: {tools: false, json_schema: strict, streaming: true}
+  - id: "@cf/baai/bge-small-en-v1.5"
+    provider: workers_ai
+    operation: embed
+    dimensions: 384
+    pooling: cls
+    max_input_tokens: 512
+    neurons_per_million_tokens: 1841
+    limits: {rpm: 3000}
+    limits_source: "Cloudflare model pages 2026-12-12"
+    price_per_million_usd: 0.0202
+  - id: "@cf/baai/bge-reranker-base"
+    provider: workers_ai
+    operation: rerank
+    max_input_tokens: 512
+    neurons_per_million_tokens: 283
+    # The model's page calls the output a score without saying it is mapped to [0, 1]; the
+    # first live recording settles whether this stays `sigmoid` or becomes `none`.
+    score_transform: sigmoid
+    limits: {rpm: 2000}
+    limits_source: "Cloudflare model pages 2026-12-12"
+    price_per_million_usd: 0.00311
+  # The fake provider: deterministic stand-ins that need no account (`LLM_MODE=fake`).
+  - id: fake/extractive-v1
+    provider: fake
+    operation: chat
+    capabilities: {tools: true, json_schema: strict, streaming: true}
+  - id: fake/hash-384-v1
+    provider: fake
+    operation: embed
+    dimensions: 384
+  - id: fake/lexical-v1
+    provider: fake
+    operation: rerank
+
+# The models of each tier, in the order a call tries them. The judge tier has no model yet: no
+# live judge runs in this version, so a call to it fails as having nothing to call.
+tiers:
+  fast: [openai/gpt-oss-20b, qwen/qwen3.8-27b]
+  strong: [openai/gpt-oss-120b, qwen/qwen3.8-27b]
+  guard: [meta-llama/llama-prompt-guard-2-86m]
+  safety: [openai/gpt-oss-safeguard-20b]
+  embed: ["@cf/baai/bge-small-en-v1.5"]
+  rerank: ["@cf/baai/bge-reranker-base"]
+
+# Background and eval calls together use at most 60% of each daily limit.
+interactive_reserve: 0.40
+timeouts_seconds: {chat: 30, first_token: 15, embed: 20, rerank: 10}
+retries: {max: 2, retry_after_max: 10, backoff_base: 0.5, backoff_cap: 4}
+breaker: {failures: 5, open_seconds: 30}

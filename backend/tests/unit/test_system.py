@@ -11,7 +11,7 @@ from sqlalchemy.exc import OperationalError
 from testkit import AppRunner, LogCapture, SettingsMaker
 from verve import __version__
 from verve.core.clock import FrozenClock, SystemClock
-from verve.core.config import LlmMode
+from verve.core.config import LlmMode, RecordSource
 from verve.core.redis import RedisPing, RedisStatus
 from verve.main import create_app
 from verve.modules.system import service
@@ -111,7 +111,7 @@ async def test_ready_without_a_database_is_not_ready(client: httpx.AsyncClient) 
                 "latency_ms": None,
                 "detail": "database unavailable",
                 "current": None,
-                "head": "0018",
+                "head": "0022",
             },
             "redis": {"status": "disabled", "latency_ms": None, "detail": "not configured"},
             "jobs": {
@@ -142,6 +142,7 @@ async def test_meta_describes_the_build_and_the_frozen_clock(client: httpx.Async
             "today": "2026-10-26",
             "timezone": "Asia/Kolkata",
         },
+        "ai": {"mode": "live", "record_source": "live", "reranker_enabled": True},
     }
 
 
@@ -158,6 +159,40 @@ async def test_meta_in_dev_shows_real_time_and_the_commit(
     assert body["llm_mode"] == "fake"
     assert body["clock"]["frozen"] is False
     assert body["clock"]["now"].endswith("Z")
+
+
+@pytest.mark.parametrize(
+    ("values", "ai"),
+    [
+        (
+            {"llm_mode": LlmMode.FAKE},
+            {"mode": "fake", "record_source": "live", "reranker_enabled": True},
+        ),
+        (
+            {
+                "llm_mode": LlmMode.REPLAY_OR_RECORD,
+                "llm_record_source": RecordSource.FAKE,
+                "app_anchor_date": date(2026, 10, 26),
+                "reranker_enabled": False,
+            },
+            {"mode": "replay_or_record", "record_source": "fake", "reranker_enabled": False},
+        ),
+    ],
+    ids=["demo-models", "recording-from-the-fake"],
+)
+async def test_meta_says_how_the_ai_features_reach_their_models(
+    make_settings: SettingsMaker,
+    run_app: AppRunner,
+    values: dict[str, object],
+    ai: dict[str, object],
+) -> None:
+    app = create_app(make_settings(**values))
+
+    async with run_app(app) as client:
+        body = (await client.get("/api/v1/meta")).json()
+
+    assert body["ai"] == ai
+    assert body["llm_mode"] == ai["mode"]
 
 
 def test_build_meta_reports_a_real_clock_as_not_frozen(make_settings: SettingsMaker) -> None:

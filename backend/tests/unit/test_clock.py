@@ -1,15 +1,20 @@
-"""The application clock and the anchor file."""
+"""The application clock, the real-time ticker and the anchor file."""
 
+import asyncio
+import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from testkit.timing import budget
 from verve.core.clock import (
     COMPANY_TZ,
     UNIX_EPOCH,
     FrozenClock,
     SystemClock,
+    SystemTicker,
+    Ticker,
     clock_from_settings,
     load_anchor_date,
     unix_ms,
@@ -89,6 +94,30 @@ def test_system_clock_reads_real_time() -> None:
     assert before <= now <= after
     assert now.tzinfo is UTC
     assert today in {before.astimezone(COMPANY_TZ).date(), after.astimezone(COMPANY_TZ).date()}
+
+
+def test_the_system_ticker_reads_real_time_whatever_the_business_date() -> None:
+    ticker: Ticker = SystemTicker()
+
+    first, second = ticker.monotonic(), ticker.monotonic()
+    before = datetime.now(UTC).date()
+    day = ticker.utc_day()
+    after = datetime.now(UTC).date()
+
+    assert second >= first
+    assert abs(first - time.monotonic()) < 60
+    assert day in {before, after}
+
+
+async def test_the_system_ticker_sleeps_real_seconds_and_never_a_negative_wait() -> None:
+    ticker = SystemTicker()
+    started = time.monotonic()
+
+    await ticker.sleep(0.02)
+    await ticker.sleep(-5)
+    await asyncio.wait_for(ticker.sleep(0), timeout=budget(1.0))
+
+    assert time.monotonic() - started >= 0.02
 
 
 def test_unix_ms() -> None:

@@ -4,8 +4,10 @@
 # Usage: infra/scripts/init-env.sh [target-file]      (default: .env)
 #
 # An existing file is never overwritten: values already in it are kept, and only the keys a newer
-# version needs are appended (so a .env from an earlier release keeps working). Ports and the
-# compose project name can be chosen through the environment, for example:
+# version needs are appended (so a .env from an earlier release keeps working). A new file talks
+# to the fake AI models (LLM_MODE=fake), so a fresh clone works without any account; an existing
+# file keeps whatever mode it has. Ports and the compose project name can be chosen through the
+# environment, for example:
 #   COMPOSE_PROJECT_NAME=verve-2 VERVE_WEB_PORT=3100 infra/scripts/init-env.sh
 set -eu
 
@@ -69,6 +71,7 @@ POSTGRES_PASSWORD=$postgres_password
 VERVE_OWNER_PASSWORD=$owner_password
 VERVE_APP_PASSWORD=$app_password
 APP_PROFILE=dev
+LLM_MODE=fake
 DATABASE_URL=postgresql://verve_app:$app_password@localhost:$db_port/verve
 REDIS_URL=redis://localhost:$redis_port/0
 API_BASE_URL=http://localhost:$api_port

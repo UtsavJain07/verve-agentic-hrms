@@ -2,10 +2,10 @@
 
 `create_app()` wires settings, logging, the clock, ids, credentials, middleware, error handlers
 and routes. The lifespan loads the payroll rules, refusing to start if a rules file is invalid,
-then creates the database engine, the Redis connector and the realtime broker; all connect
-lazily, so the API starts, and reports itself not ready, while the database is down. When the
-database is up, the lifespan first checks that the API's role cannot bypass row-level security,
-and refuses to start if it can.
+then creates the database engine, the Redis connector, the realtime broker and the AI gateway
+(unless one was handed to `create_app`); all connect lazily, so the API starts, and reports
+itself not ready, while the database is down. When the database is up, the lifespan first checks
+that the API's role cannot bypass row-level security, and refuses to start if it can.
 
 Background jobs run in a separate process, `verve worker`; the API only records events.
 """
@@ -22,6 +22,8 @@ from fastapi.routing import APIRoute
 from pydantic import SecretStr
 
 from verve import __version__
+from verve.ai.llm import Gateway, gateway_from_settings
+from verve.ai.llm.router import router as ai_usage_router
 from verve.core.broker import broker_for
 from verve.core.clock import Clock, clock_from_settings
 from verve.core.config import Settings
@@ -36,7 +38,7 @@ from verve.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from verve.core.payroll_rules import load_payroll_rules
-from verve.core.ratelimit import LoginLimiter, RateLimiter
+from verve.core.ratelimit import LoginLimiter, RateLimiter, limiter_clock
 from verve.core.redis import RedisConnector
 from verve.core.security import PasswordHasher
 from verve.modules.admin.router import router as jobs_admin_router
@@ -47,6 +49,8 @@ from verve.modules.dashboard.router import router as dashboard_router
 from verve.modules.files.limits import UPLOAD_BODY_LIMIT
 from verve.modules.identity.admin_router import router as admin_router
 from verve.modules.identity.router import router as auth_router
+from verve.modules.knowledge.ask_router import router as policy_answers_router
+from verve.modules.knowledge.router import router as knowledge_router
 from verve.modules.leave.router import availability_router
 from verve.modules.leave.router import router as leave_router
 from verve.modules.notifications.router import STREAM_LIFETIME
@@ -101,9 +105,21 @@ API_ROUTERS: Final = (
     careers_router,
     onboarding_router,
     hire_router,
+    knowledge_router,
+    policy_answers_router,
+    ai_usage_router,
 )
-# The routes that take a file (multipart), so a larger body; every other route takes 1 MiB.
-UPLOAD_ROUTES: Final = frozenset({"add_application", "upload_resume", "apply_for_job"})
+# The routes that take a file (multipart), so a larger body; every other route takes 1 MiB. A
+# name counts once a route has it.
+UPLOAD_ROUTES: Final = frozenset(
+    {
+        "add_application",
+        "upload_resume",
+        "apply_for_job",
+        "create_document",
+        "upload_document_version",
+    }
+)
 
 log = structlog.get_logger(__name__)
 
@@ -119,7 +135,11 @@ class VerveAPI(FastAPI):
 
 
 def create_app(
-    settings: Settings | None = None, *, clock: Clock | None = None, ids: IdFactory | None = None
+    settings: Settings | None = None,
+    *,
+    clock: Clock | None = None,
+    ids: IdFactory | None = None,
+    gateway: Gateway | None = None,
 ) -> FastAPI:
     """Create the API.
 
@@ -127,6 +147,8 @@ def create_app(
         settings: The settings; read from the environment when omitted.
         clock: The clock; derived from the settings when omitted.
         ids: The id factory; derived from the settings and the clock when omitted.
+        gateway: The AI gateway, which stays the caller's to close; when omitted, the lifespan
+            builds one from the settings and closes it.
 
     Returns:
         The application, ready for uvicorn or a test client.
@@ -145,14 +167,17 @@ def create_app(
     )
     app.state.settings = settings
     app.state.clock = clock
+    app.state.injected_gateway = gateway
+    app.state.gateway = gateway
     app.state.ids = ids if ids is not None else ids_from_settings(settings, clock, "api")
     # Without JWT_SECRET (allowed in dev and test only) a random key signs this process's tokens.
     app.state.jwt_secret = settings.jwt_secret or SecretStr(
         secrets.token_urlsafe(EPHEMERAL_SECRET_BYTES)
     )
     app.state.password_hasher = PasswordHasher()
-    app.state.login_limiter = LoginLimiter.for_redis(RedisConnector(None), clock)
-    app.state.rate_limiter = RateLimiter.for_redis(RedisConnector(None), clock)
+    limits_clock = limiter_clock(settings.app_profile, clock)
+    app.state.login_limiter = LoginLimiter.for_redis(RedisConnector(None), limits_clock)
+    app.state.rate_limiter = RateLimiter.for_redis(RedisConnector(None), limits_clock)
     register_error_handlers(app)
     # Starlette runs the last-added middleware first: security headers wrap everything,
     # including the 500 response the request context middleware may send, and the body limit
@@ -230,14 +255,20 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             raise
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     app.state.redis = RedisConnector(redis_url)
-    app.state.login_limiter = LoginLimiter.for_redis(app.state.redis, app.state.clock)
-    app.state.rate_limiter = RateLimiter.for_redis(app.state.redis, app.state.clock)
+    limits_clock = limiter_clock(settings.app_profile, app.state.clock)
+    app.state.login_limiter = LoginLimiter.for_redis(app.state.redis, limits_clock)
+    app.state.rate_limiter = RateLimiter.for_redis(app.state.redis, limits_clock)
     # Streams listen on a direct connection: a pooler in transaction mode would drop the LISTEN.
     direct_url = settings.database_url_direct or settings.database_url
     app.state.broker = broker_for(
         redis_url=redis_url, database_url=direct_url.get_secret_value() if direct_url else None
     )
     app.state.stream_lifetime = STREAM_LIFETIME
+    injected: Gateway | None = app.state.injected_gateway
+    gateway = injected or gateway_from_settings(
+        settings, sessions=app.state.sessions, redis=app.state.redis
+    )
+    app.state.gateway = gateway
     if settings.run_worker_in_process:
         log.warning(
             "run_worker_in_process_ignored",
@@ -257,10 +288,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         redis_configured=redis_url is not None,
         migrations_head=head,
         payroll_rules=list(app.state.payroll_rules.years),
+        llm_mode=settings.llm_mode,
     )
     try:
         yield
     finally:
+        # A gateway handed to `create_app` is its caller's to close.
+        if injected is None:
+            await gateway.aclose()
         await app.state.broker.aclose()
         await app.state.redis.aclose()
         if engine is not None:

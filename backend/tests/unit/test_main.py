@@ -4,6 +4,7 @@ import random
 import secrets
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -11,12 +12,34 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from testkit import AppRunner, LogCapture, SettingsMaker
+from verve import main
+from verve.ai.llm import Gateway, GatewayDep
+from verve.ai.llm.router import router as ai_usage_router
 from verve.core.clock import FrozenClock
-from verve.core.config import AppProfile
+from verve.core.config import AppProfile, LlmMode, Settings
 from verve.core.ids import IdFactory
 from verve.core.payroll_rules import PayrollRulesDep
 from verve.main import client_openapi, create_app
+from verve.modules.knowledge.ask_router import router as policy_answers_router
+from verve.modules.knowledge.router import router as knowledge_router
 from verve.modules.payroll.rules import RulesError
+
+
+class ClosedCount:
+    """Counts how often a gateway was closed."""
+
+    def __init__(self) -> None:
+        self.closed = 0
+
+    async def aclose(self) -> None:
+        self.closed += 1
+
+
+def watched_gateway(monkeypatch: pytest.MonkeyPatch) -> tuple[Gateway, ClosedCount]:
+    """A gateway on the fake provider whose closing is counted."""
+    gateway, count = Gateway.fake(), ClosedCount()
+    monkeypatch.setattr(gateway, "aclose", count.aclose)
+    return gateway, count
 
 
 def test_without_settings_the_app_reads_the_environment() -> None:
@@ -74,7 +97,7 @@ async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0018"
+    assert started["migrations_head"] == "0022"
     assert started["clock_frozen"] is False
     assert started["payroll_rules"] == []
 
@@ -160,6 +183,76 @@ async def test_the_api_refuses_to_start_with_an_invalid_rules_file(
     assert invalid["detail"] == str(refused.value)
     assert invalid["folder"] == str(tmp_path)
     assert not logs.events("api_started")
+
+
+async def test_the_lifespan_builds_the_gateway_from_the_settings_and_closes_it(
+    make_settings: SettingsMaker,
+    anchor: date,
+    run_app: AppRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    logs: LogCapture,
+) -> None:
+    gateway, count = watched_gateway(monkeypatch)
+    built: list[dict[str, Any]] = []
+
+    def from_settings(settings: Any, **parts: Any) -> Gateway:
+        built.append({"settings": settings, **parts})
+        return gateway
+
+    monkeypatch.setattr(main, "gateway_from_settings", from_settings)
+    settings = make_settings(
+        app_profile=AppProfile.TEST, app_anchor_date=anchor, llm_mode=LlmMode.FAKE
+    )
+    app = create_app(settings)
+    logs.start()
+
+    async with run_app(app):
+        assert app.state.gateway is gateway
+        assert count.closed == 0
+
+    assert count.closed == 1
+    assert built == [{"settings": settings, "sessions": None, "redis": app.state.redis}]
+    (started,) = logs.events("api_started")
+    assert started["llm_mode"] == "fake"
+
+
+async def test_an_injected_gateway_is_used_and_left_to_its_owner(
+    settings: Settings, run_app: AppRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway, count = watched_gateway(monkeypatch)
+    app = create_app(settings, gateway=gateway)
+
+    async with run_app(app):
+        assert app.state.gateway is gateway
+
+    assert count.closed == 0
+
+
+async def test_routes_reach_the_apps_gateway(settings: Settings, run_app: AppRunner) -> None:
+    app = create_app(settings.model_copy(update={"llm_mode": LlmMode.FAKE}))
+
+    @app.get("/gateway-probe")
+    async def gateway_probe(gateway: GatewayDep) -> dict[str, str | None]:
+        return {"embedding": gateway.embedding_model(), "reranker": gateway.reranker_model()}
+
+    async with run_app(app) as client:
+        response = await client.get("/gateway-probe")
+
+    assert response.json() == {"embedding": "fake/hash-384-v1", "reranker": "fake/lexical-v1"}
+
+
+def test_the_knowledge_and_ai_usage_routers_are_registered_with_their_prefixes() -> None:
+    assert all(
+        router in main.API_ROUTERS
+        for router in (knowledge_router, policy_answers_router, ai_usage_router)
+    )
+    assert (knowledge_router.prefix, knowledge_router.tags) == ("/knowledge", ["knowledge"])
+    assert (policy_answers_router.prefix, policy_answers_router.tags) == (
+        "/knowledge",
+        ["knowledge"],
+    )
+    assert (ai_usage_router.prefix, ai_usage_router.tags) == ("/admin/ai-usage", ["admin"])
+    assert {"create_document", "upload_document_version"} <= main.UPLOAD_ROUTES
 
 
 def test_the_client_schema_keeps_api_and_health_paths_only(app: FastAPI) -> None:

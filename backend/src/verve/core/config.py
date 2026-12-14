@@ -6,8 +6,12 @@ Each process reads only what it needs:
 - `WorkerSettings` for `verve worker`, which runs the job queue and the outbox relay,
 - `PayrollRulesSettings` for `verve payroll check-rules` (the API and the worker read it too),
 - `OwnerSettings` for `verve migrate`, which runs as the schema owner,
-- `MaintenanceSettings` for `verve seed` and `verve users`, which also need the clock settings,
+- `MaintenanceSettings` for `verve seed`, `verve users` and `verve knowledge`, which also need the
+  clock settings,
 - `AdminSettings` for `verve db bootstrap`, which creates the database roles.
+
+The API, the worker and the maintenance commands also read `LlmSettings`: how the AI gateway
+reaches its models (the seed embeds the policy documents through it).
 
 The same `.env` also feeds docker compose and Make, so unknown keys are ignored, and empty values
 count as unset so that a copy of `.env.example` falls back to the defaults.
@@ -17,11 +21,20 @@ import datetime as dt
 import os
 from datetime import timedelta
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated, Final, Self, cast
 
 from dotenv import dotenv_values
 from fastapi import Depends, Request
-from pydantic import AfterValidator, DirectoryPath, Field, SecretStr, model_validator
+from pydantic import (
+    AfterValidator,
+    DirectoryPath,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,7 +48,13 @@ class AppProfile(StrEnum):
 
 
 class LlmMode(StrEnum):
-    """How the LLM gateway reaches models. Until the gateway exists it only freezes the clock."""
+    """How the AI gateway reaches its models.
+
+    `live` calls the providers; `record` calls them and writes every call to the recordings;
+    `replay` answers from the recordings only; `replay_or_record` replays what is recorded and
+    records the rest; `fake` answers with the deterministic fake provider, which needs no account.
+    Recording and replay also freeze the clock, so recorded requests hold the same dates.
+    """
 
     LIVE = "live"
     RECORD = "record"
@@ -44,9 +63,26 @@ class LlmMode(StrEnum):
     FAKE = "fake"
 
 
+class RecordSource(StrEnum):
+    """Who answers a call that is not recorded yet while recording: the providers or the fake."""
+
+    LIVE = "live"
+    FAKE = "fake"
+
+
 FROZEN_CLOCK_LLM_MODES: Final = frozenset(
     {LlmMode.RECORD, LlmMode.REPLAY, LlmMode.REPLAY_OR_RECORD}
 )
+# Injected faults, and recordings the fake provider makes, belong to development and tests.
+LLM_DEV_PROFILES: Final = frozenset({AppProfile.DEV, AppProfile.TEST})
+DEFAULT_CASSETTE_DIR: Final = Path("evals/cassettes")
+DEFAULT_CASSETTE_SUITE: Final = "e2e"
+# A suite is a folder name: lower-case words joined by hyphens, such as `rag-dev`.
+CASSETTE_SUITE_PATTERN: Final = r"^[a-z0-9]+(-[a-z0-9]+)*$"
+CASSETTE_SUITE_MAX: Final = 40
+DEFAULT_USER_DAILY_TOKENS: Final = 60_000
+# The demo keeps a global daily cap on model tokens unless one is configured.
+DEMO_GLOBAL_DAILY_TOKENS: Final = 120_000
 # Deployed profiles need a database and a fixed JWT secret (a random one would end every session
 # on restart and differ between worker processes).
 DEPLOYED_PROFILES: Final = frozenset({AppProfile.DEMO, AppProfile.PROD})
@@ -63,6 +99,13 @@ ANCHOR_REQUIRED_MESSAGE: Final = (
 )
 DATABASE_REQUIRED_MESSAGE: Final = "DATABASE_URL is required when APP_PROFILE is demo or prod."
 JWT_KEY_REQUIRED_MESSAGE: Final = "JWT_SECRET is required when APP_PROFILE is demo or prod."
+FAULTS_REFUSED_MESSAGE: Final = (
+    "LLM_FAULTS is for development and tests only: unset it when APP_PROFILE is demo or prod."
+)
+FAKE_RECORDINGS_REFUSED_MESSAGE: Final = (
+    "LLM_RECORD_SOURCE=fake is for development and tests only: use live (the default) when "
+    "APP_PROFILE is demo or prod."
+)
 
 # HMAC keys shorter than the SHA-256 output weaken the signature they protect.
 MIN_SECRET_LENGTH: Final = 32
@@ -165,8 +208,84 @@ class PayrollRulesSettings(CommonSettings):
     payroll_rules_dir: DirectoryPath | None = None
 
 
-class Settings(ClockSettings, PayrollRulesSettings):
+class LlmSettings(ClockSettings):
+    """How a process reaches the AI models: the gateway's providers, recordings and budgets.
+
+    The keys are used only in `live`, and in `record` and `replay_or_record` while the live
+    providers answer what is not recorded yet; `replay` and `fake` need none.
+
+    Attributes:
+        groq_api_key: Groq's API key, for chat. Unset in `live` means chat is not configured:
+            answers degrade at once, without a network call.
+        cloudflare_account_id: The Cloudflare account whose Workers AI embeds and reranks; it
+            appears only in request URLs, never in a log.
+        cloudflare_api_token: A Cloudflare API token limited to Workers AI.
+        llm_cassette_dir: The folder of the recorded model calls, relative to the working
+            directory unless absolute.
+        llm_cassette_suite: The suite of recordings read first and recorded into, such as `e2e`;
+            the `corpus` suite is always read too.
+        llm_record_source: Who answers a call that is not recorded yet in `record` and
+            `replay_or_record`; `fake` only in dev and test.
+        llm_faults: Faults to inject into model calls, such as `rerank:500;chat.strong:429:5`;
+            dev and test only.
+        reranker_enabled: Whether search reranks its candidates; off, it keeps the fused ranking.
+        ai_daily_budget_user_tokens: The model tokens one person's questions may use in a UTC day.
+        ai_daily_budget_global_tokens: The model tokens everyone's questions may use in a UTC
+            day; unset means no such cap, except in the demo profile, which keeps 120,000.
+    """
+
+    groq_api_key: SecretStr | None = None
+    cloudflare_account_id: SecretStr | None = None
+    cloudflare_api_token: SecretStr | None = None
+    llm_cassette_dir: Path = DEFAULT_CASSETTE_DIR
+    llm_cassette_suite: str = Field(
+        default=DEFAULT_CASSETTE_SUITE,
+        max_length=CASSETTE_SUITE_MAX,
+        pattern=CASSETTE_SUITE_PATTERN,
+    )
+    llm_record_source: RecordSource = RecordSource.LIVE
+    llm_faults: str | None = None
+    reranker_enabled: bool = True
+    ai_daily_budget_user_tokens: int = Field(default=DEFAULT_USER_DAILY_TOKENS, gt=0)
+    # Checked even when left unset, so the demo profile can fill in its cap.
+    ai_daily_budget_global_tokens: int | None = Field(default=None, gt=0, validate_default=True)
+
+    @field_validator(
+        "groq_api_key", "cloudflare_account_id", "cloudflare_api_token", "llm_faults", mode="before"
+    )
+    @classmethod
+    def _blank_is_unset(cls, value: object) -> object:
+        # The environment's empty values are ignored already; a blank value given in code, or
+        # one of spaces only, means unset as well rather than a key that cannot work.
+        text = value.get_secret_value() if isinstance(value, SecretStr) else value
+        return None if isinstance(text, str) and not text.strip() else value
+
+    @field_validator("ai_daily_budget_global_tokens", mode="after")
+    @classmethod
+    def _demo_keeps_a_global_cap(cls, value: int | None, info: ValidationInfo) -> int | None:
+        # The profile is validated first: it belongs to every process's settings.
+        if value is None and info.data.get("app_profile") is AppProfile.DEMO:
+            return DEMO_GLOBAL_DAILY_TOKENS
+        return value
+
+    @model_validator(mode="after")
+    def _check_llm_profile_rules(self) -> Self:
+        if self.app_profile in LLM_DEV_PROFILES:
+            return self
+        refused = []
+        if self.llm_faults is not None:
+            refused.append(FAULTS_REFUSED_MESSAGE)
+        if self.llm_record_source is RecordSource.FAKE:
+            refused.append(FAKE_RECORDINGS_REFUSED_MESSAGE)
+        if refused:
+            raise ValueError(" ".join(refused))
+        return self
+
+
+class Settings(LlmSettings, PayrollRulesSettings):
     """Settings of the API process.
+
+    It also reads the AI gateway's settings (see `LlmSettings`).
 
     Attributes:
         app_commit: Short git commit of the build, shown by `/api/v1/meta`.
@@ -248,8 +367,10 @@ class Settings(ClockSettings, PayrollRulesSettings):
         return self
 
 
-class WorkerSettings(ClockSettings, PayrollRulesSettings):
+class WorkerSettings(LlmSettings, PayrollRulesSettings):
     """Settings of `verve worker`: the job queue's worker and the outbox relay in one process.
+
+    It also reads the AI gateway's settings (see `LlmSettings`), for the jobs that embed.
 
     Attributes:
         database_url: The app role's database URL, for the services the jobs call.
@@ -288,8 +409,11 @@ class OwnerSettings(CommonSettings):
     database_url_direct: PostgresUrl
 
 
-class MaintenanceSettings(ClockSettings):
-    """Settings of `verve seed` and `verve users`, which work on the database directly.
+class MaintenanceSettings(LlmSettings):
+    """Settings of `verve seed`, `verve users` and `verve knowledge`, on the database directly.
+
+    They also read the AI gateway's settings (see `LlmSettings`): the seed embeds the policy
+    documents, and a reindex names the embedding model in use.
 
     Attributes:
         database_url_direct: Direct (not pooled) database URL; the seed needs the schema owner.

@@ -15,6 +15,8 @@ from verve.core.config import (
     ANCHOR_REQUIRED_MESSAGE,
     DATABASE_REQUIRED_MESSAGE,
     ENV_SETTINGS,
+    FAKE_RECORDINGS_REFUSED_MESSAGE,
+    FAULTS_REFUSED_MESSAGE,
     JWT_KEY_REQUIRED_MESSAGE,
     MIN_SECRET_LENGTH,
     REFRESH_GRACE,
@@ -25,9 +27,11 @@ from verve.core.config import (
     ClockSettings,
     CommonSettings,
     LlmMode,
+    LlmSettings,
     MaintenanceSettings,
     OwnerSettings,
     PayrollRulesSettings,
+    RecordSource,
     Settings,
     WorkerSettings,
     read_secret,
@@ -39,6 +43,7 @@ ANCHOR = date(2026, 10, 26)
 SETTINGS_CLASSES = (
     CommonSettings,
     ClockSettings,
+    LlmSettings,
     Settings,
     OwnerSettings,
     MaintenanceSettings,
@@ -98,6 +103,16 @@ def test_defaults() -> None:
     assert settings.refresh_grace == REFRESH_GRACE
     assert settings.statement_timeout_ms == STATEMENT_TIMEOUT_MS
     assert settings.payroll_rules_dir is None
+    assert settings.groq_api_key is None
+    assert settings.cloudflare_account_id is None
+    assert settings.cloudflare_api_token is None
+    assert settings.llm_cassette_dir == Path("evals/cassettes")
+    assert settings.llm_cassette_suite == "e2e"
+    assert settings.llm_record_source is RecordSource.LIVE
+    assert settings.llm_faults is None
+    assert settings.reranker_enabled
+    assert settings.ai_daily_budget_user_tokens == 60_000
+    assert settings.ai_daily_budget_global_tokens is None
 
 
 @pytest.mark.parametrize("settings_class", SETTINGS_CLASSES)
@@ -340,6 +355,145 @@ def test_the_api_and_the_worker_read_the_payroll_rules_folder(
     assert Settings(_env_file=None).payroll_rules_dir == tmp_path
     worker = WorkerSettings(_env_file=None, database_url=postgres_url())
     assert worker.payroll_rules_dir == tmp_path
+
+
+def deployed(profile: AppProfile, **values: object) -> Settings:
+    return Settings(
+        _env_file=None,
+        app_profile=profile,
+        database_url=postgres_url(),
+        jwt_secret=long_secret(),
+        **values,  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize("profile", [AppProfile.DEMO, AppProfile.PROD])
+def test_faults_and_fake_recordings_are_refused_outside_dev_and_test(profile: AppProfile) -> None:
+    with pytest.raises(ValidationError, match=re.escape(FAULTS_REFUSED_MESSAGE)):
+        deployed(profile, llm_faults="rerank:500")
+    with pytest.raises(ValidationError, match=re.escape(FAKE_RECORDINGS_REFUSED_MESSAGE)):
+        deployed(profile, llm_record_source=RecordSource.FAKE)
+    with pytest.raises(ValidationError) as both:
+        deployed(profile, llm_faults="embed:timeout", llm_record_source="fake")
+
+    assert FAULTS_REFUSED_MESSAGE in str(both.value)
+    assert FAKE_RECORDINGS_REFUSED_MESSAGE in str(both.value)
+
+
+@pytest.mark.parametrize("settings_class", [WorkerSettings, MaintenanceSettings])
+def test_the_worker_and_the_seed_refuse_faults_in_prod_too(
+    settings_class: type[WorkerSettings | MaintenanceSettings],
+) -> None:
+    with pytest.raises(ValidationError, match=re.escape(FAULTS_REFUSED_MESSAGE)):
+        settings_class(
+            _env_file=None,
+            app_profile=AppProfile.PROD,
+            database_url=postgres_url(),
+            database_url_direct=postgres_url(),
+            llm_faults="chat.strong:429:5",
+        )
+
+
+@pytest.mark.parametrize("profile", [AppProfile.DEV, AppProfile.TEST])
+def test_dev_and_test_may_inject_faults_and_record_from_the_fake(profile: AppProfile) -> None:
+    settings = Settings(
+        _env_file=None,
+        app_profile=profile,
+        app_anchor_date=ANCHOR,
+        llm_faults="rerank:500;embed:timeout",
+        llm_record_source="fake",
+    )
+
+    assert settings.llm_faults == "rerank:500;embed:timeout"
+    assert settings.llm_record_source is RecordSource.FAKE
+
+
+def test_the_demo_keeps_a_global_daily_budget_unless_one_is_set() -> None:
+    assert deployed(AppProfile.DEMO).ai_daily_budget_global_tokens == 120_000
+    assert (
+        deployed(AppProfile.DEMO, ai_daily_budget_global_tokens=5000).ai_daily_budget_global_tokens
+        == 5000
+    )
+    assert deployed(AppProfile.PROD).ai_daily_budget_global_tokens is None
+    assert (
+        Settings(_env_file=None, ai_daily_budget_global_tokens=9).ai_daily_budget_global_tokens == 9
+    )
+
+
+def test_an_empty_global_budget_in_the_env_file_falls_back_to_the_profiles(
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "APP_PROFILE=demo",
+                f"DATABASE_URL={postgres_url()}",
+                f"JWT_SECRET={long_secret()}",
+                "AI_DAILY_BUDGET_GLOBAL_TOKENS=",
+                "AI_DAILY_BUDGET_USER_TOKENS=",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    settings = Settings(_env_file=env_file)
+
+    assert settings.ai_daily_budget_global_tokens == 120_000
+    assert settings.ai_daily_budget_user_tokens == 60_000
+
+
+@pytest.mark.parametrize("field", ["ai_daily_budget_user_tokens", "ai_daily_budget_global_tokens"])
+def test_daily_budgets_must_be_positive(field: str) -> None:
+    with pytest.raises(ValidationError, match="greater than 0"):
+        Settings(_env_file=None, **{field: 0})
+
+
+@pytest.mark.parametrize("field", ["groq_api_key", "cloudflare_account_id", "cloudflare_api_token"])
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_keys_count_as_unset(field: str, blank: str) -> None:
+    assert getattr(Settings(_env_file=None, **{field: blank}), field) is None
+
+
+def test_model_keys_are_secrets_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    key, token = secrets.token_hex(16), secrets.token_hex(20)
+    monkeypatch.setenv("GROQ_API_KEY", key)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", token)
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.groq_api_key is not None
+    assert settings.groq_api_key.get_secret_value() == key
+    assert settings.cloudflare_api_token is not None
+    assert settings.cloudflare_api_token.get_secret_value() == token
+    assert settings.cloudflare_account_id is None
+    assert key not in repr(settings)
+    assert token not in repr(settings)
+
+
+@pytest.mark.parametrize("suite", ["rag-dev", "e2e", "corpus", "memory"])
+def test_a_cassette_suite_is_a_folder_name(suite: str) -> None:
+    assert Settings(_env_file=None, llm_cassette_suite=suite).llm_cassette_suite == suite
+
+
+@pytest.mark.parametrize("suite", ["../corpus", "rag dev", "Rag-Dev", "", "rag-", "a" * 41])
+def test_a_cassette_suite_that_is_no_folder_name_is_refused(suite: str) -> None:
+    with pytest.raises(ValidationError, match="llm_cassette_suite"):
+        Settings(_env_file=None, llm_cassette_suite=suite)
+
+
+def test_the_reranker_can_be_turned_off_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RERANKER_ENABLED", "false")
+    monkeypatch.setenv("LLM_CASSETTE_DIR", "/app/evals/cassettes")
+
+    settings = Settings(_env_file=None)
+
+    assert not settings.reranker_enabled
+    assert settings.llm_cassette_dir == Path("/app/evals/cassettes")
 
 
 def test_owner_and_admin_settings_require_their_urls() -> None:

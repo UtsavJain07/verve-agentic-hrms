@@ -26,6 +26,7 @@ from verve.core.config import (
     AppProfile,
     ClockSettings,
     CommonSettings,
+    LlmSettings,
     MaintenanceSettings,
     OwnerSettings,
     PayrollRulesSettings,
@@ -39,6 +40,7 @@ ANCHOR_FILE: Final = Path(__file__).resolve().parents[2] / "evals" / "anchor.yam
 SETTINGS_CLASSES: Final = (
     CommonSettings,
     ClockSettings,
+    LlmSettings,
     Settings,
     OwnerSettings,
     MaintenanceSettings,

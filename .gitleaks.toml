@@ -15,3 +15,15 @@ id = "verve-jwt-secret-assignment"
 description = "JWT_SECRET assigned a literal value"
 regex = '''JWT_SECRET\s*[:=]\s*["']?[A-Za-z0-9+/=_-]{16,}'''
 keywords = ["jwt_secret"]
+
+[[rules]]
+id = "groq-api-key"
+description = "Groq API key"
+regex = '''\bgsk_[A-Za-z0-9]{20,}'''
+keywords = ["gsk_"]
+
+[[rules]]
+id = "cloudflare-api-token-assignment"
+description = "CLOUDFLARE_API_TOKEN assigned a literal value"
+regex = '''CLOUDFLARE_API_TOKEN\s*[:=]\s*["']?[A-Za-z0-9_-]{20,}'''
+keywords = ["cloudflare_api_token"]
