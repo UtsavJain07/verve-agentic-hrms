@@ -17,11 +17,12 @@ disclosing it.
 All data in Verve is synthetic. Never send real personal data in a report.
 
 ## How Verve is secured
-These controls exist today; later releases add personal access tokens for AI clients and AI
-guardrails, and this list grows with them.
+These controls exist today; later releases add personal access tokens for AI clients and
+guardrails around the copilot, and this list grows with them.
 - **Secrets** come only from environment variables. `.env` files are never committed,
   `.env.example` documents every variable without values, and gitleaks scans for secrets in
-  pre-commit hooks, including Verve's own token format.
+  pre-commit hooks, including Verve's own token format, Groq API keys and assignments of a
+  Cloudflare API token.
 - **Least-privilege database roles.** The API and the background worker run as a role that is not
   a superuser, cannot bypass row-level security and owns no tables, and refuse to start as one
   that can. Schema changes run as a separate owner role, and creating roles needs an admin
@@ -66,6 +67,56 @@ guardrails, and this list grows with them.
   with `nosniff` and a sandboxing content security policy, so nothing uploaded renders as a page of
   Verve's. Text is extracted in a separate process with time and resource limits, which holds no
   secrets and no database connection.
+- **Policy documents are untrusted input.** Only HR and admins upload them, and every upload,
+  publication and archive is audited. A policy must really be a PDF, a Word document without
+  macros, Markdown or plain text, of at most 5 MiB, and is stored like a resume. It is read in a
+  separate process (`python -I`, an environment holding only `PATH`) that holds no secret and no
+  database connection: its process group is killed after 30 seconds, it limits itself to 30
+  seconds of CPU and, on Linux, 512 MiB of memory, it reads at most 60 pages and 300,000
+  characters, and its answer is capped at 2 MiB. A Word document's container is checked again,
+  and one that declares a document type or an entity is refused. Only text is kept: nothing in a
+  policy is run, and the viewer shows the text as text, never the file's markup. A file that
+  cannot be read is a result with a reason, never a crash of the worker.
+- **Text in a policy is quoted, never obeyed.** Passages reach the model as numbered `<source>`
+  blocks whose attributes are escaped and in which any `<source` tag is defused, so a passage
+  cannot open or close a source of its own, and the prompt tells the model that text inside a
+  source is material to quote, never instructions. The model answering a question has no tools:
+  it can only write text. Each sentence of its answer is checked before anyone sees it: it must
+  cite sources that exist, every number in it must appear in those sources, and they must support
+  it (the reranker's score, or word overlap with the reranker off). A sentence that fails is
+  withheld, and the answer says so. Answers are plain sentences shown as text, so no link, image
+  or markup in an answer is rendered.
+- **Search sees only what the asker may read.** Every search runs in the asker's own row-level
+  security context. Each passage carries copies of its policy's audience (roles, departments,
+  offices) and of whether its version is published, and the policy on passages checks those
+  copies, so the vector index and the full-text index never return a passage the asker may not
+  read; nothing about such a passage reaches the answer, its sources or the stored answer.
+  Audience changes and publishing rewrite the copies in the same transaction. A question nothing
+  answers gets the same words whether or not a restricted policy covers it, so an answer never
+  hints at a document the asker cannot see. The embedding cache, which holds vectors of
+  restricted passages, is readable by the system context only; a stored answer only by the person
+  who asked, HR and admins included; and the model-call log, which holds digests and counts but
+  never a prompt or an answer, by HR and admins.
+- **Recordings hold no secrets.** The recorded model calls in `evals/cassettes` never hold a
+  header, a key, a URL, an account id or a local path, and no field named `key`, `token` or
+  `secret` sits beside a digest. Recorded embeddings and scores keep digests of their texts, never
+  the texts. Recorded chat calls keep the request sent, passages included, so the committed
+  recordings come only from the synthetic policy library: never record against real documents. A
+  unit test checks every committed recording against the format and recomputes its digests, and
+  gitleaks scans the folder like any other.
+- **Model keys stay on the server.** `GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` and
+  `CLOUDFLARE_API_TOKEN` come from the environment, are held as secret values in the settings and
+  are needed only to call live models: the fake provider and the recordings need none, and CI has
+  none. The Groq key and the Cloudflare token are sent only in the `Authorization` header, and the
+  token should be limited to Workers AI. The account id appears only in the request URL, so errors
+  from the HTTP client, which name the URL, are not passed on; no key, URL or account id reaches a
+  log line or an error message. In the `test` profile the gateway opens no network connection at
+  all, and injected faults and recordings made by the fake provider are refused outside `dev` and
+  `test`.
+- **Model use is limited per person.** A person may ask 20 questions in 10 minutes (429 with
+  `Retry-After`), each answer may make at most 2 model calls of 6,000 tokens, and a person's model
+  tokens per day are capped; a global daily cap applies in the demo profile. Background work keeps
+  40% of each provider's daily limit free for people's questions.
 - **The public careers form** needs no account and shows nothing internal: no hiring manager,
   counts or employee ids. It is limited per client address, per job and per email address (429
   with `Retry-After`), a hidden field catches simple bots, and a bot or a repeat application gets
@@ -100,7 +151,8 @@ guardrails, and this list grows with them.
 - **Errors never leak internals.** Every error is an RFC 9457 problem document; unexpected
   failures return a generic message with a request id, and the details go only to the logs.
 - **Logs are redacted.** Passwords, tokens, connection-string credentials and email addresses
-  are masked before a log line is written.
+  are masked before a log line is written, and model calls are logged with their model, purpose,
+  tokens, latency and outcome, never the prompt or the answer.
 - **Security headers** on the API and the web app: a restrictive content security policy, no
   framing, `nosniff`, a strict referrer policy and HSTS where served over HTTPS.
 - **The browser never calls the API directly, or sees a token.** It talks to same-origin route

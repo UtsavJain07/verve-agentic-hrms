@@ -1,6 +1,6 @@
 # Verve architecture
 
-This is a living overview: each release extends it. It describes what exists in v0.4.0 and the
+This is a living overview: each release extends it. It describes what exists in v0.6.0 and the
 direction the next releases take. Key decisions are recorded as [ADRs](adr/).
 
 ## Principles
@@ -29,7 +29,7 @@ flowchart TB
   end
   subgraph API["api: FastAPI"]
     SYS["system module: /health/live, /health/ready, /api/v1/meta"]
-    MODS["modules: identity, org, audit, dashboard, time, leave, approvals, payroll, performance, comms, notifications, admin"]
+    MODS["modules: identity, org, audit, dashboard, time, leave, approvals, payroll, performance, comms, files, recruiting, onboarding, knowledge, notifications, admin"]
     CORE["core: settings, logging, errors, middleware, clock, ids, db, redis, broker, security, RLS context"]
   end
   subgraph Worker["worker: verve worker"]
@@ -57,8 +57,9 @@ flowchart TB
 | api | `api` service, one uvicorn worker, port 8000 | non-root image, `verve` command line |
 | worker | `worker` service, `verve worker` from the API image | the job queue and the outbox relay; no port; healthy while its heartbeat is under a minute old, which the API's readiness also reports |
 | migrate | one-shot `verve db bootstrap && verve migrate && verve seed --if-empty` | the only step that holds database admin credentials; seeds the demo company into an empty database |
-| db | `pgvector/pgvector:pg18` | data in a named volume |
+| db | `pgvector/pgvector:0.8.7-pg18` | data in a named volume; pgvector pinned so the laptop, CI and Neon run one version |
 | redis | `redis:8-alpine` | no persistence; optional for the API |
+| AI providers | outside the stack: Groq (chat) and Cloudflare Workers AI (embeddings, rerank) | reached over HTTPS through the gateway in `live` mode only; `make up` starts in `fake` mode, and `make up-replay` answers from the recordings |
 
 ## Backend
 ### Modular monolith (ADR 001)
@@ -71,9 +72,13 @@ all call the same services.
 backend/src/verve/
   main.py          create_app(): middleware, error handlers, routers, lifespan
   cli.py           verve serve | worker | migrate | openapi | seed | users set-password
-                   | db bootstrap | db preflight | payroll check-rules
+                   | db bootstrap | db preflight | payroll check-rules | knowledge reindex
+                   | probe memory
   core/            cross-cutting building blocks (below)
   jobs/            the job queue's tasks and schedules, the outbox relay and `verve worker`
+  ai/              llm/ the gateway, its providers, quotas, budgets, ledger and recordings;
+                   prompts/ the prompt files; rag/ search, abstention, answers and their stream;
+                   text/ the bge token counter and the sentence splitter
   modules/
     system/        health and meta endpoints
     identity/      sign-in, sessions, password change, user administration
@@ -95,6 +100,8 @@ backend/src/verve/
                    letters, the public careers API
     onboarding/    checklist templates, checklists and their tasks, the hire, offboarding,
                    reminders
+    knowledge/     policy documents, versions and audiences, uploads, the parser child process,
+                   chunking with contextual headers, ingestion and its progress
     events/        the transactional outbox
     notifications/ in-app notifications, email preferences, the mock email outbox, the stream
     admin/         the jobs and email outbox views for admins
@@ -176,6 +183,9 @@ Two independent checks guard every request (ADR 003):
 | Notifications and email preferences | the user alone |
 | Audit log | HR and admins, except the 9-box events about themselves |
 | Mock email outbox | admins |
+| Policy documents, their versions and passages | everyone signed in, for a listed document whose audience includes them, its published versions and their published passages; HR and admins every document, version and passage, drafts and archived ones included |
+| Stored answers to policy questions | the person who asked, alone (HR and admins included) |
+| Model-call log | HR and admins |
 
 "Managers up the reporting line" is one indexed lookup in `reporting_closure`, a closure table
 that a trigger keeps in step with each employee's manager and that refuses cycles. Row-level
@@ -379,6 +389,203 @@ reader, since nobody may see their own placement. A person's timeline
   last working day the exits job turns the leaver's sign-in off and completes the checklist's
   access task in the same transaction.
 
+### AI layer (ADR 006, ADR 009)
+From v0.6 Verve answers questions about its policies. No model runs inside Verve's processes:
+every call goes to a hosted API through one gateway, and the policy library, search and answers
+are ordinary modules on top of it.
+
+**The gateway** (`ai/llm/`)
+- **One way to a model.** `Gateway` is the only code that talks to one: `complete`, `stream` and
+  `structured` for chat, `embed` and `rerank` for vectors and scores. A caller names the purpose
+  (`answer`, `rewrite`, `ingest`, `retrieve`, `ground`), a tier or a pinned model, the prompt and
+  a budget class (`interactive`, `background` or `eval`). The gateway checks the budgets, picks
+  the model, waits for quota, calls, retries, fails over, validates, records and writes the usage
+  row. Callers never see a provider: they degrade on `QuotaExhausted`, `BudgetExceeded`,
+  `ProviderUnavailable` and `ModelOutputError`. A missing recording, a broken prompt and a
+  missing fake script always propagate, because they are mistakes, not outages.
+- **Providers.** Groq serves chat through its OpenAI-compatible API, and Cloudflare Workers AI
+  serves embeddings (`@cf/baai/bge-small-en-v1.5`, 384 dimensions, CLS pooling) and rerank scores
+  (`@cf/baai/bge-reranker-base`). Both are reached with `httpx`, without an SDK, and a provider
+  makes one attempt per call: retrying is the gateway's job. The fake provider stands in for all
+  three without an account: chat that quotes the best-matching sentences of its sources, vectors
+  that hash words into 384 dimensions, and a score from word overlap. Tests always use it.
+- **The registry** (`ai/llm/models.yaml`, checked at startup) lists the providers and the models
+  with their limits (and where and when those were read), capabilities, neuron rates and prices;
+  the tiers (`fast` and `strong` for chat, `embed`, `rerank`; guard and safety models are listed
+  but disabled until a later version calls them); the share of each daily limit kept for
+  interactive calls; and the timeouts, retries and breaker settings.
+- **Quotas.** Per model, requests and tokens a minute are sliding 60-second windows (a log of
+  reservations, so no 60-second window ever holds more than the limit) and requests and tokens a
+  day are counters of the UTC day; Workers AI also counts the account's neurons of the day.
+  Background and eval calls together stop at 60% of each daily limit, so people can still ask
+  after a long ingestion. A reservation takes from every window at once or not at all; the
+  windows live in Redis when it is configured (one Lua script per take) and in the process
+  otherwise. Groq's rate-limit headers can lower a limit for the process, never raise it. A wait
+  that fits the call's deadline is slept; a longer one moves to the tier's next model, and when
+  none fits, `QuotaExhausted` comes at once with the shortest wait.
+- **Retries, failover and breakers.** A 429 whose `retry-after` is short and fits the deadline is
+  retried on the same model; a longer one moves to the next. A 5xx, a timeout, a lost connection
+  or an empty answer backs off with full jitter and is retried at most twice before moving on. A
+  400, 413 or 422 fails at once, refused credentials park the provider for 5 minutes, and a 404
+  disables the model for the process. A breaker per `(provider, model)` opens after 5
+  consecutive failures, lets one probe through after 30 seconds and closes when it succeeds, so a
+  failing reranker leaves embeddings on the same account alone. A pinned call never moves to
+  another model. A stream fails over only before its first piece, and times out when that piece
+  takes more than 15 seconds.
+- **Structured outputs and tools.** A Pydantic model's schema is made strict and sent as the
+  model's response format (or in the system message for a model without strict schemas); an
+  answer that does not validate gets one repair call with the errors, and tool calls come back
+  as `ToolCall`s with one repair round for bad arguments. They are built and tested now; Vera
+  (v0.7) is their first caller.
+- **Prompts are files** (`ai/prompts/<id>.md`): YAML front matter (id, version, tier, purpose,
+  variables, description), then `[system]`, `[user]` and `[assistant]` blocks with
+  `{{variable}}` placeholders, filled in one pass. Every prompt is checked at startup, a request
+  names the version it expects, and the SHA-256 of the file is recorded with every call and is
+  part of its recording's digest, so a changed prompt needs new recordings.
+- **Budgets.** An answer may make 2 chat calls of 6,000 tokens in all within 30 seconds. A
+  person's chat tokens per UTC day are capped by `AI_DAILY_BUDGET_USER_TOKENS` (60,000 by
+  default), and everyone's interactive tokens by `AI_DAILY_BUDGET_GLOBAL_TOKENS` when it is set
+  (120,000 by default in the demo profile). A call that would pass one raises `BudgetExceeded`,
+  with the time to the next UTC midnight for the daily ones. Embeddings and scores do not count.
+- **The usage ledger** (`ai.llm_calls`) has one insert-only row per call, replayed and fake ones
+  included: the purpose, the tier and the model that served, the mode and what it did with the
+  recordings, the prompt's id, version and digest, the budget class, the tokens (and the texts or
+  pairs and the neurons of an embedding or a score), the latency, the retries, the failover and
+  the outcome. It never holds a prompt or an answer. The gateway writes each row after the call
+  in a system transaction of its own, and a failed write never fails the call. The daily budgets
+  and the AI usage card (`GET /admin/ai-usage`, for HR and admins) read it, and the nightly prune
+  deletes rows after 90 days.
+- **Embeddings, scores and the cache** (ADR 006). A question is embedded with bge's instruction
+  prefix and a passage as it is, at most 32 texts a call; vectors are stored under
+  `@cf/baai/bge-small-en-v1.5:cls`, the model with its pooling. The reranker scores at most 20
+  passages a call, and its raw scores pass the transform the registry names (`sigmoid`) into 0
+  to 1. Token counts come from `ai/text/tokens.py`, which reproduces bge's WordPiece tokenizer
+  over a vocabulary shipped as hashes; they size passages, refuse a text over the model's 512
+  tokens and price each call in neurons before it is made. The embedding cache
+  (`ai.embedding_cache`) keeps each vector a live provider made under the model and the SHA-256
+  of the exact text sent, so seeding and ingesting again never pay twice; only the system context
+  reads or writes it, because it holds vectors of restricted passages.
+- **Record and replay** (ADR 009). `LLM_MODE` is `live`, `record`, `replay`, `replay_or_record`
+  or `fake`. Recordings live in `evals/cassettes/<suite>/`, found by the SHA-256 of each call's
+  canonical request: one file per chat call, one line per embedded text or scored pair. The three
+  recording modes freeze the clock at the anchor date, so every request is the same on every run;
+  quota windows, breaker timers and retry waits still read real time (`Ticker`). In `replay` a
+  call without a recording raises `CassetteMiss` with its digest and, for chat, a diff against the
+  nearest recording. In the `test` profile the gateway never opens a network connection, whatever
+  the mode says.
+- **Fault injection.** Tests hand faults to `Gateway.fake`, and development reads `LLM_FAULTS`
+  (such as `rerank:500;chat.strong:429:5`): a 429, a 500, a timeout, a slow first token, an empty
+  or invalid answer or an unreachable provider, for one operation, tier, model or provider. The
+  settings refuse it outside the `dev` and `test` profiles.
+
+**The policy library** (`modules/knowledge/`)
+- **Documents and versions.** A document is a policy with a stable key (`leave-policy`), a
+  category, an owner and an audience: roles, departments and offices, each list empty for
+  everyone. A version is an upload of its file: a draft, then published, then superseded by a
+  newer one, or archived with its document. A document has one draft at a time and one published
+  version per effective date. A published version is searched from its effective date: published
+  ahead of it, it is scheduled, and the version in force on a day is worked out when search runs,
+  so a daily job at 00:25 only tidies the statuses. Once a version is published, what was uploaded
+  and read never changes (SQLSTATE `VR001`). HR and admins (`knowledge.manage`) upload, edit,
+  publish and archive; a published policy is archived, never deleted.
+- **Uploads** are PDF, DOCX, Markdown or plain text of at most 5 MiB, judged by their bytes and
+  stored in the file store (ADR 016). An audience change reaches the passages of every version in
+  the same transaction.
+- **Ingestion** is the job `knowledge_ingest`, the consumer of `document.uploaded`. Each step is
+  its own system transaction, and after each commit `knowledge.progress` goes to the uploader's
+  and the library managers' streams: parsing, chunking, embedding, then indexed, or failed with a
+  reason a manager can act on. The run's start time is its token, so a discarded version or a
+  newer run stops an older one, and a repeated delivery of a finished version does nothing.
+- **Parsing** happens in a child process, `python -I -m verve.modules.knowledge.parse_child`,
+  with no transaction open: its environment holds only `PATH`, its process group is killed after
+  30 seconds, and it limits itself to 30 seconds of CPU and, on Linux, 512 MiB of address space;
+  its answer is at most 2 MiB, and it reads at most 60 pages and 300,000 characters. PDFs are read
+  with PDFium (headings by font size or section number, running heads and footers dropped; PDF
+  text has no tables), DOCX files with the standard library (styles, numbering and tables; a
+  DOCTYPE or an entity is refused) and Markdown and text line by line. The result is the
+  canonical text, the blocks joined by a blank line, with each block's offsets in it; passages,
+  the viewer and citations all point into that text. An image-only PDF fails as needing text
+  recognition, which Verve does not do.
+- **Chunking** is deterministic. Blocks fall into sections by their headings. A passage's body
+  aims at 350 to 400 bge tokens, and header and body together never pass 440. Neighbouring
+  passages of a section share one sentence (at most 60 tokens). A list or a table stays whole when
+  it fits; otherwise a list is split between items and a table between rows, each part after the
+  first repeating the table's header row unless that row alone passes 100 tokens. A section's last
+  passage under 80 tokens joins the one before it when the cap allows.
+- **Contextual headers.** Every passage starts with where it comes from, such as "Leave policy
+  (v2, effective 1 April 2026) › 6. Earned leave › Carry forward", at most 80 tokens. The header
+  is embedded with the passage and weighted above the body in full-text search, so a passage that
+  never names its policy is still found by the policy's name.
+- **Embedding** goes through the gateway in batches of 32, as `background` calls. A refusal
+  (quota, budget, provider) stops embedding but not ingestion: the version is indexed for keyword
+  search, and the job `knowledge_embed` (every 10 minutes) embeds up to 256 waiting passages at a
+  time once the provider answers. `verve knowledge reindex` clears the vectors of any other
+  embedding model, and the same job makes them again.
+
+**Search** (`ai/rag/`)
+- **Two stages, fused.** `retrieve` searches the versions in force on the company date, the
+  vector and keyword stages at the same time, each in its own transaction in the asker's context.
+  The vector stage embeds the question and takes the 30 nearest passages by cosine distance from
+  the HNSW index, with `hnsw.ef_search = 100` and iterative scans (`relaxed_order`) set for the
+  transaction, so row-level security hiding most passages still leaves 30 visible ones; only
+  vectors of the current embedding model are compared. The keyword stage joins the question's
+  words with OR through `to_tsquery('english', …)` (a bind value, word characters only) and ranks
+  the matches with `ts_rank_cd`. Reciprocal rank fusion (k = 60) merges the two lists, the
+  reranker reorders the first 20, and the first 5 become the sources, at most 2 from one section of
+  one version.
+- **Abstention.** Each retrieval mode scores on its own scale, so each mode and model has its
+  own threshold τ in `ai/rag/calibration.yaml`, tuned on the RAG dev split by `verve-eval
+  calibrate`. A question whose best score is under τ, or that found nothing, gets the abstention
+  without any chat call, in the same words whatever exists: "I can't find that in the documents
+  you can access."
+- **Degraded modes.** Both stages reranked is `hybrid_reranked`. Without the reranker (failing,
+  or off with `RERANKER_ENABLED=false`) the fused order stands (`hybrid_fused`) with its own τ;
+  without embeddings the keyword stage is reranked alone (`keyword_reranked`); without both,
+  `keyword_only`. Each is reported in the answer's stream, the stored answer and the page.
+- **Follow-up questions.** A question that leans on the turn before it (four content words or
+  fewer, or a word such as "it" or "what about") is first rewritten to stand on its own by the
+  fast tier (`knowledge.rewrite`).
+- **The search playground** (`GET /knowledge/search`, `knowledge.manage`) shows what each stage
+  found and scored, the selection and the abstention check, without calling a chat model.
+
+**Answers** (`ai/rag/`)
+- **The stream.** `POST /knowledge/ask` answers as server-sent events: `retrieval` (how the
+  passages were found), a `citation` per numbered source, an `answer.delta` per sentence shown,
+  an `answer.withheld` per sentence withheld, and always `answer.completed` last, with a ping
+  every 15 seconds while it is quiet. Its rate limit (20 questions per 10 minutes per person)
+  answers 429 before the stream starts; once started, a failure ends it with an
+  `answer.completed` that says so.
+- **Writing.** The strong tier writes from `knowledge.answer`: the sources as numbered
+  `<source>` blocks, with their attributes escaped and any `<source` tag inside a passage defused,
+  and the instruction to answer in plain sentences from the sources only, each ending with its
+  `[n]` citations, numbers quoted exactly, and `NOT_COVERED` when the sources do not answer.
+- **The sentence gate.** The answer is checked one sentence at a time before anyone sees it: it
+  must cite at least one source and only sources that exist, every number in it must appear in
+  the sources it cites, and those sources must support it: the reranker's score of the sentence
+  against them, or with the reranker off the share of its words they hold, must reach the support
+  threshold. A sentence that fails is withheld, and the answer says one was. Each citation carries
+  the source's sentence that best matches, which the page highlights at "Open at passage".
+- **When the model cannot answer** (out of quota, over a budget, unreachable), the sources found
+  stand as the answer with a message that says why. A model that answers `NOT_COVERED`, or whose
+  every sentence was withheld, gives the abstention.
+- **Stored answers** (`ai.rag_answers`) keep, in the asker's context, the question and its
+  rewrite, what each stage found, the sources, the sentences shown with their citations, how each
+  sentence was checked, the abstention and its threshold, what was degraded, the model and prompt,
+  the tokens and times, and the asker's feedback (helpful or not, and why). Only the asker reads a
+  row: nobody reads another person's questions, HR and admins included.
+
+**Who reads which policy**
+- Row-level security decides what search can find. HR, admins and the system read every
+  document, version and passage, drafts and archived ones included. Anyone else signed in reads a
+  listed document whose audience includes them (each non-empty list of roles, departments and
+  offices must match), its published versions, and their published passages.
+- Passages carry copies of their document's audience (`acl_roles`, `acl_departments`,
+  `acl_locations`) and of their version's `published` flag, so the passage policy reads no other
+  table and the HNSW and GIN scans filter without a join. Only the system writes passages:
+  ingestion adds them, and publishing, archiving and audience changes rewrite the copies inside a
+  system block, in the same transaction, after the caller's permission was checked.
+- A transaction with no context reads no document, not even one meant for everyone.
+
 ### Jobs and events (ADR 011)
 - **The transactional outbox.** A service records an event in `domain_events` in the same
   transaction as the change it describes, so an event exists exactly when its change committed:
@@ -397,10 +604,12 @@ reader, since nobody may see their own placement. A person's timeline
   so a missed night is made up the next day), the year-end expiry on 1 January, closing forgotten
   punches at 00:15, exits whose last working day has passed at 00:20, approval reminders every hour
   (for leave, corrections, payroll runs and bank-account changes), scheduled announcements every 5
-  minutes, reminders of overdue onboarding tasks at 09:30, and pruning at 03:00 (idempotency keys
-  and files nothing refers to after a day, published events and succeeded jobs after a week). Every
-  5 minutes, jobs whose worker stopped sending heartbeats go back in the queue. Each job works on
-  the period of the time it was scheduled for, so a late or repeated run is harmless.
+  minutes, reminders of overdue onboarding tasks at 09:30, passages still without a vector every
+  10 minutes, policy versions that take effect today at 00:25, and pruning at 03:00 (idempotency
+  keys and files nothing refers to after a day, published events and succeeded jobs after a week,
+  model-call log rows after 90 days). Every 5 minutes, jobs whose worker stopped sending
+  heartbeats go back in the queue. Each job works on the period of the time it was scheduled for,
+  so a late or repeated run is harmless.
 - **Bookkeeping keeps a row's version.** What the system records about its own work, such as the
   day an approval was last reminded, is written with a plain update that leaves the row's
   `version` alone, so it never makes a person's `If-Match` stale. A real change, such as a
@@ -416,6 +625,10 @@ reader, since nobody may see their own placement. A person's timeline
   it, so nothing private travels through Redis or `NOTIFY`.
 - While a payroll run computes, HR users' streams also carry `event: payroll.progress` with only
   the run's id; the run's page fetches the run again.
+- While a policy version is read, its uploader's and the library managers' streams carry
+  `event: knowledge.progress` with only the version's id; the page reads the version again.
+  Answers to policy questions stream on their own request (`POST /knowledge/ask`), not on this
+  stream.
 - Delivery is best effort: notifications are rows first, so a browser that was away reads the
   list when it reconnects.
 - The browser connects to the web app's `/api/stream`, which checks the session, refreshes the
@@ -434,19 +647,24 @@ reviewed and finalized by two different HR users and paid, except the latest, wh
 marked paid; one person has a bank-account change waiting for HR. Its talent part adds the grade
 ladder, a closed review cycle with completed reviews and 9-box placements, an active one with
 reviews in progress, goals with key results, and announcements in every state, with reactions.
-Names come from Faker with a fixed seed, and dates count back from an anchor date, so the same
-seed and anchor produce identical rows; each part has its own random stream, so adding a part
-never changes the rows of the others. It writes as the schema owner and records one audited
-event. `--if-empty` does nothing when the company exists, except add the parts a company seeded by
-an older version lacks (the stack runs it on every start); `--reset` replaces the company, its
-sessions and the audit log.
+Its knowledge part adds the policy library: 15 synthetic policies of the fictional company,
+written for the demo and consistent with its leave types, holidays and payroll rules, two with a
+second version and four restricted by role, department or office. Word and PDF files are built by
+code from the same sources, and every version is read as an upload is: parsed in the child
+process, cut into passages and embedded through the gateway the seed is given (the fake provider,
+the recordings or the live models). Names come from Faker with a fixed seed, and dates count back
+from an anchor date, so the same seed and anchor produce identical rows; each part has its own
+random stream, so adding a part never changes the rows of the others. It writes as the schema
+owner and records one audited event. `--if-empty` does nothing when the company exists, except add
+the parts a company seeded by an older version lacks (the stack runs it on every start);
+`--reset` replaces the company, its sessions and the audit log.
 
 ### Health and metadata
 | Endpoint | Purpose |
 |---|---|
 | `GET /health/live` | the process is up; never touches the database |
 | `GET /health/ready` | database reachable with a safe role, migrations at head, Redis state, and `jobs`: a background worker's heartbeat within the last minute; `200` when ready or degraded (Redis down, or no worker running: jobs then wait in the database), `503` when not ready, with each check's status and latency |
-| `GET /api/v1/meta` | name, version, commit, profile and clock information |
+| `GET /api/v1/meta` | name, version, commit, profile and clock information, and how the AI features reach their models (mode, record source, whether the reranker is on), which Ask policies shows above the conversation |
 
 ## Data
 ### Database roles
@@ -466,21 +684,25 @@ holds. `verve db preflight` checks a new server (PostgreSQL 18, `uuidv7()`, pgve
 ### Schemas
 | Schema | Owner | Holds |
 |---|---|---|
-| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; the event outbox, notifications and the mock email outbox |
+| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; files, job openings, candidates, applications, interviews, scorecards, offers and checklists; policy documents, their versions and their passages; the event outbox, notifications and the mock email outbox |
 | `audit` | `verve_owner` | the hash-chained audit log (the runtime role may only insert and read) |
-| `ai` | `verve_owner` | agent runs, model calls, evaluation results |
+| `ai` | `verve_owner` | the usage ledger of model calls (`llm_calls`), the embedding cache (`embedding_cache`) and stored answers to policy questions (`rag_answers`); later agent runs and evaluation results |
 | `analytics` | `analytics_owner` | read-only views for analytics |
 | `procrastinate`, `langgraph` | `verve_owner` | job queue and agent checkpoints |
 
 Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the application, and a
-`version` column for optimistic locking.
+`version` column for optimistic locking. Rows that nobody edits through a form keep only
+`created_at`, with no `updated_at` or `version`: the model-call log, the embedding cache (keyed by
+model and text, with no `id`), the passages (only the system changes their vectors and audience
+copies) and stored answers (whose asker changes only the feedback).
 
 ## Frontend
 - **Next.js 16 with the App Router and strict TypeScript** (ADR 010): server components render
   shells and first paint, client components handle interaction.
 - **Backend-for-frontend.** The browser calls only same-origin route handlers. `/api/proxy/*`
   forwards to the API on the server side with a header allowlist, a timeout and a
-  `problem+json` 502 when the API is unreachable.
+  `problem+json` 502 when the API is unreachable; an event stream, such as an answer, has no total
+  timeout but is cut after 30 seconds without data.
 - **Sessions (ADR 008).** `/api/auth/login` and `/api/auth/persona` sign in on the browser's
   behalf and keep the access and refresh tokens in one cookie, `verve_session`: sealed with
   AES-256-GCM under a key derived from `SESSION_SECRET` with HKDF-SHA256, `HttpOnly`,
@@ -504,9 +726,10 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
   department bars, anomalies and the finalize dialog), payslips with a print view, goals, reviews
   and the 9-box, announcements, recruiting (job openings, a job's pipeline board, the candidate
   drawer, interviews and scorecards, offers), onboarding (the board, a checklist, the templates),
-  the audit log for HR and admins, and users and roles, failed jobs
-  and the email outbox for admins. Navigation and actions follow the signed-in user's
-  permissions; the API decides regardless.
+  the policy library, a policy's page with the passage overlay, Ask policies, the search
+  playground for the library's managers, the AI usage card and the audit log for HR and admins,
+  and users and roles, failed jobs and the email outbox for admins. Navigation and actions follow
+  the signed-in user's permissions; the API decides regardless.
 - **Live notifications.** The browser opens `/api/stream` on the web server, which checks the
   session, renews the access token when needed and opens the API's stream with it, so the token
   stays on the server. The API has 10 seconds to start answering, then the stream stays open
@@ -520,8 +743,9 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
 - **Motion with a purpose.** Balance rings fill, the approval stamp lands with a small spring
   before the card leaves, a payroll run's stepper and totals move as it computes, people are
   dragged across the 9-box (or moved with the keyboard), and the attendance heatmap and the leave
-  range picker share one CSS tile grid that the arrow keys move through. Everything that moves has a still version for reduced motion, and
-  drawers and dialogs load their code only when first opened.
+  range picker share one CSS tile grid that the arrow keys move through. Everything that moves has
+  a still version for reduced motion, and drawers and dialogs load their code only when first
+  opened.
 - **Typed client.** `verve openapi` exports the API schema as seen through the proxy, and
   `openapi-typescript` turns it into types used by `openapi-fetch`. CI fails if the committed
   client differs from a fresh export.
@@ -552,15 +776,23 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
   up` waits for every service to be healthy, and Compose 2.x refuses a disabled check). The web
   image runs Next.js's standalone server.
 - **CI** (`.github/workflows/ci.yml`): backend lint, types and tests against PostgreSQL 18 with
-  pgvector and Redis; frontend lint, types, tests and build; an API-client drift check; image builds,
-  pushed to GitHub Container Registry from `main`; and one aggregate `ci` check. Actions are pinned
-  to commit hashes and every job has least-privilege permissions.
-- **Browser tests** (`.github/workflows/e2e.yml`): builds and starts the whole stack with Docker
-  Compose, sets a password for the email and password journey, and runs the Playwright journeys
-  with axe accessibility checks: signing in; adding an employee; a leave request that a manager
-  approves in a second browser while the person who asked sees it arrive without a reload; a
-  month's payroll that one HR user computes and submits and another finalizes from the inbox,
-  before the employee reads the payslip; and the talent pages (a goal check-in, a reaction, a
-  9-box move with the keyboard, a draft post), whose tests undo what they change. A final run
-  cannot change, so the payroll journey runs once per database and asks for a reseed when this
-  month's run is already final. The report and the stack's logs are kept when a run fails.
+  pgvector and Redis (a few items of the RAG dev split replayed strictly, so a prompt or corpus
+  change that was not recorded again fails); frontend lint, types, tests and build; an API-client
+  drift check; image builds, pushed to GitHub Container Registry from `main`; `memory-512m`, which
+  runs `make memory-probe`: the API image under 512 MiB without swap uploads a policy, ingests it
+  and answers five questions from the recordings in one process, as the single-process demo will,
+  and fails when the process and its largest child together pass 450 MiB; and one aggregate `ci`
+  check. Actions are pinned to commit hashes and every job has least-privilege permissions.
+- **Browser tests** (`.github/workflows/e2e.yml`): `make up-replay` builds and starts the whole
+  stack with Docker Compose on the clock frozen at the anchor date, answering model calls from
+  the committed recordings, sets a password for the email and password journey, and runs the
+  Playwright journeys with axe accessibility checks: signing in; adding an employee; a leave
+  request that a manager approves in a second browser while the person who asked sees it arrive
+  without a reload; a month's payroll that one HR user computes and submits and another finalizes
+  from the inbox, before the employee reads the payslip; the talent pages (a goal check-in, a
+  reaction, a 9-box move with the keyboard, a draft post), whose tests undo what they change;
+  hiring; and policy answers: a policy uploaded, read and published, answers cited from it and
+  from the leave policy, an abstention for a restricted policy that a manager's question answers,
+  and the AI usage card. A final run cannot change, so the payroll journey runs once per database
+  and asks for a reseed when this month's run is already final. The report and the stack's logs
+  are kept when a run fails.

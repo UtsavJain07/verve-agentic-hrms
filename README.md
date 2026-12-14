@@ -9,14 +9,17 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 [![ci](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-E07A5F.svg)](LICENSE)
 
-> **Status: v0.5.0, Recruiting, Careers and Onboarding.** Verve is built in the open, one tested
-> version at a time. On top of sign-in, roles, the organisation (a fictional company of 150 people
-> that you can explore as five different people), time, leave, approvals, payroll, performance and
-> announcements, this release adds a public careers page, a hiring pipeline with private scorecards
-> and offers, a hire in one transaction, and checklists for everyone joining or leaving. Payroll is
-> [simplified and illustrative](#payroll-simplified-and-illustrative), and the careers page is
-> [a sandbox](#the-careers-page-is-a-sandbox). The AI layer arrives in the versions listed under
-> [Roadmap](#roadmap). All people and companies in Verve are fictional.
+> **Status: v0.6.0, LLM Gateway and Knowledge RAG.** Verve is built in the open, one tested version
+> at a time. On top of sign-in, roles, the organisation (a fictional company of 150 people that you
+> can explore as five different people), time, leave, approvals, payroll, performance,
+> announcements, recruiting and onboarding, this release adds a policy library and answers from it:
+> every sentence cited, checked against its sources before it is shown, and limited to what the
+> person asking may read. Every model call goes through one gateway, and a fresh clone runs it all
+> [with no keys](#running-with-no-keys). Payroll is
+> [simplified and illustrative](#payroll-simplified-and-illustrative), the careers page is
+> [a sandbox](#the-careers-page-is-a-sandbox), and the policies are
+> [synthetic](#the-policy-library-is-synthetic). Vera, the copilot, arrives next (see
+> [Roadmap](#roadmap)). All people and companies in Verve are fictional.
 
 ## What Verve is designed to show
 - **Human-approved AI.** Vera, a LangGraph copilot, can read and propose, but every change it
@@ -32,7 +35,7 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
   locking and durable runs, plus clear degraded modes when a dependency is down.
 - **$0 to run.** Open-source components and free tiers only.
 
-## What works today (v0.5.0)
+## What works today (v0.6.0)
 | Area | Included |
 |---|---|
 | Sign-in | a role picker with five demo people (in development and demo setups) and an email and password form; Argon2id passwords; 15-minute access tokens and rotating refresh tokens with reuse detection, kept in an encrypted httpOnly cookie by the web server; sign-in rate limits and account lockout |
@@ -52,7 +55,10 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 | Notifications | in-app notifications that arrive live over server-sent events, email preferences, and a mock email outbox that admins can read (no email leaves the system) |
 | Background jobs | a worker fed by a transactional outbox, so a change that commits never loses its notification and one that rolls back never sends one; idempotent consumers, the payroll compute job, resume reading, nightly, hourly and five-minute jobs, and an admin view of failed jobs with retry |
 | App | the Command Center home page (with who is out today, your approvals, your balances and the latest announcements), a ⌘K command palette, navigation that follows your role, and admin pages for users and roles, jobs and the email outbox |
-| Platform | FastAPI with [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses, `Idempotency-Key` and `If-Match` on writes, PostgreSQL 18 with pgvector and least-privilege roles, a procrastinate job queue in PostgreSQL, optional Redis, Next.js 16 with the Verve design system, a deterministic seeded company, Docker Compose, and CI that includes browser tests with accessibility checks |
+| Policies | a policy library with an audience per policy (roles, departments, offices or everyone) and versions from draft to published and superseded, including versions that take effect on a later date; PDF, Word, Markdown or text uploads parsed, cut into passages, embedded and indexed in the background, each stage shown live with its counts, and a reason when a file can't be read; a viewer that lays every passage, with its contextual header and token count, over the policy's text |
+| Policy answers | Ask policies, as a page or a drawer, streams an answer one sentence at a time; a sentence is shown only when it cites a source that holds its numbers and supports it, otherwise it is withheld and the answer says so; each citation opens the policy at its passage; when the library doesn't answer, the same "I can't find that" whatever exists, so an answer never hints at a document the asker may not read; search runs under the asker's row-level security; a search playground for HR and admins shows what each stage found and how it ranked |
+| AI gateway | one gateway for every model call (chat from Groq, embeddings and reranking from Cloudflare Workers AI): free-limit quotas with a reserve for people's questions, failover within a tier, retries, circuit breakers, degraded answers when a model is down, a usage ledger and an AI usage card for HR and admins; a fake provider and recorded answers for running [with no keys](#running-with-no-keys) |
+| Platform | FastAPI with [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses, `Idempotency-Key` and `If-Match` on writes, PostgreSQL 18 with pgvector (the image pinned to `pgvector/pgvector:0.8.7-pg18`) and least-privilege roles, a procrastinate job queue in PostgreSQL, optional Redis, an AI gateway to Groq and Cloudflare Workers AI with a fake provider and recorded answers for running without keys, Next.js 16 with the Verve design system, a deterministic seeded company, Docker Compose, and CI that includes browser tests with accessibility checks and a 512 MiB memory check |
 
 ## Payroll: simplified and illustrative
 The payroll engine is a pure function of its inputs and of one rules file per financial year
@@ -118,6 +124,74 @@ their history are fictional.", with fictional employers and no phone number, bir
 photo. A real deployment sets `CAREERS_SANDBOX=false` to accept any address, and `COMPANY_NAME` to
 name itself on the careers pages, in offer letters and in candidates' emails.
 
+## Policy answers and the model gateway
+Every model call in Verve goes through one gateway (`backend/src/verve/ai/llm`), and no model
+runs inside Verve's own processes: chat comes from Groq, and embeddings and reranking from
+Cloudflare Workers AI (`bge-small-en-v1.5` and `bge-reranker-base`), both on free plans
+([ADR 006](docs/adr/006-embeddings-and-reranking-through-workers-ai.md)). The gateway knows each
+model's free limits from a registry, waits for quota or moves to another model of the same tier,
+retries with backoff, trips a circuit breaker on a failing endpoint, keeps 40% of every daily
+limit for people's questions, and writes one usage row per call. It can also answer from
+recordings ([ADR 009](docs/adr/009-record-and-replay.md)).
+
+When a model is unavailable, answers degrade instead of failing. Without embeddings, search runs
+on full-text alone; without the reranker, on the fused ranking with word overlap as the check;
+without the chat model, the sources found stand as the answer, with a message. Each case is
+flagged on the page and in the stored answer.
+
+## Running with no keys
+- **A fresh clone needs no account.** `make env` (which `make up` runs) writes `LLM_MODE=fake`
+  into a new `.env`, so the whole stack, the seeded policy library included, runs on the fake
+  provider: deterministic stand-ins that quote the policies word for word, embed by hashing words
+  and score by word overlap. Ask policies says "Demo models" above the conversation.
+- **Recorded answers.** `make up-replay` starts the stack on the anchor date in
+  `evals/anchor.yaml` and answers model calls from the recordings committed in `evals/cassettes`,
+  as the browser tests in CI do; Ask policies says "Replayed answers". A question that was not
+  recorded fails rather than being answered some other way. Run `make destroy` first if the
+  database was seeded on another day.
+- **Live models.** Create a Groq API key and a Cloudflare API token limited to Workers AI (both
+  free), put `GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`, set
+  `LLM_MODE=live` and run `make up` again. `.env.example` documents every AI setting, such as
+  `RERANKER_ENABLED` and the daily token budgets.
+- A `.env` from an earlier release keeps its mode, and an unset `LLM_MODE` means `live`: without
+  keys, every answer then degrades to its sources. Add `LLM_MODE=fake` to such a file.
+
+## The policy library is synthetic
+The seeded library holds 15 policies of Azulejo Labs, the fictional company of the demo: leave,
+attendance and working hours, remote work, travel and expenses, the code of conduct, benefits, a
+payroll FAQ, IT security, on-call, the manager handbook, compensation guidelines, the holiday
+calendar, a new joiner guide, the prevention of sexual harassment and the Pune office guide. They
+were written for the demo, each opens with a line saying it is synthetic, and they agree with the
+seeded leave types, holidays and payroll rules. Two have a second version (the leave policy's is
+in force, the remote work policy's takes effect after the anchor date), and four are restricted:
+the on-call policy to Engineering, the manager handbook to managers, the compensation guidelines
+to HR and the Pune office guide to that office. Most are Markdown; the travel and compensation
+policies are Word documents and the benefits guide a PDF, built by code at seed time, so the
+repository holds no binary file. They are not advice on any real company's policies.
+
+## Evaluations
+`evals/` holds VerveBench's first suite, `rag`: questions about the policy library, each with the
+passages that answer it and the key facts an answer must state, or, for a question no policy
+covers or a policy the asker may not read, what must not appear.
+- **Two splits.** The dev split (60 items: 30 answerable, 20 that no policy covers, 10 probes of
+  restricted policies) is the one thresholds are tuned on and changes are compared on. The test
+  split (100 items) is held back: it is frozen before the one headline run that reads it, and
+  nothing is tuned on it. [`evals/REGISTRY.md`](evals/REGISTRY.md) lists both with their hashes.
+- **Running it.** `make eval` (`SPLIT=dev`, `MODE=replay` or `fake`) creates a database of its
+  own on the local server, seeds it on the anchor date, asks every item as its asker and writes a
+  report: retrieval (recall@5, MRR@10, nDCG@10), abstention, cited passages, key facts, access
+  leaks and withheld sentences, each with a 95% interval. The report names the code tree, the
+  split's hash, the models that served, where the recordings came from and the thresholds used.
+  `make eval-record` records what replaying the dev split lacks, and resumes where a stopped run
+  ended.
+- **Numbers are dev baselines, kept in reports.** A baseline is recorded from the live models
+  and committed under `evals/reports/`; this release has none yet, since its recordings come from
+  the fake provider. This README quotes no number: a number in prose goes stale without notice,
+  while a report says what produced it.
+- **The fake provider measures nothing.** A run answered by the fake provider, or by recordings
+  it made, checks that the pipeline works and says on its first line that it measures nothing
+  about the models; its report is written to a temporary folder, outside the repository.
+
 ## Architecture
 ```mermaid
 flowchart LR
@@ -146,7 +220,8 @@ make up
 ```
 `make up` creates a local `.env` with freshly generated secrets, builds the images, starts
 Postgres, Redis, the API, the background worker and the web app, applies the migrations, seeds the
-demo company and waits until everything is healthy. Then open http://localhost:3000/login and pick a person:
+demo company and waits until everything is healthy. Then open http://localhost:3000/login and
+pick a person:
 
 | Person | Role | Sees |
 |---|---|---|
@@ -163,6 +238,9 @@ demo company and waits until everything is healthy. Then open http://localhost:3
 | http://localhost:3000/app/attendance | clock in and out and your month at a glance; also `/app/attendance/team` |
 | http://localhost:3000/app/leave | balances, applying with a live preview and your requests; also `/app/leave/calendar` |
 | http://localhost:3000/app/approvals | the approvals inbox |
+| http://localhost:3000/app/knowledge | the policy library; a policy's page with its viewer |
+| http://localhost:3000/app/knowledge/ask | Ask policies; also `/app/knowledge/playground` for HR and admins |
+| http://localhost:3000/app/admin/ai-usage | the AI usage card, for HR and admins |
 | http://localhost:3000/status | live system status (web, API, database, migrations, Redis, background jobs) |
 | http://localhost:8000/health/ready | the API's readiness report |
 
@@ -187,6 +265,12 @@ For work outside containers you also need [uv](https://docs.astral.sh/uv/), Node
 | `make set-password EMAIL=...` | set a user's password for the email and password form |
 | `make gen-api` | regenerate the typed frontend client from the API's OpenAPI schema |
 | `make e2e` / `make lighthouse` | browser smoke tests and a Lighthouse audit against a running stack |
+| `make up-replay` / `make up-record` | the stack on the frozen clock's anchor date, answering model calls from the committed recordings, or recording the ones they lack (`LLM_RECORD_SOURCE=fake` or `live`) |
+| `make cassettes SOURCE=fake` | record what every suite's recordings lack (the seed, the dev split, the browser tests, the memory probe), then tidy them; `SOURCE=live` needs the keys in `.env`; it deletes the local database |
+| `make eval SPLIT=dev MODE=replay` | run the RAG eval suite in a database of its own and write its report (`MODE=fake` needs no recordings) |
+| `make eval-record SOURCE=fake` | record what replaying the dev split lacks, resuming a stopped run |
+| `make memory-probe` | the API under 512 MiB without swap: one policy upload, its ingestion and five answers, failing above 450 MiB |
+| `make anchor-date` | print the frozen clock's anchor date |
 | `make help` | every command |
 
 ## Project layout
@@ -205,8 +289,8 @@ docs/        architecture overview and decision records
 | v0.2.0 | Identity, role-based access, row-level security and the organisation |
 | v0.3.0 | Time, leave and approvals |
 | v0.4.0 | Payroll, performance and announcements |
-| **v0.5.0** | **Recruiting, careers page and onboarding** (this release) |
-| v0.6.0 | LLM gateway and knowledge retrieval with citations |
+| v0.5.0 | Recruiting, careers page and onboarding |
+| **v0.6.0** | **LLM gateway and knowledge retrieval with citations** (this release) |
 | v0.7.0 | Vera, the copilot, with human-in-the-loop approvals |
 | v0.8.0 | AI-assisted recruiting and analytics |
 | v0.9.0 | MCP server and guardrails |
@@ -219,4 +303,6 @@ The [changelog](CHANGELOG.md) records what each release added.
 Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
-[MIT](LICENSE)
+[MIT](LICENSE). Token counting ships the vocabulary of BAAI's
+[bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) (MIT licence) as one hashed
+digest per entry, in `backend/src/verve/ai/text/bge_vocab.hashes`.

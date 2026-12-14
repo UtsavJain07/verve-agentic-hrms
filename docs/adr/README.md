@@ -9,7 +9,9 @@ and a later decision supersedes a record rather than rewriting it.
 | [001](001-modular-monolith.md) | A modular monolith | accepted |
 | [002](002-postgres-for-everything.md) | PostgreSQL for data, vectors, search, jobs, checkpoints and audit | accepted |
 | [003](003-row-level-security.md) | Row-level security as defence in depth | accepted |
+| [006](006-embeddings-and-reranking-through-workers-ai.md) | Embeddings and reranking through Workers AI's free API | accepted |
 | [008](008-bff-session-cookies.md) | A backend-for-frontend with httpOnly session cookies | accepted |
+| [009](009-record-and-replay.md) | Record and replay of model calls | accepted |
 | [010](010-nextjs-and-typescript.md) | Next.js with TypeScript, with a backend-for-frontend | accepted |
 | [011](011-jobs-and-transactional-outbox.md) | A PostgreSQL job queue and a transactional outbox | accepted |
 | [012](012-deterministic-engines.md) | Deterministic engines compute; the language model only explains | accepted |

@@ -4,6 +4,131 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-13
+LLM Gateway and Knowledge RAG: a policy library with versions and audiences, ingestion you can
+watch, and answers cited sentence by sentence from what the asker may read, through one gateway
+to every model, which runs with no keys on a fake provider or on recorded answers.
+
+### Added
+- One gateway for every model call (`verve.ai.llm`): chat, structured outputs with one repair,
+  tool calls, streaming, embeddings and rerank scores. A registry of models with their limits,
+  capabilities and neuron rates; per-model quotas as sliding minute windows and daily counters,
+  in Redis or in the process, corrected from Groq's rate-limit headers, with 40% of every daily
+  limit kept for people's questions; retries with backoff and jitter, failover within a tier and
+  a circuit breaker per provider endpoint; prompts as versioned files whose hash is recorded with
+  every call; budgets per answer, per person per day and, in the demo profile, for everyone; and
+  fault injection in development and tests.
+- Providers: Groq for chat, and Cloudflare Workers AI for embeddings (`bge-small-en-v1.5`, CLS
+  pooling) and reranking (`bge-reranker-base`), over `httpx`. No model runs in Verve's processes.
+  A fake provider with deterministic answers, vectors and scores runs everything without an
+  account, and a new `.env` starts on it.
+- Record and replay: `LLM_MODE` `record`, `replay` and `replay_or_record` freeze the clock at the
+  anchor date and keep each model call in `evals/cassettes`, one file per chat call and one line
+  per embedded text or scored pair, found by the SHA-256 of the request. A call missing from the
+  recordings fails with its digest and a diff against the nearest one. `make up-replay` starts
+  the stack on the recordings, `make cassettes SOURCE=fake` (or `live`) records what every
+  suite's recordings lack, and `verve-eval cassettes tidy` merges what each recording process
+  appended into a suite's sorted files.
+- A usage ledger with one row per model call (never the prompt or the answer), kept for 90 days,
+  and the AI usage card for HR and admins: today's calls per model against its limits, by budget
+  class, rate limits, failovers and errors, p50 and p95 latencies, the minute windows, the circuit
+  breakers, Workers AI's neurons, the calls answered from recordings, and what the day's calls
+  would cost on the paid plans.
+- An embedding cache, readable by the system only, so a text is embedded once per model.
+- Token counting in the embedding model's own tokens without a tokenizer library: bge's
+  WordPiece over its vocabulary shipped as one hash per entry, checked against 40 counts of the
+  reference tokenizer.
+- A policy library: documents with a key, a category, an owner and an audience of roles,
+  departments and offices; versions from draft to published and superseded, or archived;
+  versions published ahead of their effective date, searched from that date; one draft at a
+  time. HR and admins upload PDF, Word, Markdown or text files of up to 5 MiB, judged by their
+  bytes. Everyone else reads the published policies meant for them.
+- Ingestion in the background with live progress over the event stream (parsing, chunking,
+  embedding, indexed): the file is read in a separate process with time, CPU and memory limits;
+  headings, lists and tables become blocks of one canonical text; passages of 350 to 400 tokens,
+  at most 440 with a contextual header such as "Leave policy (v2, effective 1 April 2026) › Carry
+  forward", sharing a sentence with their neighbours, with tables kept whole or split by rows
+  under their header row. A file that cannot be read fails with its reason, and the uploader is
+  told either way. When embeddings are unavailable a version is indexed for keyword search, and a
+  job fills in the vectors every 10 minutes; `verve knowledge reindex` starts over after the
+  embedding model changes.
+- Search under the asker's row-level security: vector search (pgvector HNSW with iterative scans)
+  and full-text search at the same time, fused by reciprocal rank fusion, the first 20 reranked
+  and 5 sources kept, at most 2 from one section. Only the version in force is searched, and a
+  passage carries its policy's audience, so a restricted policy never reaches someone outside it.
+- Answers to questions about the policies, streamed one sentence at a time: every sentence must
+  cite its sources, quote their numbers and be supported by them, or it is withheld and the
+  answer says so. Each citation shows the passage and the sentence it rests on. A follow-up
+  question is rewritten to stand on its own. Below a calibrated threshold, or when the sources do
+  not answer, Verve says it can't find that in the documents the person can access, in the same
+  words whatever exists. Without embeddings, the reranker or the chat model, answers degrade to
+  keyword search, the fused ranking or the sources alone, and say so. Answers are stored for
+  their asker only, with feedback on whether they helped. 20 questions per 10 minutes per person.
+- A search playground for the library's managers: what each stage found and scored, the five
+  sources kept, and whether the question would be answered, without calling a chat model.
+- A notification for the uploader when a policy version is ready to publish or could not be read.
+- Pages:
+  - Policies: the library with audience locks, passage counts and scheduled, draft and archived
+    badges, and the upload drawer, where the file's four reading stages play out with their counts
+    before "Open the document" and "Publish".
+  - A policy's page: its text, its versions as chips, and "See it the way search sees it", which
+    lays every passage over the text with its header and token count; "Open at passage" from a
+    citation scrolls to the highlighted span.
+  - Ask policies, as a page and as a drawer in the library, with citation popovers, the sources,
+    withheld sentences, degraded and abstention notes, and feedback; a note says when answers come
+    from the demo models or from recordings.
+  - The search playground and the AI usage card.
+- The seeded company gains a policy library: 15 synthetic policies of the fictional company, each
+  marked as synthetic, two with a second version and four restricted by role, department or
+  office; the Word and PDF ones are built by code at seed time. `verve seed --if-empty` adds them
+  to a company seeded by an earlier version.
+- An evaluation suite for policy answers (`verve-eval run`, `record`, `calibrate`; `make eval` and
+  `make eval-record`): a dev split of 60 items and a test split of 100, held back, of answerable
+  questions, questions no policy covers and probes of restricted policies; retrieval, abstention,
+  citation, key-fact and access-leak metrics with 95% intervals; ablations of each search stage
+  and of the contextual headers; thresholds calibrated on the dev split only; and reports that
+  name the code tree, the split's hash, the models and the recordings behind them. A run answered
+  by the fake provider says that it measures nothing about the models, and its report stays out
+  of the repository. No result is quoted before the baseline recorded from the live models.
+- A memory check: `verve probe memory` uploads a policy, ingests it and answers five questions
+  in one process, and the `memory-512m` CI job (`make memory-probe`) runs it in the API image under
+  512 MiB without swap, failing above 450 MiB.
+- Decision records 006 (embeddings and reranking through Workers AI's free API) and 009 (record and
+  replay).
+
+### Changed
+- The database image is pinned to `pgvector/pgvector:0.8.7-pg18` in Compose, CI and the test
+  containers, instead of the floating `pg18` tag, which moved to pgvector 1.0; the search sets
+  every HNSW setting it relies on itself, per transaction.
+- The browser tests run on a frozen clock: the `e2e` workflow starts the stack with
+  `make up-replay`, on the anchor date of `evals/anchor.yaml` and with the recorded model
+  answers, so every run sees the same dates and answers whatever the real date. They gain the
+  policy answers journey and the policy library's tests. To allow it:
+  - the web server keeps a session's expiry by the token lifetimes the API now returns
+    (`access_expires_in`, `refresh_expires_in`), not by the API's clock;
+  - rate limits and the signed client address count real time, and a worker on a frozen clock
+    schedules no periodic job;
+  - pages take "today" from the API's clock, and the `migrate` step seeds on
+    `VERVE_SEED_ANCHOR_DATE` when it is set.
+- `make up-record` replays what is recorded and records only what is missing
+  (`LLM_MODE=replay_or_record`), from the fake provider or the live models
+  (`LLM_RECORD_SOURCE=fake` or `live`), so a stopped recording resumes where it stopped. A live
+  recording replaces a fake one, and a fake one never replaces a live one.
+- The web app's proxy lets an event stream, such as an answer, run as long as data keeps coming,
+  and cuts it after 30 seconds of silence; other answers keep the 10-second limit.
+- `/api/v1/meta` says how the AI features reach their models: the mode, the record source and
+  whether the reranker is on.
+- Navigation gains Policies, Ask policies and, for the library's managers, the search playground,
+  and AI usage for HR and admins; Vera is the only area left under "Arriving next". The landing
+  page lights the policy answers tile.
+- The nightly prune also deletes model-call log rows older than 90 days, and a daily job marks a
+  policy version superseded once a newer one takes effect.
+- `.env.example` documents the AI settings (`LLM_MODE`, the keys, the recordings, the reranker
+  switch and the daily budgets); `make env` writes `LLM_MODE=fake` into a new `.env` and leaves an
+  existing one's mode alone.
+- `httpx` and `pgvector` become runtime dependencies of the API.
+- CI's aggregate `ci` check also needs the `memory-512m` job.
+
 ## [0.5.0] - 2026-12-12
 Recruiting, Careers and Onboarding: a public careers page, a hiring pipeline with private
 scorecards and offers, a hire in one transaction, and checklists for everyone joining or leaving.
@@ -332,6 +457,7 @@ Foundations: the platform skeleton that every later release builds on.
   published to GitHub Container Registry from `main`.
 - README, architecture overview, decision records 001, 002, 010 and 013, and a security policy.
 
+[0.6.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.2.0...v0.3.0
