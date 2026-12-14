@@ -1,0 +1,14 @@
+# Abstention thresholds (τ), one per retrieval mode and model, tuned on the RAG dev split only (never
+# on test) by `verve-eval calibrate` to maximise abstention F1. "provisional" values stand until then.
+rerank:                    # hybrid_reranked, keyword_reranked: the best rerank score in [0, 1]
+  "@cf/baai/bge-reranker-base": {tau: 0.690476, source: fake, split_sha256: "bfe4b0140378827f67a37cdb05835d73385f8ca796b11493c42accdb67ccf92d", run: "2026-12-13-rag-dev-replay-d0df6c67"}
+  "fake/lexical-v1": {tau: 0.690476, source: fake, split_sha256: "bfe4b0140378827f67a37cdb05835d73385f8ca796b11493c42accdb67ccf92d", run: "2026-12-13-rag-dev-fake-634d1f43"}
+fused:                     # hybrid_fused: the best RRF score (1/61 + 1/62 = ranked 1st and 2nd)
+  "@cf/baai/bge-small-en-v1.5:cls": {tau: 0.0323903, source: fake, split_sha256: "bfe4b0140378827f67a37cdb05835d73385f8ca796b11493c42accdb67ccf92d", run: "2026-12-13-rag-dev-replay-d0df6c67"}
+  "fake/hash-384-v1": {tau: 0.0323903, source: fake, split_sha256: "bfe4b0140378827f67a37cdb05835d73385f8ca796b11493c42accdb67ccf92d", run: "2026-12-13-rag-dev-fake-634d1f43"}
+keyword:                   # keyword_only: the best ts_rank_cd(..., 32)
+  english: {tau: 0.84123, source: fake, split_sha256: "bfe4b0140378827f67a37cdb05835d73385f8ca796b11493c42accdb67ccf92d", run: "2026-12-13-rag-dev-fake-634d1f43"}
+grounding:                 # the sentence gate's support threshold; not calibrated in v0.6
+  "@cf/baai/bge-reranker-base": 0.05
+  "fake/lexical-v1": 0.5
+  lexical: 0.5
