@@ -13,6 +13,9 @@ htmlcov/
 *.egg-info/
 /backend/dist/
 /evals/dist/
+# Model recordings being written: the spool and half-written chat files.
+/evals/cassettes/*/spool/
+/evals/cassettes/*/chat/.*.tmp
 
 # Node.js and Next.js
 node_modules/

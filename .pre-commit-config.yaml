@@ -14,6 +14,8 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ["--maxkb=800"]
+        # Recorded model calls and the generated API client are large text files on purpose.
+        exclude: ^(evals/cassettes/|frontend/src/lib/api/openapi\.json$)
       - id: detect-private-key
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
