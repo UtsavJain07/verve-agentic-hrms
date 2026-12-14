@@ -5,7 +5,6 @@ import { PageProblem } from "@/components/feedback/page-problem";
 import { Button } from "@/components/ui/button";
 import type { Settled } from "@/lib/api/request";
 import type { EmployeeCard } from "@/lib/api/types";
-import { todayIso } from "@/lib/people/dates";
 import { TENURE_BANDS, groupByDepartment, tenureBand } from "@/lib/people/mosaic";
 import { load, pageApi, type PageApi } from "@/lib/server/page-api";
 
@@ -62,10 +61,12 @@ function TenureKey({ people, today }: { people: EmployeeCard[]; today: string })
 /**
  * The whole company as a wall of tiles, rendered on the server: one block per
  * department, each tile a person. Only the hover card runs in the browser.
+ * Tenure counts up to today by the API's clock, never this server's: the two
+ * can be days apart, or months on a stack frozen at its anchor date.
  */
 export async function PeopleMosaic() {
   const api = await pageApi();
-  const result = await loadEveryone(api);
+  const [result, meta] = await Promise.all([loadEveryone(api), load(api.GET("/meta"))]);
   if (!result.ok) {
     return <PageProblem problem={result.problem} />;
   }
@@ -81,7 +82,10 @@ export async function PeopleMosaic() {
       </section>
     );
   }
-  const today = todayIso();
+  if (!meta.ok) {
+    return <PageProblem problem={meta.problem} />;
+  }
+  const today = meta.data.clock.today;
   const departments = groupByDepartment(people);
 
   return (

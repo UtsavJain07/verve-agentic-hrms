@@ -7,7 +7,7 @@ import uuid
 from enum import StrEnum
 from typing import Annotated, Final, Self
 
-from pydantic import BaseModel, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from verve.core.permissions import Permission
 from verve.core.schemas import Instant
@@ -25,6 +25,8 @@ NewPassword = Annotated[
 # Sign-in accepts any string up to the cap: a wrong password is a 401, never a 422 hint.
 TypedPassword = Annotated[str, StringConstraints(min_length=1, max_length=MAX_PASSWORD_LENGTH)]
 RefreshTokenText = Annotated[str, StringConstraints(min_length=1, max_length=MAX_TOKEN_LENGTH)]
+# A token's lifetime in whole seconds, which a client counts from its own clock.
+Lifetime = Annotated[int, Field(ge=0)]
 
 
 class Persona(StrEnum):
@@ -110,18 +112,27 @@ class Me(BaseModel):
 class TokenPair(BaseModel):
     """A new session's tokens.
 
+    A client should time the tokens with the two lifetimes, counted from its own clock when the
+    answer arrives, rather than with the two instants: the API's clock may read another date
+    (frozen at an anchor date in tests and replays), so its instants can lie weeks away from the
+    client's now.
+
     Attributes:
         access_token: Send it as `Authorization: Bearer <token>`; valid for 15 minutes.
-        access_expires_at: When the access token expires.
+        access_expires_at: When the access token expires, by the API's clock.
+        access_expires_in: How many seconds the access token is valid for, from now.
         refresh_token: Exchange it at `/auth/refresh` for new tokens; it rotates on every use.
-        refresh_expires_at: When the refresh token expires.
+        refresh_expires_at: When the refresh token expires, by the API's clock.
+        refresh_expires_in: How many seconds the refresh token is still valid for, from now.
         user: The signed-in user.
     """
 
     access_token: str
     access_expires_at: Instant
+    access_expires_in: Lifetime
     refresh_token: str
     refresh_expires_at: Instant
+    refresh_expires_in: Lifetime
     user: Me
 
 

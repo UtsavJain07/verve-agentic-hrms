@@ -1,9 +1,7 @@
 import "server-only";
 
-import type { TokenPair } from "@/lib/api/types";
-
 import { callApi } from "./api";
-import { sessionFromTokenPair, type Session } from "./session";
+import { sessionFromTokenPair, type IssuedTokenPair, type Session } from "./session";
 
 /*
  * Renewing a session with its refresh token.
@@ -52,7 +50,7 @@ async function exchangeRefreshToken(refreshToken: string, incoming: Request): Pr
     return { kind: "unavailable" };
   }
   if (response.ok) {
-    const pair = (await response.json()) as TokenPair;
+    const pair = (await response.json()) as IssuedTokenPair;
     return { kind: "refreshed", session: sessionFromTokenPair(pair) };
   }
   await response.body?.cancel();

@@ -9,12 +9,17 @@ so parallel refreshes from several tabs all succeed.
 Before anyone is signed in there is no user to act for, so these flows run in a `system`
 context and record the signing-in user as the actor in the audit log. Failed attempts are
 committed (audit rows, revocations) before the error is raised.
+
+Every token pair carries each token's lifetime in seconds next to its expiry instant. The web
+app times its session with the lifetimes on its own clock, because the API's clock may be frozen
+at an anchor date far from the real one.
 """
 
 import asyncio
 import ipaddress
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any, Final, cast
 
 from sqlalchemy import CursorResult, select, update
@@ -411,7 +416,7 @@ async def _start_session(
     token = new_refresh_token()
     row = _token_row(auth, user.id, token, client)
     session.add(row)
-    return await _token_pair(session, auth, user, row, token)
+    return await _token_pair(session, auth, user, row, token, now=row.issued_at)
 
 
 async def _rotate(
@@ -437,27 +442,27 @@ async def _rotate(
         if now - row.rotated_at > auth.settings.refresh_grace:
             await _revoke_reused_family(session, row)
             return None
-        return await _repeat_rotation(session, auth, row, successor)
+        return await _repeat_rotation(session, auth, row, successor, now)
     user = await session.get(User, row.user_id)
     if user is None or not user.is_active:
         return None
     row.rotated_at = now
     next_row = _token_row(auth, user.id, successor, client, parent=row)
     session.add(next_row)
-    return await _token_pair(session, auth, user, next_row, successor)
+    return await _token_pair(session, auth, user, next_row, successor, now=next_row.issued_at)
 
 
 async def _repeat_rotation(
-    session: AsyncSession, auth: Auth, row: RefreshToken, successor: str
+    session: AsyncSession, auth: Auth, row: RefreshToken, successor: str, now: datetime
 ) -> TokenPair | None:
-    """Return the successor a rotation already issued, if it is still valid."""
+    """Return the successor a rotation already issued at `now`, if it is still valid."""
     next_row = await session.scalar(
         select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(successor))
     )
     user = await session.get(User, row.user_id)
     if next_row is None or next_row.revoked_at is not None or user is None or not user.is_active:
         return None
-    return await _token_pair(session, auth, user, next_row, successor)
+    return await _token_pair(session, auth, user, next_row, successor, now=now)
 
 
 async def _complete_family_revocation(session: AsyncSession, family_id: uuid.UUID) -> bool:
@@ -521,26 +526,36 @@ def _token_row(
     )
 
 
-async def _token_pair(
-    session: AsyncSession, auth: Auth, user: User, row: RefreshToken, token: str
+async def _token_pair(  # noqa: PLR0913 - the session's parts, then the moment, by keyword
+    session: AsyncSession, auth: Auth, user: User, row: RefreshToken, token: str, *, now: datetime
 ) -> TokenPair:
+    """Return a new access token and `row`'s refresh token, handed out at `now`.
+
+    The access token is new, so its lifetime is its whole validity (its `exp` minus its `iat`).
+    The refresh token's is what is left of it at `now`: less than its whole validity when a
+    repeated rotation hands out a successor issued a few seconds earlier.
+    """
     principal = Principal(
         user_id=user.id, employee_id=user.employee_id, role=user.role, session_id=row.family_id
     )
+    access_ttl = auth.settings.access_token_ttl
     access_token, access_expires_at = encode_access_token(
-        principal,
-        clock=auth.clock,
-        ids=auth.ids,
-        secret=auth.secret,
-        ttl=auth.settings.access_token_ttl,
+        principal, clock=auth.clock, ids=auth.ids, secret=auth.secret, ttl=access_ttl
     )
     return TokenPair(
         access_token=access_token,
         access_expires_at=access_expires_at,
+        access_expires_in=whole_seconds(access_ttl),
         refresh_token=token,
         refresh_expires_at=row.expires_at,
+        refresh_expires_in=whole_seconds(row.expires_at - now),
         user=await describe_user(session, user, user.role),
     )
+
+
+def whole_seconds(span: timedelta) -> int:
+    """Return `span` in whole seconds, rounded down so it never reads longer, and at least zero."""
+    return max(0, span // timedelta(seconds=1))
 
 
 async def _check_current_password(

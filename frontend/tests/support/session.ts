@@ -32,20 +32,27 @@ export const ME: Me = {
   },
 };
 
+/** Token lifetimes, in seconds, as the API gives them. */
+export const ACCESS_LIFETIME_SECONDS = 15 * 60;
+export const REFRESH_LIFETIME_SECONDS = 7 * 86_400;
+
 /** A token pair as the API returns it, valid for 15 minutes (access) and 7 days (refresh) from `now`. */
 export function tokenPair(suffix = "1", now = NOW, overrides: Partial<TokenPair> = {}): TokenPair {
   return {
     access_token: `fake-access-${suffix}`,
-    access_expires_at: new Date(now + 15 * 60_000).toISOString(),
+    access_expires_at: new Date(now + ACCESS_LIFETIME_SECONDS * 1000).toISOString(),
+    access_expires_in: ACCESS_LIFETIME_SECONDS,
     refresh_token: `fake-refresh-${suffix}`,
-    refresh_expires_at: new Date(now + 7 * 86_400_000).toISOString(),
+    refresh_expires_at: new Date(now + REFRESH_LIFETIME_SECONDS * 1000).toISOString(),
+    refresh_expires_in: REFRESH_LIFETIME_SECONDS,
     user: ME,
     ...overrides,
   };
 }
 
+/** The session this server makes of a fresh token pair that arrived at `now`. */
 export function session(suffix = "1", now = NOW): Session {
-  return sessionFromTokenPair(tokenPair(suffix, now));
+  return sessionFromTokenPair(tokenPair(suffix, now), now);
 }
 
 /** A session whose access token expired a minute before `now`, with a refresh token still valid. */

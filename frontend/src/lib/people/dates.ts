@@ -2,6 +2,10 @@
  * Dates as people read them. The API sends calendar dates as "YYYY-MM-DD"
  * with no time zone; they are parsed and formatted in UTC so a date never
  * shifts by a day in a browser west or east of the server.
+ *
+ * "Today" comes from the API's clock (useApiClock in the browser, /meta on the
+ * server), never from the browser's or the web server's: the two can be days
+ * apart, or months on a stack frozen at its anchor date.
  */
 
 const DAY_MS = 86_400_000;
@@ -57,16 +61,16 @@ export function tenure(joinDate: string, today: string): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** Today's date in UTC as "YYYY-MM-DD", for code that has no date from the API to anchor on. */
+/**
+ * The UTC date of `now` as "YYYY-MM-DD"; by default the browser's own date,
+ * which only stands in for wording when the API's clock cannot be read.
+ */
 export function todayIso(now: number = Date.now()): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
-/**
- * The calendar date in the browser's own time zone as "YYYY-MM-DD": the day
- * the person at the keyboard calls today, for date fields they fill in.
- */
-export function localDateIso(date: Date = new Date()): string {
+/** The calendar date of `date` in the browser's own time zone as "YYYY-MM-DD". */
+export function localDateIso(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${date.getFullYear()}-${month}-${day}`;

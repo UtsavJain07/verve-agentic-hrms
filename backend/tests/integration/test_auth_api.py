@@ -6,7 +6,7 @@ import secrets
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
 
 import httpx
@@ -15,9 +15,11 @@ from fastapi import FastAPI
 
 from testkit import AppRunner, SettingsMaker
 from testkit.databases import Database, execute, fetch_all
+from verve.core.clock import FrozenClock, SystemClock
 from verve.core.config import AppProfile
 from verve.core.ids import IdFactory
 from verve.core.permissions import permissions_for
+from verve.core.ratelimit import PERSONA_IP_LIMIT
 from verve.core.security import PasswordHasher, Role, hash_refresh_token, sign_client_ip
 from verve.main import create_app
 from verve.ops.users import set_user_password
@@ -29,6 +31,11 @@ NEW_PASSWORD: Final = "a brand new and long passphrase"
 SIGNED_IP: Final = "203.0.113.9"
 # The address httpx's in-process transport reports as the TCP peer.
 PEER_IP: Final = "127.0.0.1"
+# Token lifetimes in seconds.
+FIFTEEN_MINUTES: Final = 15 * 60
+WEEK: Final = 7 * 24 * 60 * 60
+# The real time on a stack frozen at the anchor date: months later.
+REAL_NOW: Final = datetime(2027, 6, 1, 4, 30, tzinfo=UTC)
 DEACTIVATE_PRIYA: Final = (
     "UPDATE app.users SET is_active = false WHERE email = 'priya.nair@example.com'"
 )
@@ -117,6 +124,8 @@ async def test_password_sign_in_starts_an_audited_session(
     assert tokens["user"]["role"] == "employee"
     assert tokens["access_expires_at"] == "2026-10-26T04:45:00.000Z"
     assert tokens["refresh_expires_at"].startswith("2026-11-02T04:30:00.")
+    # The same expiries as lifetimes, which the web app counts from its own clock.
+    assert (tokens["access_expires_in"], tokens["refresh_expires_in"]) == (FIFTEEN_MINUTES, WEEK)
     me = await api.get(f"{V}/auth/me", headers=bearer_of(tokens))
     assert me.json()["email"] == PRIYA
     user_id = user_id_of(tokens)
@@ -250,6 +259,35 @@ async def test_parallel_sign_ins_as_one_person_each_start_a_session(
 
     assert [response.status_code for response in responses] == [200] * 5
     assert len({response.json()["refresh_token"] for response in responses}) == 5
+
+
+async def test_a_stack_frozen_at_the_anchor_limits_sign_ins_by_real_minutes(
+    make_settings: SettingsMaker,
+    run_app: AppRunner,
+    company: Database,
+    anchor: date,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A dev stack replaying recordings runs on a clock frozen at the anchor date (given directly
+    # here), and a browser journey on it signs in again and again over real minutes. The frozen
+    # clock moves a millisecond a reading, so the limits count real time instead.
+    real = {"now": REAL_NOW}
+    monkeypatch.setattr(SystemClock, "now", lambda _self: real["now"])
+    app = create_app(
+        make_settings(app_profile=AppProfile.DEV, database_url=company.app_url),
+        clock=FrozenClock(anchor),
+    )
+    async with run_app(app) as client:
+        within_a_minute = [
+            (await client.post(f"{V}/auth/persona", json={"persona": "priya"})).status_code
+            for _ in range(PERSONA_IP_LIMIT + 1)
+        ]
+        real["now"] += timedelta(minutes=1)
+        a_minute_later = await persona(client, "priya")
+
+    assert within_a_minute == [200] * PERSONA_IP_LIMIT + [429]
+    # Business time is still the anchor date.
+    assert a_minute_later["access_expires_at"].startswith(f"{anchor.isoformat()}T")
 
 
 async def test_signing_in_records_the_time_but_is_not_an_edit(
@@ -397,6 +435,11 @@ async def test_a_repeat_within_30_seconds_gets_the_same_successor(
     assert repeated.status_code == 200, repeated.text
     assert repeated.json()["refresh_token"] == rotated["refresh_token"]
     assert len(token_rows(company, user_id_of(first))) == 2
+    # A new access token, with its whole lifetime; the same successor is 29 seconds older (and a
+    # few of the frozen clock's milliseconds), so it has 30 whole seconds less left.
+    assert rotated["refresh_expires_in"] == WEEK
+    assert repeated.json()["access_expires_in"] == FIFTEEN_MINUTES
+    assert repeated.json()["refresh_expires_in"] == WEEK - 30
 
 
 async def test_a_token_reused_after_the_grace_window_ends_the_whole_session(

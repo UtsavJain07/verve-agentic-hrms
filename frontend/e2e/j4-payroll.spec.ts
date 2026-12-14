@@ -1,19 +1,24 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { chooseDemoPerson, expectAccessibleInBothThemes } from "./support";
+import { AFTER_THE_PAYROLL_RULES, chooseDemoPerson, expectAccessibleInBothThemes, newContextAt } from "./support";
 
 /*
  * Journey 4: a month's payroll, from a new run to Priya's payslip.
  *
- * The month is today's, read from the API. Meera starts the run and computes
- * it, and the page follows the compute to Computed without a reload. The run
- * shows where the money goes; the seeded person without a bank account is
- * flagged, which holds back submitting until Meera accepts it with a note
- * (and the rest with one note). Meera submits, and is told another HR user
- * must finalize. Kabir, an admin, sees no payroll at all. Rohan, waiting on
- * the approvals inbox in a second browser, sees the run arrive, finalizes it
- * from the card with the stamp. Priya then finds the new payslip, and its
- * printout leaves the app around it out.
+ * The month is today's, read from the API, whose clock stands at the anchor
+ * date on the stack the journeys run on. Every browser's own clock reads
+ * 1 June 2027, past the last payroll rules file, so the journey also shows
+ * that no page takes the month from the browser.
+ *
+ * Meera starts the run and computes it, and the page follows the compute to
+ * Computed without a reload. The run shows where the money goes; the seeded
+ * person without a bank account is flagged, which holds back submitting
+ * until Meera accepts it with a note (and the rest with one note). Meera
+ * submits, and is told another HR user must finalize. Kabir, an admin, sees
+ * no payroll at all. Rohan, waiting on the approvals inbox in a second
+ * browser, sees the run arrive, finalizes it from the card with the stamp.
+ * Priya then finds the new payslip, and its printout leaves the app around
+ * it out.
  *
  * A final run cannot change, so the journey runs once per database: when
  * this month's run is already final it stops at once and asks for a reseed.
@@ -90,10 +95,10 @@ async function whatTheComputeShowed(page: Page): Promise<{ computing: boolean; p
 
 test("Meera runs this month's payroll, Rohan finalizes it from the inbox, and Priya reads the payslip", async ({ browser }) => {
   test.setTimeout(300_000);
-  const meeraContext = await browser.newContext();
-  const rohanContext = await browser.newContext();
-  const kabirContext = await browser.newContext();
-  const priyaContext = await browser.newContext();
+  const meeraContext = await newContextAt(browser, AFTER_THE_PAYROLL_RULES);
+  const rohanContext = await newContextAt(browser, AFTER_THE_PAYROLL_RULES);
+  const kabirContext = await newContextAt(browser, AFTER_THE_PAYROLL_RULES);
+  const priyaContext = await newContextAt(browser, AFTER_THE_PAYROLL_RULES);
   const meera = await meeraContext.newPage();
   const rohan = await rohanContext.newPage();
   const kabir = await kabirContext.newPage();
@@ -108,7 +113,7 @@ test("Meera runs this month's payroll, Rohan finalizes it from the inbox, and Pr
     test.info().annotations.push({ type: "month", description: label });
     let existing = await runFor(meera, period);
     if (existing?.status === "finalized" || existing?.status === "paid") {
-      throw new Error("J4 needs a fresh database: run `make seed`");
+      throw new Error("J4 needs a fresh database: run `make seed`, or on a replayed stack `make destroy` and `make up-replay`");
     }
     if (existing?.status === "computing") {
       await expect.poll(async () => (await runFor(meera, period))?.status, { timeout: 90_000 }).not.toBe("computing");

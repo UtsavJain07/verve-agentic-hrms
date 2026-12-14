@@ -6,11 +6,24 @@ import { Button } from "@/components/ui/button";
 import { DepartmentChip } from "@/components/verve/department-chip";
 import { TileAvatar } from "@/components/verve/tile-avatar";
 import type { Employee } from "@/lib/api/types";
-import { formatDate, tenure, todayIso } from "@/lib/people/dates";
+import { formatDate, tenure } from "@/lib/people/dates";
+import { load, pageApi } from "@/lib/server/page-api";
 import type { Viewer } from "@/lib/session/viewer";
 import { can } from "@/lib/session/viewer";
 
 import { EditEmployee } from "./edit-employee";
+
+/**
+ * "· 2 yrs 3 mos": time at the company up to today by the API's clock, never
+ * this server's (the two can be days apart, or months on a stack frozen at
+ * its anchor date). When the API cannot say what day it is, the join date
+ * stands alone.
+ */
+async function Tenure({ joinDate }: { joinDate: string }) {
+  const api = await pageApi();
+  const meta = await load(api.GET("/meta"));
+  return meta.ok ? <span className="text-fg-muted">· {tenure(joinDate, meta.data.clock.today)}</span> : null;
+}
 
 /** The top of a profile: the person's tile assembling, who they are, and what can be done. */
 export function ProfileHeader({ employee, viewer }: { employee: Employee; viewer: Viewer | null }) {
@@ -75,7 +88,7 @@ export function ProfileHeader({ employee, viewer }: { employee: Employee; viewer
         <div className="flex flex-col gap-1 bg-surface-1 px-4 py-3">
           <dt className="text-xs text-fg-muted">Joined</dt>
           <dd className="text-md text-fg">
-            {formatDate(employee.join_date)} <span className="text-fg-muted">· {tenure(employee.join_date, todayIso())}</span>
+            {formatDate(employee.join_date)} <Tenure joinDate={employee.join_date} />
           </dd>
         </div>
       </dl>

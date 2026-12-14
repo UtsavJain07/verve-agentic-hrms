@@ -12,7 +12,8 @@ from typing import Any
 import jwt
 import pytest
 
-from verve.core.clock import FrozenClock
+from verve.core.clock import FrozenClock, SystemClock
+from verve.core.config import AppProfile
 from verve.core.errors import Unauthorized
 from verve.core.ids import IdFactory
 from verve.core.security import (
@@ -24,6 +25,7 @@ from verve.core.security import (
     PasswordHasher,
     Principal,
     Role,
+    client_ip_clock,
     decode_access_token,
     encode_access_token,
     hash_refresh_token,
@@ -34,6 +36,8 @@ from verve.core.security import (
 )
 
 ANCHOR = date(2026, 10, 26)
+# A real date long after the anchor, as on a stack frozen at the anchor date.
+REAL_NOW = datetime(2027, 6, 1, 4, 30, tzinfo=UTC)
 FIFTEEN_MINUTES = timedelta(minutes=15)
 PRINCIPAL = Principal(
     user_id=uuid.UUID("01a17678-0000-7000-8000-000000000001"),
@@ -363,6 +367,31 @@ def test_signatures_are_valid_for_a_minute_either_way(
     signature = sign_client_ip(IP, secret=secret, at=clock.now() - age)
 
     assert verify_client_ip(IP, signature, secret=secret, clock=clock) is valid
+
+
+def test_signatures_are_checked_on_the_apps_clock_in_the_test_profile(clock: FrozenClock) -> None:
+    assert client_ip_clock(AppProfile.TEST, clock) is clock
+
+
+@pytest.mark.parametrize("profile", [AppProfile.DEV, AppProfile.DEMO, AppProfile.PROD])
+def test_signatures_are_checked_in_real_time_in_every_other_profile(
+    clock: FrozenClock, profile: AppProfile
+) -> None:
+    assert isinstance(client_ip_clock(profile, clock), SystemClock)
+
+
+def test_on_a_frozen_stack_a_signature_from_the_web_apps_real_clock_verifies(
+    clock: FrozenClock, secret: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The web app's server signs with the real time; the API's business time stands at the anchor.
+    monkeypatch.setattr(SystemClock, "now", lambda _self: REAL_NOW)
+    signature = sign_client_ip(IP, secret=secret, at=REAL_NOW - timedelta(seconds=5))
+
+    assert verify_client_ip(
+        IP, signature, secret=secret, clock=client_ip_clock(AppProfile.DEV, clock)
+    )
+    # Measured on the frozen clock instead, the same signature would be months old.
+    assert not verify_client_ip(IP, signature, secret=secret, clock=clock)
 
 
 def test_a_signature_for_another_ip_or_key_fails(clock: FrozenClock, secret: str) -> None:

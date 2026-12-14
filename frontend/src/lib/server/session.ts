@@ -17,15 +17,28 @@ import { seal, unseal } from "./seal";
  *   access   the short-lived access token (about 15 minutes) and its expiry
  *   refresh  the long-lived refresh token (about 7 days) and its expiry
  *   viewer   who is signed in, without any token (see lib/session/viewer.ts)
+ *
+ * Expiries are times on this server's clock, worked out from the lifetimes
+ * the API sends with the tokens. The API's own expiry times are not used: its
+ * clock can be frozen at another date (in tests and on a stack replaying
+ * recordings), weeks away from this server's, which would make every session
+ * look long expired.
  */
 
 export const SESSION_COOKIE = "verve_session";
 
 export interface SessionToken {
   value: string;
-  /** Epoch milliseconds. */
+  /** Epoch milliseconds, on this server's clock. */
   expiresAt: number;
 }
+
+/**
+ * A token pair as an API of any version answers a sign-in or a refresh: one
+ * from before token lifetimes were added sends only the expiry times.
+ */
+export type IssuedTokenPair = Omit<TokenPair, "access_expires_in" | "refresh_expires_in"> &
+  Partial<Pick<TokenPair, "access_expires_in" | "refresh_expires_in">>;
 
 export interface Session {
   access: SessionToken;
@@ -48,13 +61,25 @@ const sessionSchema = z.object({
   }),
 });
 
-/** Builds a session from the API's answer to a sign-in or a refresh. */
-export function sessionFromTokenPair(pair: TokenPair): Session {
+/** Builds a session from the API's answer to a sign-in or a refresh, which arrived at `now`. */
+export function sessionFromTokenPair(pair: IssuedTokenPair, now: number = Date.now()): Session {
   return {
-    access: { value: pair.access_token, expiresAt: Date.parse(pair.access_expires_at) },
-    refresh: { value: pair.refresh_token, expiresAt: Date.parse(pair.refresh_expires_at) },
+    access: { value: pair.access_token, expiresAt: expiryOf(pair.access_expires_in, pair.access_expires_at, now) },
+    refresh: { value: pair.refresh_token, expiresAt: expiryOf(pair.refresh_expires_in, pair.refresh_expires_at, now) },
     viewer: viewerFromMe(pair.user),
   };
+}
+
+/**
+ * When a token expires on this server's clock: `lifetimeSeconds` after `now`.
+ * Without a usable lifetime (an API from before lifetimes were sent) the
+ * API's expiry time is all there is, so it is used as it stands.
+ */
+function expiryOf(lifetimeSeconds: number | undefined, expiresAt: string, now: number): number {
+  if (lifetimeSeconds === undefined || !Number.isFinite(lifetimeSeconds) || lifetimeSeconds < 0) {
+    return Date.parse(expiresAt);
+  }
+  return now + lifetimeSeconds * 1000;
 }
 
 export function sealSession(session: Session, secret: string): string {

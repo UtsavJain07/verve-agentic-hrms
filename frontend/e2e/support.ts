@@ -1,8 +1,26 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 /** The demo people, as the role picker offers them. */
 export type Persona = "priya" | "arjun" | "meera" | "rohan" | "kabir";
+
+/**
+ * 10:00 on 1 June 2027 in India, after 31 March 2027, the last day the payroll
+ * rules cover. A browser whose clock reads it shows that pages take "today"
+ * from the API's clock (frozen at the anchor date on the stack the journeys
+ * run on), never from the browser's.
+ */
+export const AFTER_THE_PAYROLL_RULES = new Date("2027-06-01T10:00:00+05:30");
+
+/**
+ * A new browser context whose clock reads `time` for as long as it is open.
+ * Only the date stands still: timers, animations and the network keep real time.
+ */
+export async function newContextAt(browser: Browser, time: Date): Promise<BrowserContext> {
+  const context = await browser.newContext();
+  await context.clock.setFixedTime(time);
+  return context;
+}
 
 /**
  * Brings a page to rest before it is audited: scrolls through it so every

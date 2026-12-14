@@ -2,7 +2,8 @@
 
 The worker runs consumer and periodic jobs; procrastinate records its heartbeat every few
 seconds, which the API's readiness check reads. The relay runs beside it in the same event loop.
-On SIGINT or SIGTERM the worker finishes the jobs it is running, then the relay stops.
+Jobs reach the AI models through one gateway, built from the worker's settings. On SIGINT or
+SIGTERM the worker finishes the jobs it is running, then the relay stops and the gateway closes.
 
 Like the API, the worker refuses to start with an invalid payroll rules file, and under a
 database role that bypasses row-level security, for each URL it uses. Unlike the API, it also
@@ -17,12 +18,14 @@ from typing import Final
 import structlog
 from sqlalchemy.exc import SQLAlchemyError
 
+from verve.ai.llm import gateway_from_settings
 from verve.core.broker import broker_for
 from verve.core.clock import clock_from_settings
 from verve.core.config import WorkerSettings
 from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import ids_from_settings
 from verve.core.payroll_rules import load_payroll_rules
+from verve.core.redis import RedisConnector
 from verve.jobs.app import make_job_app
 from verve.jobs.deps import DEPS_KEY, JobDeps
 from verve.jobs.relay import Relay
@@ -62,8 +65,15 @@ async def run_worker(settings: WorkerSettings) -> None:
     )
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     broker = broker_for(redis_url=redis_url, database_url=settings.direct_url)
+    redis = RedisConnector(redis_url)
+    gateway = gateway_from_settings(settings, sessions=sessions, redis=redis)
     job_app = make_job_app(
-        settings.direct_url, max_size=settings.worker_concurrency + EXTRA_CONNECTIONS
+        settings.direct_url,
+        max_size=settings.worker_concurrency + EXTRA_CONNECTIONS,
+        # Business time frozen at an anchor date must not meet real dates: periodic jobs act on
+        # the time they were scheduled for (exits, reminders, accruals), so a frozen worker
+        # defers none of them.
+        scheduled=not settings.clock_frozen,
     )
     stop = asyncio.Event()
     log.info(
@@ -71,6 +81,7 @@ async def run_worker(settings: WorkerSettings) -> None:
         concurrency=settings.worker_concurrency,
         clock_frozen=settings.clock_frozen,
         realtime="redis" if redis_url else "postgres",
+        llm_mode=settings.llm_mode,
     )
     try:
         async with job_app.open_async():
@@ -80,7 +91,9 @@ async def run_worker(settings: WorkerSettings) -> None:
                 await job_app.run_worker_async(
                     name=WORKER_NAME,
                     concurrency=settings.worker_concurrency,
-                    additional_context={DEPS_KEY: JobDeps(sessions, broker, clock, payroll_rules)},
+                    additional_context={
+                        DEPS_KEY: JobDeps(sessions, broker, clock, payroll_rules, gateway)
+                    },
                     install_signal_handlers=True,
                 )
             finally:
@@ -88,6 +101,9 @@ async def run_worker(settings: WorkerSettings) -> None:
                 with contextlib.suppress(asyncio.CancelledError):
                     await relay_task
     finally:
+        # The gateway may still write its usage log through the engine, so it closes first.
+        await gateway.aclose()
+        await redis.aclose()
         await broker.aclose()
         await engine.dispose()
         log.info("worker_stopped")

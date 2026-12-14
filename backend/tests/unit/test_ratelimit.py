@@ -1,7 +1,7 @@
 """Rate limits for any route, sign-in limits and account lockout, on memory and a frozen clock."""
 
 import hashlib
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
 
 import pytest
@@ -10,7 +10,8 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 
 from testkit import AppRunner, LogCapture
 from verve.core import redis as redis_module
-from verve.core.clock import FrozenClock, unix_ms
+from verve.core.clock import FrozenClock, SystemClock, unix_ms
+from verve.core.config import AppProfile
 from verve.core.errors import RateLimited
 from verve.core.ratelimit import (
     ACCOUNT_FAILURE_LIMIT,
@@ -20,6 +21,7 @@ from verve.core.ratelimit import (
     LoginLimiter,
     RateLimiter,
     RateLimiterDep,
+    limiter_clock,
     lockout_for,
 )
 from verve.core.redis import (
@@ -35,6 +37,8 @@ IP = "203.0.113.7"
 MINUTE = timedelta(minutes=1)
 # Three requests from one IP every ten minutes.
 IP_LIMIT: Final = Limit("test:ip", IP, 3, timedelta(minutes=10))
+# A real date long after the anchor, as on a stack frozen at the anchor date.
+REAL_NOW: Final = datetime(2027, 6, 1, 4, 30, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -76,6 +80,43 @@ def test_lockouts_start_at_ten_failures_and_double_up_to_an_hour(
     failures: int, minutes: int
 ) -> None:
     assert lockout_for(failures) == timedelta(minutes=minutes)
+
+
+# The clock limits count on
+
+
+def test_limits_keep_the_apps_clock_in_the_test_profile(clock: FrozenClock) -> None:
+    assert limiter_clock(AppProfile.TEST, clock) is clock
+
+
+@pytest.mark.parametrize("profile", [AppProfile.DEV, AppProfile.DEMO, AppProfile.PROD])
+def test_limits_count_real_time_in_every_other_profile(
+    clock: FrozenClock, profile: AppProfile
+) -> None:
+    assert isinstance(limiter_clock(profile, clock), SystemClock)
+
+
+async def test_on_a_frozen_stack_sign_in_limits_count_real_minutes(
+    clock: FrozenClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A browser journey signs in again and again over real minutes, while a frozen clock moves a
+    # millisecond a reading: counted on it, every sign-in of the journey falls into one minute.
+    real = {"now": REAL_NOW}
+    monkeypatch.setattr(SystemClock, "now", lambda _self: real["now"])
+    on_real_time = LoginLimiter.for_redis(
+        RedisConnector(None), limiter_clock(AppProfile.DEV, clock)
+    )
+    on_frozen_time = LoginLimiter.for_redis(RedisConnector(None), clock)
+    for _ in range(PERSONA_IP_LIMIT):
+        await on_real_time.check_persona_ip(IP)
+        await on_frozen_time.check_persona_ip(IP)
+
+    with pytest.raises(RateLimited):
+        await on_real_time.check_persona_ip(IP)
+    real["now"] += MINUTE
+    await on_real_time.check_persona_ip(IP)
+    with pytest.raises(RateLimited):
+        await on_frozen_time.check_persona_ip(IP)
 
 
 async def test_an_ip_may_try_five_times_a_minute(limiter: LoginLimiter, clock: FrozenClock) -> None:

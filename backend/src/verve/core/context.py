@@ -22,6 +22,7 @@ from verve.core.security import (
     CLIENT_IP_HEADER,
     CLIENT_IP_SIGNATURE_HEADER,
     Principal,
+    client_ip_clock,
     decode_access_token,
     verify_client_ip,
 )
@@ -120,7 +121,7 @@ def trusted_client_ip(request: Request) -> str | None:
     `X-Verve-Client-IP-Signature` verifies; anything else falls back to the TCP peer.
     """
     settings: Settings = request.app.state.settings
-    clock: Clock = request.app.state.clock
+    clock: Clock = client_ip_clock(settings.app_profile, request.app.state.clock)
     forwarded = request.headers.get(CLIENT_IP_HEADER)
     signature = request.headers.get(CLIENT_IP_SIGNATURE_HEADER)
     if settings.bff_shared_secret is not None and forwarded and signature:

@@ -10,7 +10,9 @@
   successor is derived from it with a keyed HMAC, so a retry within the grace window gets the
   same successor back without the plaintext ever being stored.
 - The web app's server tells the API the browser's IP address in `X-Verve-Client-IP`, signed with
-  a shared secret; the API trusts the address only when the signature verifies.
+  a shared secret; the API trusts the address only when the signature verifies and was made
+  within a minute of the check. The web app signs with its own clock, the real one, so the age is
+  checked in real time (`client_ip_clock`) even when business time is frozen at an anchor date.
 """
 
 import base64
@@ -30,8 +32,8 @@ import jwt
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
 
-from verve.core.clock import Clock
-from verve.core.config import ACCESS_TOKEN_TTL
+from verve.core.clock import Clock, SystemClock
+from verve.core.config import ACCESS_TOKEN_TTL, AppProfile
 from verve.core.errors import Unauthorized
 from verve.core.ids import IdFactory
 
@@ -257,6 +259,24 @@ def sign_client_ip(ip: str, *, secret: str, at: datetime) -> str:
     return f"t={timestamp},v1={_client_ip_mac(ip, timestamp, secret)}"
 
 
+def client_ip_clock(profile: AppProfile, clock: Clock) -> Clock:
+    """Return the clock a signed client IP's age is checked against.
+
+    The web app's server signs with its own clock, the real one, so the age is a transport check
+    in real time, like the rate limits (`core.ratelimit.limiter_clock`): measured on a clock frozen
+    at an anchor date, every signature would be weeks off and refused. The test profile keeps the
+    app's clock, so tests sign with that clock and stay deterministic.
+
+    Args:
+        profile: The settings profile of the process.
+        clock: The application clock.
+
+    Returns:
+        The system clock, or `clock` in the test profile.
+    """
+    return clock if profile is AppProfile.TEST else SystemClock()
+
+
 def verify_client_ip(ip: str, signature: str, *, secret: str, clock: Clock) -> bool:
     """Check the signature of a forwarded client IP address.
 
@@ -264,7 +284,8 @@ def verify_client_ip(ip: str, signature: str, *, secret: str, clock: Clock) -> b
         ip: The value of `X-Verve-Client-IP`.
         signature: The value of `X-Verve-Client-IP-Signature`.
         secret: The secret shared by the web app's server and the API.
-        clock: The application clock; signatures older or newer than 60 seconds are refused.
+        clock: The clock the signature's age is checked against, as `client_ip_clock` chooses
+            it; signatures older or newer than 60 seconds are refused.
 
     Returns:
         Whether `ip` is a valid address, signed with `secret` within the last minute.

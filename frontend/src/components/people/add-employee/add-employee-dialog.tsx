@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -15,7 +15,7 @@ import { queryKeys } from "@/lib/api/query-keys";
 import { newIdempotencyKey, unwrap } from "@/lib/api/request";
 import type { Employee, EmployeeCreate } from "@/lib/api/types";
 import { explainSaveFailure, type SaveAlert } from "@/lib/forms/save-failure";
-import { localDateIso } from "@/lib/people/dates";
+import { useApiClock } from "@/lib/time/queries";
 
 import { HireFields } from "./hire-fields";
 import { emptyHireForm, hireFieldFor, hireFormSchema, toEmployeeCreate, type HireFormInput, type HireFormValues } from "./hire-schema";
@@ -41,11 +41,16 @@ interface AddEmployeeDialogProps {
  * open, so every opening starts clean with a fresh Idempotency-Key. Every
  * submission of one filled-in form carries that same key, so a retry after a
  * dropped connection (or a double click) never hires the same person twice.
+ *
+ * The first working day starts at the company's today by the API's clock,
+ * never the browser's: the two can be days apart, or months on a stack frozen
+ * at its anchor date.
  */
 export default function AddEmployeeDialog({ onClose, returnFocus }: AddEmployeeDialogProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [defaults] = useState(() => emptyHireForm(localDateIso()));
+  const today = useApiClock().data?.today ?? "";
+  const [defaults] = useState(() => emptyHireForm(today));
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const [hired, setHired] = useState<Employee | null>(null);
   const [alert, setAlert] = useState<SaveAlert | null>(null);
@@ -56,6 +61,14 @@ export default function AddEmployeeDialog({ onClose, returnFocus }: AddEmployeeD
     defaultValues: defaults,
   });
   const { isDirty } = form.formState;
+
+  // The clock is usually read already. If it arrives after the dialog opened, the date fills in
+  // then, unless someone has typed one meanwhile.
+  useEffect(() => {
+    if (today !== "" && form.getValues("join_date") === "") {
+      form.resetField("join_date", { defaultValue: today });
+    }
+  }, [form, today]);
 
   const hire = useMutation({
     mutationFn: (body: EmployeeCreate) =>
@@ -81,7 +94,7 @@ export default function AddEmployeeDialog({ onClose, returnFocus }: AddEmployeeD
 
   /** "Add another": a clean form with a new key, because it is a different person. */
   function startOver() {
-    form.reset(emptyHireForm(localDateIso()));
+    form.reset(emptyHireForm(today));
     setIdempotencyKey(newIdempotencyKey());
     setHired(null);
     setAlert(null);

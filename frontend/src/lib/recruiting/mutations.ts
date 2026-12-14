@@ -8,6 +8,7 @@ import { queryKeys } from "@/lib/api/query-keys";
 import { ifMatch, problemStatus, unwrap } from "@/lib/api/request";
 import type { AddApplicationBody, CandidateUpdate, UploadResumeBody } from "@/lib/api/types";
 import { idempotencyKeys } from "@/lib/performance/idempotency";
+import { clockOptions } from "@/lib/time/queries";
 
 import { applicationFormData } from "./candidate-form";
 import { toApplicationView, toCandidateCard, toCandidateView, toRequisitionView, toResumeView } from "./mappers";
@@ -27,6 +28,17 @@ import type { ApplicationView, CandidateCard, JobClosedReason, MoveChoice, Requi
 export interface MoveRequestInput {
   card: Pick<CandidateCard, "id" | "version">;
   choice: MoveChoice;
+}
+
+/**
+ * Now by the API's clock, as an instant: the browser's clock moved by the
+ * offset the API's clock reported (they can be days apart, or months on a
+ * stack frozen at its anchor date). The board shows only once that clock has
+ * been read; were it not, the browser's own time would stand in.
+ */
+function apiNowIso(queryClient: QueryClient): string {
+  const offsetMs = queryClient.getQueryData(clockOptions().queryKey)?.offsetMs ?? 0;
+  return new Date(Date.now() + offsetMs).toISOString();
 }
 
 /**
@@ -53,7 +65,7 @@ export function useMoveApplication(requisitionId: string) {
       const board = queryClient.getQueryData(queryKey);
       const before = board ? findCard(board, card.id) : null;
       if (board) {
-        queryClient.setQueryData(queryKey, moveOnPipeline(board, card.id, choice.to, new Date().toISOString()));
+        queryClient.setQueryData(queryKey, moveOnPipeline(board, card.id, choice.to, apiNowIso(queryClient)));
       }
       return { before };
     },

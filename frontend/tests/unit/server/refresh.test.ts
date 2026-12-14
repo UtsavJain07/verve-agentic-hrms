@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshSession, refreshesInFlight } from "@/lib/server/refresh";
 import { sendAsViewer } from "@/lib/server/send-as-viewer";
 
-import { NOW, expiredAccessSession, session, tokenPair } from "../../support/session";
+import { ACCESS_LIFETIME_SECONDS, NOW, REFRESH_LIFETIME_SECONDS, expiredAccessSession, session, tokenPair } from "../../support/session";
 
 const fetchMock = vi.fn<typeof fetch>();
 const incoming = new Request("http://localhost:3000/api/proxy/people", { headers: { "x-forwarded-for": "203.0.113.7" } });
@@ -72,6 +72,18 @@ describe("refreshSession", () => {
     fetchMock.mockImplementation(() => Promise.resolve(Response.json(tokenPair("new"))));
     await Promise.all([refreshSession(expiredAccessSession("a"), incoming), refreshSession(expiredAccessSession("b"), incoming)]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("times renewed tokens on this server's clock, even from an API frozen weeks earlier", async () => {
+    // The API's clock reads 26 October 2026 at 10:00 in India, weeks before NOW.
+    fetchMock.mockResolvedValue(Response.json(tokenPair("new", Date.UTC(2026, 9, 26, 4, 30))));
+
+    const outcome = await refreshSession(expiredAccessSession(), incoming);
+
+    expect(outcome).toMatchObject({
+      kind: "refreshed",
+      session: { access: { expiresAt: NOW + ACCESS_LIFETIME_SECONDS * 1000 }, refresh: { expiresAt: NOW + REFRESH_LIFETIME_SECONDS * 1000 } },
+    });
   });
 
   it("reports a refused token as rejected", async () => {

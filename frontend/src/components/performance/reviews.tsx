@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { InlineProblem } from "@/components/feedback/inline-problem";
 import { useViewer } from "@/components/session/viewer-provider";
 import { SelectField } from "@/components/ui/select-field";
+import { Skeleton } from "@/components/ui/skeleton";
 import { managesCycles } from "@/lib/performance/access";
 import { currentCycle, newestFirst } from "@/lib/performance/cycles";
 import { CYCLE_STATUS } from "@/lib/performance/labels";
@@ -104,10 +105,43 @@ function CycleReviews({ viewer, cycle }: { viewer: Viewer; cycle: CycleView }) {
   );
 }
 
-/** HR's cycle admin, with the dialog for a new or draft cycle. */
+/**
+ * HR's cycle admin, once the API's clock has said what day it is: a new
+ * cycle's dates start from the company's today, never the browser's (the two
+ * can be days apart, or months on a stack frozen at its anchor date).
+ */
 function Cycles({ cycles }: { cycles: readonly CycleView[] }) {
-  const requests = useCycleRequests();
   const clock = useApiClock();
+  if (clock.isPending) {
+    return <CyclesSkeleton />;
+  }
+  if (clock.isError) {
+    return <InlineProblem error={clock.error} onRetry={() => void clock.refetch()} />;
+  }
+  return <CyclesOn today={clock.data.today} cycles={cycles} />;
+}
+
+/** The cycles section as outlines while the clock loads: the heading and its button, then two cycles. */
+function CyclesSkeleton() {
+  return (
+    <div role="status" className="flex flex-col gap-5">
+      <span className="sr-only">Loading the review cycles</span>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <Skeleton className="h-14 w-96 max-w-full" />
+        <Skeleton className="h-10 w-32" />
+      </div>
+      <div className="flex flex-col gap-grout">
+        {Array.from({ length: 2 }, (_, index) => (
+          <Skeleton key={index} className="h-32 rounded-card" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The cycle admin, with the dialog for a new or draft cycle. */
+function CyclesOn({ today, cycles }: { today: string; cycles: readonly CycleView[] }) {
+  const requests = useCycleRequests();
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
 
@@ -130,7 +164,7 @@ function Cycles({ cycles }: { cycles: readonly CycleView[] }) {
         <CycleDialog
           cycle={dialog.cycle === null ? null : (cycles.find((candidate) => candidate.id === dialog.cycle?.id) ?? dialog.cycle)}
           cycles={cycles}
-          today={clock.data?.today ?? new Date().toISOString().slice(0, 10)}
+          today={today}
           requests={requests}
           onSaved={(name, created) => {
             setDialog(null);

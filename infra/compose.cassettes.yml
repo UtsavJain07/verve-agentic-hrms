@@ -1,0 +1,17 @@
+# Recorded model answers for the local stack: mounts evals/cassettes into the API, the worker and
+# the migrate step (whose seed embeds the policy corpus). `make up-replay` and `make up-record`
+# add this file to infra/compose.yml; the plain stack never needs it.
+#
+# VERVE_CASSETTE_MOUNT chooses the access: ro (the default) to replay, rw to record new answers
+# beside the old ones. The image runs as uid 10001; on Linux that user must be able to write the
+# folder to record (Docker Desktop maps the owner itself).
+x-cassettes: &cassettes
+  environment:
+    LLM_CASSETTE_DIR: /app/evals/cassettes
+  volumes:
+    - ../evals/cassettes:/app/evals/cassettes:${VERVE_CASSETTE_MOUNT:-ro}
+
+services:
+  migrate: *cassettes
+  api: *cassettes
+  worker: *cassettes

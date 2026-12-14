@@ -27,7 +27,8 @@ from typing import Annotated, Final
 import structlog
 from fastapi import Depends, Request
 
-from verve.core.clock import Clock, unix_ms
+from verve.core.clock import Clock, SystemClock, unix_ms
+from verve.core.config import AppProfile
 from verve.core.errors import RateLimited
 from verve.core.redis import (
     ExpiringStore,
@@ -51,6 +52,17 @@ UNKNOWN_IP: Final = "unknown"
 RATE_LIMITED_DETAIL: Final = "Too many requests. Try again later."
 
 log = structlog.get_logger(__name__)
+
+
+def limiter_clock(profile: AppProfile, clock: Clock) -> Clock:
+    """Return the clock that rate limits count with.
+
+    Limits guard against bursts in real time, so they read the system clock even when business
+    time is frozen at an anchor date: a frozen clock barely moves, so a whole browser run would fall
+    into one window and its sign-ins would be refused. The test profile keeps the app's clock, so
+    tests of the limits stay deterministic.
+    """
+    return clock if profile is AppProfile.TEST else SystemClock()
 
 
 def lockout_for(failures: int) -> timedelta:
@@ -92,7 +104,7 @@ class RateLimiter:
 
     Args:
         counter: Counts requests in fixed windows.
-        clock: The application clock.
+        clock: The clock windows are counted on, as `limiter_clock` chooses it.
     """
 
     def __init__(self, counter: WindowCounter, clock: Clock) -> None:
@@ -146,7 +158,7 @@ class LoginLimiter:
     Args:
         counter: Counts attempts and failures in fixed windows.
         store: Holds each locked account's lockout end.
-        clock: The application clock.
+        clock: The clock windows and lockouts are counted on, as `limiter_clock` chooses it.
     """
 
     def __init__(self, counter: WindowCounter, store: ExpiringStore, clock: Clock) -> None:

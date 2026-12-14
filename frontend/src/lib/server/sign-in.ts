@@ -1,13 +1,12 @@
 import "server-only";
 
 import { relayResponse } from "@/lib/bff/proxy";
-import type { TokenPair } from "@/lib/api/types";
 
 import { callApi } from "./api";
 import { upstreamUnavailableProblem } from "./problems";
 import { readRequestSession } from "./request-session";
 import { sessionCookieHeader } from "./session-cookie";
-import { sessionFromTokenPair } from "./session";
+import { sessionFromTokenPair, type IssuedTokenPair } from "./session";
 
 /*
  * Signing in and out at the API, shared by the /api/auth route handlers.
@@ -41,7 +40,7 @@ export async function signIn(request: Request, secret: string, path: "/auth/logi
     return relayResponse(upstream);
   }
 
-  const pair = (await upstream.json()) as TokenPair;
+  const pair = (await upstream.json()) as IssuedTokenPair;
   // This browser's earlier session, if any, is replaced, so it is ended rather than left valid.
   const previous = readRequestSession(request, secret).session;
   if (previous !== null) {

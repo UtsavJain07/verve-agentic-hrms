@@ -6,11 +6,13 @@ import { TeamPicker } from "@/components/org/team-picker";
 import { Button } from "@/components/ui/button";
 import { Tile } from "@/components/verve/tile";
 import { TileAvatar } from "@/components/verve/tile-avatar";
+import type { Settled } from "@/lib/api/request";
 import type { Absence } from "@/lib/api/types";
 import { ORG_DEPTH } from "@/lib/org/queries";
 import { seesEveryTeam, teamFromQuery, teamLeadsIn, withQuery } from "@/lib/org/teams";
 import { load, pageApi } from "@/lib/server/page-api";
 import { getViewer } from "@/lib/server/viewer";
+import type { MetaResponse } from "@/lib/system/types";
 import { WEEKDAYS, addMonths, datesBetween, dayOfMonth, formatDayLong, formatMonth, isWeekend, monthEnd, monthKey, monthStart, parseMonthKey, weekdayIndex, yearOf } from "@/lib/time/calendar";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +46,19 @@ function marksByPerson(absences: readonly Absence[], from: string, to: string): 
 }
 
 /**
+ * The month to show: the one the address names, else this month by the API's
+ * clock. This server's own date is never used: the two can be days apart, or
+ * months on a stack frozen at its anchor date. Without the API's clock, only a
+ * month the address names can be shown.
+ */
+function monthToShow(asked: string | null, meta: Settled<MetaResponse>): Settled<string> {
+  if (asked !== null) {
+    return { ok: true, data: asked };
+  }
+  return meta.ok ? { ok: true, data: monthStart(meta.data.clock.today) } : meta;
+}
+
+/**
  * A team's month as a grid of tiles: one row per person, one column per day.
  * It shows only who is out and whether the leave is approved yet, never the
  * kind of leave or the reason. Rendered on the server; the month moves with
@@ -55,7 +70,11 @@ export async function TeamCalendar({ searchParams }: { searchParams: SearchParam
   const meta = await load(api.GET("/meta"));
   const today = meta.ok ? meta.data.clock.today : null;
   const asked = parseMonthKey(typeof query.month === "string" ? query.month : null);
-  const month = asked ?? monthStart(today ?? new Date().toISOString().slice(0, 10));
+  const shown = monthToShow(asked, meta);
+  if (!shown.ok) {
+    return <PageProblem problem={shown.problem} />;
+  }
+  const month = shown.data;
   const from = month;
   const to = monthEnd(month);
   const team = teamFromQuery(query.team);

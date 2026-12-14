@@ -25,6 +25,10 @@ jobs:
       COMPOSE_PROJECT_NAME: verve-ci
       # The persona whose password the classic sign-in test uses (seeded without one).
       E2E_CLASSIC_EMAIL: priya.nair@example.com
+      # The stack answers model calls from the committed recordings of the journeys, on a clock
+      # frozen at the anchor date, so every run sees the same dates whatever the real date is.
+      LLM_MODE: replay
+      LLM_CASSETTE_SUITE: e2e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,13 +47,18 @@ jobs:
           docker version
           docker compose version
           docker buildx version
-      - name: Start the stack with fresh secrets and the seeded company
-        run: make up
+      - name: Freeze the clock at the anchor date of evals/anchor.yaml
+        run: |
+          anchor="$(make -s anchor-date)"
+          echo "APP_ANCHOR_DATE=${anchor}" >> "${GITHUB_ENV}"
+          echo "VERVE_SEED_ANCHOR_DATE=${anchor}" >> "${GITHUB_ENV}"
+      - name: Start the stack on the anchor date, with fresh secrets, the seeded company and the recordings
+        run: make up-replay
       - name: Give the persona a one-off password for the classic sign-in form
         run: |
           password="$(openssl rand -hex 16)"
           echo "::add-mask::${password}"
-          printf '%s' "${password}" | docker compose --env-file .env -f infra/compose.yml run --rm -T migrate "verve users set-password ${E2E_CLASSIC_EMAIL}"
+          printf '%s' "${password}" | docker compose --env-file .env -f infra/compose.yml -f infra/compose.cassettes.yml run --rm -T migrate "verve users set-password ${E2E_CLASSIC_EMAIL}"
           echo "E2E_CLASSIC_PASSWORD=${password}" >> "${GITHUB_ENV}"
       - run: pnpm --dir frontend install --frozen-lockfile
       - run: pnpm --dir frontend exec playwright install --with-deps chromium
