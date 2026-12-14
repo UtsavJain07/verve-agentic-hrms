@@ -1,0 +1,9 @@
+# The memory probe's limits (`make probe-memory`): the API image held to the single-process demo's
+# 512 MiB with no swap, and the probe's policy and questions mounted read-only. Only the probe's
+# own `run` adds this file; the API that `make up` starts keeps its usual limits.
+services:
+  api:
+    mem_limit: 512m
+    memswap_limit: 512m
+    volumes:
+      - ../evals/memory:/app/evals/memory:ro

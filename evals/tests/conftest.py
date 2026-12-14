@@ -14,14 +14,18 @@ from verve.core.config import (
     AdminSettings,
     ClockSettings,
     CommonSettings,
+    LlmSettings,
     MaintenanceSettings,
     OwnerSettings,
     Settings,
 )
+from verve_eval.rag.runner import EvalSettings
 
 SETTINGS_CLASSES: Final = (
     CommonSettings,
     ClockSettings,
+    LlmSettings,
+    EvalSettings,
     Settings,
     OwnerSettings,
     MaintenanceSettings,
