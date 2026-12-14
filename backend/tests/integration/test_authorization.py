@@ -195,6 +195,23 @@ REQUIRED: dict[str, Permission | None] = {
     "remove_template_task": P.EMPLOYEE_WRITE,
     "preview_hire": P.COMPENSATION_WRITE,
     "hire_candidate": P.COMPENSATION_WRITE,
+    "ask_policies": None,
+    "search_policies": P.KNOWLEDGE_MANAGE,
+    "get_answer": None,
+    "give_answer_feedback": None,
+    "get_ai_usage": P.AI_QUALITY_READ,
+    "list_documents": None,
+    "create_document": P.KNOWLEDGE_MANAGE,
+    "get_document": None,
+    "update_document": P.KNOWLEDGE_MANAGE,
+    "archive_document": P.KNOWLEDGE_MANAGE,
+    "upload_document_version": P.KNOWLEDGE_MANAGE,
+    "get_document_version": None,
+    "get_version_content": None,
+    "list_version_chunks": None,
+    "download_version_file": None,
+    "publish_document_version": P.KNOWLEDGE_MANAGE,
+    "discard_document_version": P.KNOWLEDGE_MANAGE,
 }
 # A stream that ends almost at once, so a test that opens one does not wait ten minutes.
 SHORT_STREAM: Final = timedelta(milliseconds=50)

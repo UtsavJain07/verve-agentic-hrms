@@ -2,11 +2,13 @@
 
 Every route serves the signed-in user's own notifications only. `GET /stream` is a server-sent
 event stream: a `notification` event for each new notification, a `payroll.progress` event with a
-run's id each time a payroll compute the user follows moves on, a `: ping` comment every 15
-seconds so proxies keep the connection open, and `retry: 3000` so a dropped browser reconnects
-after three seconds. A stream ends after ten minutes; the web app reconnects through its server,
-which refreshes the access token on the way. When the broker cannot be reached, the stream ends
-right after it opens, and the browser tries again three seconds later.
+run's id each time a payroll compute the user follows moves on, a `knowledge.progress` event with
+a version's id each time the ingestion of a policy document's version moves on a stage, a
+`: ping` comment every 15 seconds so proxies keep the connection open, and `retry: 3000` so a
+dropped browser reconnects after three seconds. A stream ends after ten minutes; the web app
+reconnects through its server, which refreshes the access token on the way. When the broker
+cannot be reached, the stream ends right after it opens, and the browser tries again three
+seconds later.
 """
 
 import asyncio
@@ -22,7 +24,12 @@ from fastapi import APIRouter, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
-from verve.core.broker import PAYROLL_PROGRESS_EVENT, Broker, BrokerUnavailableError
+from verve.core.broker import (
+    KNOWLEDGE_PROGRESS_EVENT,
+    PAYROLL_PROGRESS_EVENT,
+    Broker,
+    BrokerUnavailableError,
+)
 from verve.core.context import ContextDep, CurrentPrincipal, RequestContext
 from verve.core.db import SessionDep, SessionFactoryDep, transaction
 from verve.core.pagination import DEFAULT_LIMIT, CursorQuery, LimitQuery
@@ -39,6 +46,12 @@ STREAM_LIFETIME: Final = timedelta(minutes=10)
 PING_SECONDS: Final = 15
 RETRY_MILLISECONDS: Final = 3000
 NOTIFICATION_EVENT: Final = "notification"
+# Progress events pass through with the record's id only, under the name of what it is: the page
+# fetches the record itself, with its reader's own rights.
+PROGRESS_EVENT_FIELDS: Final = {
+    PAYROLL_PROGRESS_EVENT: "run_id",
+    KNOWLEDGE_PROGRESS_EVENT: "version_id",
+}
 
 log = structlog.get_logger(__name__)
 router = APIRouter(tags=["notifications"])
@@ -100,7 +113,7 @@ async def stream_events(
     context: ContextDep,
     sessions: SessionFactoryDep,
 ) -> EventSourceResponse:
-    """Stream your new notifications and payroll progress as server-sent events (ten minutes)."""
+    """Stream your new notifications and the progress of jobs you follow (ten minutes)."""
     broker: Broker = request.app.state.broker
     lifetime: timedelta = getattr(request.app.state, "stream_lifetime", STREAM_LIFETIME)
     return EventSourceResponse(
@@ -137,11 +150,8 @@ async def _events(
                 # reconnects after the retry delay and reads the notification list again.
                 log.warning("stream_broker_unavailable", error=str(exc))
                 return
-            if event.type == PAYROLL_PROGRESS_EVENT:
-                # Only the run's id: the page fetches the run, with its reader's own rights.
-                yield ServerSentEvent(
-                    data=json.dumps({"run_id": str(event.id)}), event=PAYROLL_PROGRESS_EVENT
-                )
+            if (field := PROGRESS_EVENT_FIELDS.get(event.type)) is not None:
+                yield ServerSentEvent(data=json.dumps({field: str(event.id)}), event=event.type)
                 continue
             if event.type != NOTIFICATION_EVENT:
                 continue

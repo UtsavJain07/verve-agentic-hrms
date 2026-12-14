@@ -317,3 +317,28 @@ def test_the_upload_routes_take_six_mebibytes_and_every_other_route_one(
         ("POST", "/api/v1/recruiting/applications"): 6 * MIB,
     }
     assert (UPLOAD_BODY_LIMIT, DEFAULT_BODY_LIMIT) == (6 * MIB, MIB)
+
+
+def test_the_policy_upload_routes_take_six_mebibytes_once_they_exist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    router = APIRouter(prefix="/knowledge")
+
+    @router.post("/documents")
+    async def create_document() -> None:
+        return None
+
+    @router.post("/documents/{document_id}/versions")
+    async def upload_document_version(document_id: str) -> str:
+        return document_id
+
+    @router.post("/ask")
+    async def ask_policies() -> None:
+        return None
+
+    monkeypatch.setattr(main, "API_ROUTERS", (router,))
+
+    assert main.upload_limits() == {
+        ("POST", "/api/v1/knowledge/documents"): 6 * MIB,
+        ("POST", "/api/v1/knowledge/documents/{document_id}/versions"): 6 * MIB,
+    }

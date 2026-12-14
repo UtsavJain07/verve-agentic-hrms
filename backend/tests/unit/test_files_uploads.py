@@ -124,6 +124,33 @@ def test_names_are_cleaned(name: str | None, kind: FileKind, cleaned: str) -> No
     assert clean_filename(name, kind) == cleaned
 
 
+@pytest.mark.parametrize(
+    ("name", "kind", "cleaned"),
+    [
+        ("", FileKind.PDF, "policy.pdf"),
+        (None, FileKind.DOCX, "policy.docx"),
+        ("...", FileKind.MARKDOWN, "policy.md"),
+        ("\\", FileKind.TEXT, "policy.txt"),
+        ("Leave policy.md", FileKind.MARKDOWN, "Leave policy.md"),
+    ],
+)
+def test_a_route_names_the_stem_of_a_name_with_nothing_usable_left(
+    name: str | None, kind: FileKind, cleaned: str
+) -> None:
+    assert clean_filename(name, kind, default_stem="policy") == cleaned
+
+
+async def test_the_check_gives_a_nameless_upload_the_routes_stem_or_the_kinds() -> None:
+    data = files.text_pdf()
+
+    policy = await check_upload(
+        upload(data, ".pdf"), allowed=RESUME_KINDS, max_bytes=CAP, default_stem="policy"
+    )
+    resume = await check_upload(upload(data, ".pdf"), allowed=RESUME_KINDS, max_bytes=CAP)
+
+    assert (policy.filename, resume.filename) == ("policy.pdf", "resume.pdf")
+
+
 def test_a_long_name_is_cut_to_120_characters_keeping_its_extension() -> None:
     cleaned = clean_filename("a" * 300 + ".docx", FileKind.DOCX)
 

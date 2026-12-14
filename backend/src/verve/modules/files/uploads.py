@@ -35,7 +35,9 @@ EXTENSIONS: Final = {
     FileKind.MARKDOWN: ".md",
     FileKind.TEXT: ".txt",
 }
-# The name's stem when nothing of the client's is left, such as `resume.pdf`.
+# The name's stem when nothing of the client's is left and the route names none, such as
+# `resume.pdf`: resumes were the first PDF and DOCX uploads. A route for other documents names
+# its own, such as `policy`.
 DEFAULT_STEMS: Final = {FileKind.PDF: "resume", FileKind.DOCX: "resume"}
 DEFAULT_STEM: Final = "file"
 PATH_SEPARATORS: Final = re.compile(r"[/\\]")
@@ -73,7 +75,11 @@ class EmptyFile(ValidationFailed):
 
 
 async def check_upload(
-    file: UploadFile, *, allowed: frozenset[FileKind], max_bytes: int
+    file: UploadFile,
+    *,
+    allowed: frozenset[FileKind],
+    max_bytes: int,
+    default_stem: str | None = None,
 ) -> CheckedUpload:
     """Read an upload of at most `max_bytes`, tell its kind by content, and clean its name.
 
@@ -81,6 +87,8 @@ async def check_upload(
         file: The uploaded file.
         allowed: The kinds the route accepts.
         max_bytes: The largest file the route accepts.
+        default_stem: The name's stem when nothing usable is left of the client's, such as
+            `policy`; `None` keeps the kind's default (see `clean_filename`).
 
     Returns:
         The upload: its kind, bytes, SHA-256 digest and cleaned name.
@@ -102,22 +110,24 @@ async def check_upload(
         kind=kind,
         data=data,
         sha256=hashlib.sha256(data).digest(),
-        filename=clean_filename(file.filename, kind),
+        filename=clean_filename(file.filename, kind, default_stem=default_stem),
     )
 
 
-def clean_filename(name: str | None, kind: FileKind) -> str:
+def clean_filename(name: str | None, kind: FileKind, *, default_stem: str | None = None) -> str:
     """Return a safe name for a file of `kind`, made from the name the client sent.
 
     Only the last path segment is kept, in NFC. Tabs and line breaks count as spaces; other
     control, format and surrogate characters, quotes, backslashes and slashes are removed, and
     each run of spaces becomes one. The extension
     becomes the kind's, and the name is cut to 120 characters keeping it; when nothing is left,
-    the name is `resume.pdf` or `resume.docx` (`file` and the extension for the other kinds).
+    the stem is `default_stem` and the kind's extension, such as `policy.md`. Without one, the
+    name is `resume.pdf` or `resume.docx` (`file` and the extension for the other kinds).
 
     Args:
         name: The name the client sent, if any.
         kind: What the content is.
+        default_stem: The stem when nothing of the name is left; `None` for the kind's default.
 
     Returns:
         The cleaned name.
@@ -135,7 +145,12 @@ def clean_filename(name: str | None, kind: FileKind) -> str:
     extension = EXTENSIONS[kind]
     stem = CLIENT_EXTENSION.sub("", composed).strip(NAME_EDGES)
     stem = stem[: FILENAME_MAX - len(extension)].rstrip(NAME_EDGES)
-    return f"{stem or DEFAULT_STEMS.get(kind, DEFAULT_STEM)}{extension}"
+    return f"{stem or fallback_stem(kind, default_stem)}{extension}"
+
+
+def fallback_stem(kind: FileKind, default_stem: str | None = None) -> str:
+    """Return the stem of a name with nothing usable left: the route's, else the kind's."""
+    return default_stem or DEFAULT_STEMS.get(kind, DEFAULT_STEM)
 
 
 def size_label(size_bytes: int) -> str:

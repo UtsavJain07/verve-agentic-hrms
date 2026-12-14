@@ -92,6 +92,17 @@ async def users_of(session: AsyncSession, employee_ids: Iterable[str | None]) ->
     return [Recipient(user_id, email) for user_id, email in rows]
 
 
+async def users_by_id(session: AsyncSession, user_ids: Iterable[Any]) -> list[Recipient]:
+    """Return the given users that are still active, in a stable order."""
+    wanted = sorted({uuid.UUID(str(value)) for value in user_ids if value})
+    if not wanted:
+        return []
+    rows = await session.execute(
+        select(User.id, User.email).where(User.id.in_(wanted), User.is_active).order_by(User.id)
+    )
+    return [Recipient(user_id, email) for user_id, email in rows]
+
+
 async def hr_users(session: AsyncSession, except_employee: str | None) -> list[Recipient]:
     """Return every active HR user, leaving out the person who asked."""
     query = select(User.id, User.email).where(User.role == Role.HR, User.is_active)

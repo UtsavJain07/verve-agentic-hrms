@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from typing import Final
 
+from verve.modules.knowledge.documents import DOCUMENT_AGGREGATE
+from verve.modules.knowledge.versions import VERSION_AGGREGATE
 from verve.modules.org.service import JOB_CHANGE_ACTIONS
 from verve.modules.payroll.finalize import RUN_AGGREGATE
 
@@ -62,7 +64,8 @@ def test_the_filter_offers_every_action_the_api_records() -> None:
 
 
 def test_the_filter_offers_every_kind_of_thing_the_api_records_events_about() -> None:
-    recorded = {RUN_AGGREGATE}
+    # The kinds the API names by a constant rather than a literal.
+    recorded = {RUN_AGGREGATE, DOCUMENT_AGGREGATE, VERSION_AGGREGATE}
     for text in sources():
         recorded.update(LITERAL_ENTITY.findall(text))
     assert web_entity_types() == recorded

@@ -14,7 +14,7 @@ from urllib.parse import quote
 from fastapi import Response
 
 from verve.core.storage import FileKind
-from verve.modules.files.uploads import DEFAULT_STEM, DEFAULT_STEMS, EXTENSIONS
+from verve.modules.files.uploads import EXTENSIONS, fallback_stem
 
 DOWNLOAD_HEADERS: Final = {
     "X-Content-Type-Options": "nosniff",
@@ -27,7 +27,9 @@ DOWNLOAD_HEADERS: Final = {
 UNQUOTED_ASCII: Final = frozenset(chr(code) for code in range(0x20, 0x7F)) - {'"', "\\"}
 
 
-def file_response(data: bytes, *, kind: FileKind, filename: str) -> Response:
+def file_response(
+    data: bytes, *, kind: FileKind, filename: str, default_stem: str | None = None
+) -> Response:
     """Return a file as an attachment, with the headers that keep a browser from running it.
 
     `Content-Disposition` carries the name twice (RFC 6266): as ASCII for old clients, and in
@@ -37,12 +39,14 @@ def file_response(data: bytes, *, kind: FileKind, filename: str) -> Response:
         data: The file's bytes.
         kind: What the content is; it is the `Content-Type`.
         filename: The cleaned name to save it as.
+        default_stem: The ASCII name's stem when nothing of the name is ASCII, such as `policy`;
+            `None` for the kind's default.
 
     Returns:
         The response.
     """
     disposition = (
-        f'attachment; filename="{ascii_filename(filename, kind)}"; '
+        f'attachment; filename="{ascii_filename(filename, kind, default_stem=default_stem)}"; '
         f"filename*=UTF-8''{quote(filename, safe='')}"
     )
     return Response(
@@ -52,14 +56,14 @@ def file_response(data: bytes, *, kind: FileKind, filename: str) -> Response:
     )
 
 
-def ascii_filename(filename: str, kind: FileKind) -> str:
+def ascii_filename(filename: str, kind: FileKind, *, default_stem: str | None = None) -> str:
     """Return the name in printable ASCII for a quoted `filename=`, accents dropped from letters.
 
-    A name with nothing left in ASCII, such as one written in another script, becomes the kind's
-    default, such as `resume.pdf`.
+    A name with nothing left in ASCII, such as one written in another script, gets the default
+    stem: `default_stem` when given, else the kind's, such as `resume.pdf`.
     """
     decomposed = unicodedata.normalize("NFKD", filename)
     kept = "".join(character for character in decomposed if character in UNQUOTED_ASCII)
     extension = EXTENSIONS[kind]
     stem = kept.removesuffix(extension).strip(" .")
-    return f"{stem or DEFAULT_STEMS.get(kind, DEFAULT_STEM)}{extension}"
+    return f"{stem or fallback_stem(kind, default_stem)}{extension}"

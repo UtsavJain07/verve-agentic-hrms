@@ -28,7 +28,10 @@ from verve.modules.files.models import StoredFileRow
 
 # Every (table, column) that points to a stored file; a file none of them names is an orphan.
 # Later versions add their tables here.
-REFERENCES: Final[tuple[tuple[str, str], ...]] = (("app.resumes", "file_id"),)
+REFERENCES: Final[tuple[tuple[str, str], ...]] = (
+    ("app.resumes", "file_id"),
+    ("app.document_versions", "file_id"),
+)
 # Saving inserts or finds the file; a prune may delete the found one in between, once.
 SAVE_ATTEMPTS: Final = 2
 FILE_GONE: Final = "The file no longer exists."

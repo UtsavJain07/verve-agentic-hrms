@@ -7,6 +7,7 @@ import pytest
 
 from verve.modules.events.models import DomainEvent, Topic
 from verve.modules.events.service import NOTIFIED_TOPICS
+from verve.modules.knowledge import messages as knowledge_messages
 from verve.modules.notifications import messages
 from verve.modules.notifications.messages import (
     RECIPIENTS,
@@ -24,6 +25,23 @@ from verve.modules.notifications.rules import (
 )
 
 PRIYA: Final = "019a0000-0000-7000-8000-000000000001"
+MEERA_USER: Final = "019a0000-0000-7000-8000-000000000003"
+POLICY: Final = "019a0000-0000-7000-8000-0000000000d1"
+POLICY_VERSION: Final = "019a0000-0000-7000-8000-0000000000f1"
+POLICY_LINK: Final = f"/app/knowledge/{POLICY}?version={POLICY_VERSION}"
+INGESTED: Final[dict[str, Any]] = {
+    "document_id": POLICY,
+    "version_id": POLICY_VERSION,
+    "title": "Volunteering leave policy",
+    "version_number": 1,
+    "outcome": "indexed",
+    "chunks": 12,
+    "embedded": 12,
+    "reason": None,
+    "uploaded_by": MEERA_USER,
+}
+CHECK_AND_PUBLISH: Final = "Check its passages in the viewer, then publish it."
+NO_TEXT: Final = "No text found: the file may be a scan, and text recognition is not supported."
 # Topics people will hear of whose words their modules have still to give: a version that adds
 # topics lists them here until its messages arrive.
 AWAITING_WORDS: Final[frozenset[Topic]] = frozenset()
@@ -130,6 +148,36 @@ def test_dates_and_ranges_read_naturally() -> None:
             "Priya Nair has left",
             "Their last working day was Fri 25 Dec 2026.",
             f"/app/people/{PRIYA}",
+        ),
+        (
+            Topic.DOCUMENT_INGESTED,
+            INGESTED,
+            "Volunteering leave policy v1 is ready to publish (12 passages)",
+            CHECK_AND_PUBLISH,
+            POLICY_LINK,
+        ),
+        (
+            Topic.DOCUMENT_INGESTED,
+            INGESTED | {"chunks": 1, "embedded": 1},
+            "Volunteering leave policy v1 is ready to publish (1 passage)",
+            CHECK_AND_PUBLISH,
+            POLICY_LINK,
+        ),
+        (
+            Topic.DOCUMENT_INGESTED,
+            INGESTED | {"version_number": 2, "embedded": 9},
+            "Volunteering leave policy v2 is ready to publish (12 passages)",
+            f"{CHECK_AND_PUBLISH} 3 passages still wait for their embeddings; keyword search "
+            "finds them meanwhile.",
+            POLICY_LINK,
+        ),
+        (
+            Topic.DOCUMENT_INGESTED,
+            INGESTED | {"outcome": "failed", "chunks": 0, "embedded": 0, "reason": NO_TEXT},
+            f"Volunteering leave policy v1 could not be read: {NO_TEXT}",
+            "Upload a copy that can be read: a PDF with a text layer, a Word document without a "
+            "password, Markdown or plain text.",
+            POLICY_LINK,
         ),
     ],
 )
@@ -241,3 +289,19 @@ async def test_other_reminders_reach_the_approver(monkeypatch: pytest.MonkeyPatc
     }
 
     assert await remind(monkeypatch, payload, None) == ([ROHAN], [f"users of {[PRIYA]}"])
+
+
+async def test_the_uploader_hears_that_the_version_was_ingested(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[list[Any]] = []
+
+    async def users_by_id(session: Any, user_ids: list[Any]) -> list[Recipient]:  # noqa: ARG001
+        asked.append(list(user_ids))
+        return [ROHAN]
+
+    monkeypatch.setattr(knowledge_messages, "users_by_id", users_by_id)
+    session: Any = None
+
+    assert await RECIPIENTS[Topic.DOCUMENT_INGESTED](session, INGESTED) == [ROHAN]
+    assert asked == [[MEERA_USER]]

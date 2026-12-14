@@ -454,6 +454,27 @@ RATINGS_UNLESS_SEATED: Final = (
 IN_THEIR_CHECKLISTS: Final = (
     f"checklist_id IN (SELECT id FROM app.checklists WHERE {THEIR_SUBTREE})"  # noqa: S608
 )
+
+
+def in_audience(role: str, table: str) -> str:
+    """Return the condition "someone of `role` is in the audience `table`'s ACL arrays name"."""
+    # Built only from this module's constants; nothing here comes from input.
+    return (
+        f"(cardinality({table}.acl_roles) = 0 OR '{role}' = ANY ({table}.acl_roles)) "  # noqa: S608
+        f"AND (cardinality({table}.acl_departments) = 0 OR (SELECT department_id "
+        f"FROM app.employees WHERE id = %(employee)s) = ANY ({table}.acl_departments)) "
+        f"AND (cardinality({table}.acl_locations) = 0 OR (SELECT location_id "
+        f"FROM app.employees WHERE id = %(employee)s) = ANY ({table}.acl_locations))"
+    )
+
+
+# Knowledge: HR and admins manage it and see everything; anyone else reads a listed document,
+# its published versions and their passages when they are in the audience.
+KNOWLEDGE_MANAGERS: Final = {"meera": ALL, "kabir": ALL, "system": ALL}
+ROLE_OF: Final = {"priya": "employee", "arjun": "manager"}
+LISTED_FOR: Final = {
+    who: f"listed AND {in_audience(role, 'documents')}" for who, role in ROLE_OF.items()
+}
 # Which rows each of WHO sees, as a condition the owner (who bypasses the policies) can count.
 READS: Final = {
     "app.users": {"nobody": NONE, "priya": THEIR_USER, "arjun": THEIR_USER} | PEOPLE_ADMINS_SEE_ALL,
@@ -586,6 +607,25 @@ READS: Final = {
         "arjun": IN_THEIR_CHECKLISTS,
     }
     | PEOPLE_ADMINS_SEE_ALL,
+    # The AI layer: the model-call ledger is HR's and admins'; the embedding cache is the
+    # system's alone; an answer is its asker's.
+    "ai.llm_calls": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
+    "ai.embedding_cache": ONLY_THE_SYSTEM,
+    "ai.rag_answers": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "app.documents": {"nobody": NONE} | LISTED_FOR | KNOWLEDGE_MANAGERS,
+    "app.document_versions": {"nobody": NONE}
+    | {
+        who: f"status = 'published' AND document_id IN "  # noqa: S608
+        f"(SELECT id FROM app.documents WHERE {listed})"
+        for who, listed in LISTED_FOR.items()
+    }
+    | KNOWLEDGE_MANAGERS,
+    "app.document_chunks": {"nobody": NONE}
+    | {
+        who: f"published AND {in_audience(role, 'document_chunks')}"
+        for who, role in ROLE_OF.items()
+    }
+    | KNOWLEDGE_MANAGERS,
 }
 
 
@@ -775,7 +815,7 @@ async def test_without_a_context_no_protected_row_is_visible(secured: Database) 
         for (name,) in fetch_all(
             secured.owner_url,
             "SELECT schemaname || '.' || tablename FROM pg_tables "
-            "WHERE schemaname IN ('app', 'audit') ORDER BY 1",
+            "WHERE schemaname IN ('app', 'audit', 'ai') ORDER BY 1",
         )
     ]
     async with sessions_on(secured.app_url) as sessions:

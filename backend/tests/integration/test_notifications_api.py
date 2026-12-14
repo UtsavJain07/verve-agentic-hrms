@@ -19,7 +19,13 @@ from fastapi import FastAPI
 from testkit import LogCapture
 from testkit.databases import Database, fetch_all
 from testkit.jobs import Jobs, ask_for_leave, delivered, until
-from verve.core.broker import PAYROLL_PROGRESS_EVENT, BrokerEvent, PostgresBroker, RedisBroker
+from verve.core.broker import (
+    KNOWLEDGE_PROGRESS_EVENT,
+    PAYROLL_PROGRESS_EVENT,
+    BrokerEvent,
+    PostgresBroker,
+    RedisBroker,
+)
 from verve.core.security import Principal
 from verve.jobs import consumers
 from verve.modules.events.models import DomainEvent, Topic
@@ -242,30 +248,35 @@ async def test_a_stream_passes_over_other_events_and_other_peoples_notifications
     assert [item["id"] for item in stream_events(response.text)] == [str(arjuns)]
 
 
-async def test_payroll_progress_reaches_only_the_people_it_is_sent_to(
+@pytest.mark.parametrize(
+    ("event_name", "field"),
+    [(PAYROLL_PROGRESS_EVENT, "run_id"), (KNOWLEDGE_PROGRESS_EVENT, "version_id")],
+    ids=["payroll-run", "document-version"],
+)
+async def test_progress_reaches_only_the_people_it_is_sent_to(
     api: httpx.AsyncClient,
     company_app: FastAPI,
     as_: SignIn,
     people: dict[Persona, Principal],
+    event_name: str,
+    field: str,
 ) -> None:
     company_app.state.stream_lifetime = timedelta(seconds=STREAM_SECONDS)
     broker = company_app.state.broker
     rohan, arjun = people[Persona.ROHAN].user_id, people[Persona.ARJUN].user_id
-    run_id = uuid.uuid4()
+    record_id = uuid.uuid4()
     rohans_stream = asyncio.create_task(api.get("/api/v1/stream", headers=as_(Persona.ROHAN)))
     arjuns_stream = asyncio.create_task(api.get("/api/v1/stream", headers=as_(Persona.ARJUN)))
     await until(lambda: broker.subscriber_count(rohan) == 1 and broker.subscriber_count(arjun) == 1)
 
-    await broker.publish(rohan, BrokerEvent(PAYROLL_PROGRESS_EVENT, run_id))
+    await broker.publish(rohan, BrokerEvent(event_name, record_id))
     rohans, arjuns = await asyncio.gather(rohans_stream, arjuns_stream)
 
     assert rohans.status_code == 200, rohans.text
-    # The run's id and nothing else, with no event id: progress is not resumed on reconnect.
-    assert stream_events(rohans.text, PAYROLL_PROGRESS_EVENT) == [
-        {"id": None, "data": {"run_id": str(run_id)}}
-    ]
+    # The record's id and nothing else, with no event id: progress is not resumed on reconnect.
+    assert stream_events(rohans.text, event_name) == [{"id": None, "data": {field: str(record_id)}}]
     assert stream_events(rohans.text) == []
-    assert stream_events(arjuns.text, PAYROLL_PROGRESS_EVENT) == []
+    assert stream_events(arjuns.text, event_name) == []
 
 
 async def test_a_stream_ends_cleanly_when_the_broker_is_unreachable(

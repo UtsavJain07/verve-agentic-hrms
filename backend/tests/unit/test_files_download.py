@@ -74,6 +74,20 @@ def test_a_name_without_ascii_falls_back_to_the_kinds_default() -> None:
     assert ascii_filename("\u5199\u771f.png", FileKind.PNG) == "file.png"
 
 
+def test_a_route_may_name_the_stem_of_a_name_without_ascii() -> None:
+    response = file_response(
+        b"%PDF-1.7", kind=FileKind.PDF, filename="\u5c65\u6b74.pdf", default_stem="policy"
+    )
+
+    assert ascii_filename("\u5c65\u6b74.md", FileKind.MARKDOWN, default_stem="policy") == (
+        "policy.md"
+    )
+    assert disposition_names(response.headers["content-disposition"]) == (
+        "policy.pdf",
+        "\u5c65\u6b74.pdf",
+    )
+
+
 @given(st.text(max_size=200), st.sampled_from([FileKind.PDF, FileKind.DOCX]))
 def test_any_cleaned_name_gives_a_header_that_parses_back_to_it(name: str, kind: FileKind) -> None:
     filename = clean_filename(name, kind)

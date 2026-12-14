@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from verve.modules.approvals.models import Approval, SubjectType
 from verve.modules.comms import messages as comms
 from verve.modules.events.models import DomainEvent, Topic
+from verve.modules.knowledge import messages as knowledge
 from verve.modules.notifications.rules import (
     ExternalEmail,
     Recipient,
@@ -233,9 +234,16 @@ RECIPIENTS: Final = merged(
     comms.RECIPIENTS,
     recruiting.RECIPIENTS,
     onboarding.RECIPIENTS,
+    knowledge.RECIPIENTS,
 )
 TEXTS: Final = merged(
-    _TEXTS, payroll.TEXTS, performance.TEXTS, comms.TEXTS, recruiting.TEXTS, onboarding.TEXTS
+    _TEXTS,
+    payroll.TEXTS,
+    performance.TEXTS,
+    comms.TEXTS,
+    recruiting.TEXTS,
+    onboarding.TEXTS,
+    knowledge.TEXTS,
 )
 # Candidates have no user: recruiting writes their emails whole.
 EXTERNAL_EMAILS: Final = merged(recruiting.EXTERNAL_EMAILS)
