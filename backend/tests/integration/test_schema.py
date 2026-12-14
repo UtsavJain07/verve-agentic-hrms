@@ -10,6 +10,9 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 
 from testkit.databases import Database, fetch_all
+from verve.ai.llm.embedding_cache import EmbeddingCacheRow
+from verve.ai.llm.ledger import LlmCallRow
+from verve.ai.rag.models import RagAnswerRow
 from verve.core.db import libpq_url, make_engine, violated_constraint
 from verve.core.idempotency import IdempotencyRecord
 from verve.core.models import Base
@@ -19,6 +22,7 @@ from verve.modules.comms.models import Announcement, AnnouncementReaction
 from verve.modules.events.models import DomainEvent
 from verve.modules.files.models import StoredFileRow
 from verve.modules.identity.models import RefreshToken, User
+from verve.modules.knowledge.models import DocumentChunkRow, DocumentRow, DocumentVersionRow
 from verve.modules.leave.models import (
     Availability,
     LeaveLock,
@@ -74,7 +78,7 @@ from verve.modules.recruiting.models import (
 from verve.modules.recruiting.resumes import ResumeRow
 from verve.modules.time.models import Attendance, Holiday, Regularisation
 
-PROTECTED_SCHEMAS: Final = ["app", "audit"]
+PROTECTED_SCHEMAS: Final = ["app", "audit", "ai"]
 MODELS: Final = (
     User,
     RefreshToken,
@@ -131,6 +135,12 @@ MODELS: Final = (
     TemplateTaskRow,
     ChecklistRow,
     ChecklistTaskRow,
+    RagAnswerRow,
+    EmbeddingCacheRow,
+    LlmCallRow,
+    DocumentRow,
+    DocumentVersionRow,
+    DocumentChunkRow,
 )
 # How Postgres's format_type() spells each type the models compile to.
 POSTGRES_TYPES: Final = {
@@ -140,13 +150,17 @@ POSTGRES_TYPES: Final = {
     "CHAR(2)": "character(2)",
     "CHAR(3)": "character(3)",
     "CHAR(7)": "character(7)",
+    "CHAR(64)": "character(64)",
     "CITEXT": "citext",
     "DATE": "date",
+    "DOUBLE PRECISION": "double precision",
     "INET": "inet",
     "INT4RANGE": "int4range",
     "INTEGER": "integer",
     "JSONB": "jsonb",
+    "NUMERIC(10, 3)": "numeric(10,3)",
     "NUMERIC(12, 2)": "numeric(12,2)",
+    "NUMERIC(12, 6)": "numeric(12,6)",
     "NUMERIC(14, 2)": "numeric(14,2)",
     "NUMERIC(4, 1)": "numeric(4,1)",
     "NUMERIC(5, 2)": "numeric(5,2)",
@@ -160,6 +174,7 @@ POSTGRES_TYPES: Final = {
     "UUID": "uuid",
     "UUID[]": "uuid[]",
     "VARCHAR": "text",
+    "VECTOR(384)": "vector(384)",
 }
 TABLES: Final = (
     "SELECT n.nspname || '.' || c.relname, c.relrowsecurity, c.relforcerowsecurity "

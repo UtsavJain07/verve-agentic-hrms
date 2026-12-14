@@ -30,7 +30,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0018",)]
+HEAD: Final = [("0022",)]
 # The lists that tables of several revisions share: (constraint, or the column with a default).
 SHARED_LISTS: Final = (
     "ck_domain_events_topic",
@@ -75,8 +75,19 @@ RECRUITING_TOPICS: Final = (
     "interview.cancelled",
     "scorecard.submitted",
 )
+ONBOARDING_TOPICS: Final = ("application.hired", "checklist.created", "checklist.task_overdue")
+KNOWLEDGE_TOPICS: Final = ("document.uploaded", "document.ingested")
+# The topics there were once the onboarding revision was in.
+ONBOARDED_TOPICS: Final = (
+    EARLIER_TOPICS
+    + PAYROLL_TOPICS
+    + TALENT_TOPICS
+    + RECRUITING_TOPICS
+    + ("resume.uploaded", "offer.sent", "offer.decided")
+    + ONBOARDING_TOPICS
+)
 # Topics that only start a job: no one is notified of them, so they are never a kind.
-INTERNAL_TOPICS: Final = ("payroll.compute_requested", "resume.uploaded")
+INTERNAL_TOPICS: Final = ("payroll.compute_requested", "resume.uploaded", "document.uploaded")
 TOPICS_AT: Final = {
     "0009": EARLIER_TOPICS,
     "0010": EARLIER_TOPICS,
@@ -95,12 +106,12 @@ TOPICS_AT: Final = {
     + TALENT_TOPICS
     + RECRUITING_TOPICS
     + ("resume.uploaded", "offer.sent", "offer.decided"),
-    "0018": EARLIER_TOPICS
-    + PAYROLL_TOPICS
-    + TALENT_TOPICS
-    + RECRUITING_TOPICS
-    + ("resume.uploaded", "offer.sent", "offer.decided")
-    + ("application.hired", "checklist.created", "checklist.task_overdue"),
+    "0018": ONBOARDED_TOPICS,
+    # The usage log and the embedding cache share no list.
+    "0019": ONBOARDED_TOPICS,
+    "0020": ONBOARDED_TOPICS,
+    "0021": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
+    "0022": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
 }
 REVISIONS: Final = tuple(TOPICS_AT)
 # A probe row of each kind: one the first of these revisions knows, then one of each later one.
@@ -113,6 +124,7 @@ PROBE_TOPICS: Final = (
     "resume.uploaded",
     "offer.sent",
     "application.hired",
+    "document.uploaded",
 )
 PROBE_KINDS: Final = (
     "leave.decided",
@@ -122,6 +134,7 @@ PROBE_KINDS: Final = (
     "requisition.decided",
     "offer.decided",
     "checklist.created",
+    "document.ingested",
 )
 # An approval of each subject added after the first revision, and the revision that added it.
 PROBE_APPROVALS: Final = {
@@ -406,5 +419,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0018." in plain(result.stdout)
+    assert "The database is at the latest migration, 0022." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD
