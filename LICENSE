@@ -1,21 +1,25 @@
-MIT License
+Copyright (c) 2026 Utsav Jain. All rights reserved.
 
-Copyright (c) 2026 Utsav Jain
+This repository and everything in it, including its source code, documentation, designs, data
+and images, is the property of the copyright holder.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Permission is granted to view this repository on GitHub, and to clone and run it privately for
+the sole purpose of evaluating the author's work, for example in a hiring process, without
+sharing it or any part of it with anyone else. GitHub's Terms of Service also let GitHub users
+fork a public repository on GitHub; a fork remains under this licence and grants no further
+right.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+No other right is granted. Without the copyright holder's prior written permission, you may not
+use, copy, modify, merge, publish, distribute, sublicense, sell, deploy or host this software or
+any part of it, include it in another work, or use it to train or evaluate machine-learning
+models.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+To ask for permission, open an issue titled "Permission request" at
+https://github.com/UtsavJain07/verve-agentic-hrms/issues, or contact the author through
+https://github.com/UtsavJain07.
+
+Third-party components keep their own licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT
+SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

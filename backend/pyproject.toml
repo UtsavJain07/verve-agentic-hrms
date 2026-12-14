@@ -2,7 +2,7 @@
 name = "verve"
 version = "0.6.0"
 description = "Verve API: an agentic HRMS on FastAPI and PostgreSQL."
-license = "MIT"
+license = "LicenseRef-Proprietary"
 requires-python = ">=3.13"
 dependencies = [
   "alembic>=1.20.1,<2",

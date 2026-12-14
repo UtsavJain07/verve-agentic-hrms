@@ -4,6 +4,12 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The licence is now all rights reserved. The repository may be viewed, and cloned and run
+  privately to evaluate the author's work; any other use needs the author's written permission.
+
 ## [0.6.0] - 2026-12-13
 LLM Gateway and Knowledge RAG: a policy library with versions and audiences, ingestion you can
 watch, and answers cited sentence by sentence from what the asker may read, through one gateway
@@ -457,6 +463,7 @@ Foundations: the platform skeleton that every later release builds on.
   published to GitHub Container Registry from `main`.
 - README, architecture overview, decision records 001, 002, 010 and 013, and a security policy.
 
+[Unreleased]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.6.0...HEAD
 [0.6.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.3.0...v0.4.0

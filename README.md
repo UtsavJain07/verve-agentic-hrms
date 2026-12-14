@@ -2,12 +2,12 @@
 
 **Every person, one piece of the whole.**
 
-Verve is an open-source HR system for a growing company (people, time and leave, payroll,
+Verve is an HR system for a growing company (people, time and leave, payroll,
 recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 **AI proposes, people decide.**
 
 [![ci](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-E07A5F.svg)](LICENSE)
+[![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-E07A5F.svg)](LICENSE)
 
 > **Status: v0.6.0, LLM Gateway and Knowledge RAG.** Verve is built in the open, one tested version
 > at a time. On top of sign-in, roles, the organisation (a fictional company of 150 people that you
@@ -303,6 +303,13 @@ The [changelog](CHANGELOG.md) records what each release added.
 Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
-[MIT](LICENSE). Token counting ships the vocabulary of BAAI's
+Copyright (c) 2026 Utsav Jain. All rights reserved; see [LICENSE](LICENSE).
+
+You may view this repository, and clone and run it privately to evaluate the author's work, for
+example in a hiring process. Any other use, copying, modification, distribution or hosting, in
+whole or in part, needs the author's prior written permission: open an issue titled
+"Permission request", or contact the author through [GitHub](https://github.com/UtsavJain07).
+
+Third-party components keep their own licences. Token counting ships the vocabulary of BAAI's
 [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) (MIT licence) as one hashed
 digest per entry, in `backend/src/verve/ai/text/bge_vocab.hashes`.
