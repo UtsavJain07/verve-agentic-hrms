@@ -40,6 +40,76 @@
         "title": "Absence",
         "type": "object"
       },
+      "AbstainReason": {
+        "description": "Why a question got no answer: nothing found, nothing close enough, or nothing that held.",
+        "enum": [
+          "low_score",
+          "no_results",
+          "not_covered"
+        ],
+        "title": "AbstainReason",
+        "type": "string"
+      },
+      "AbstentionCheck": {
+        "description": "Whether the best passage scored high enough to answer from.\n\nAttributes:\n    abstain: Whether the question gets the abstention instead of an answer.\n    reason: Why it does, when it does.\n    top_score: The best score of the retrieval mode, if any passage was found.\n    threshold: The score needed to answer.\n    source: Where the threshold comes from.",
+        "properties": {
+          "abstain": {
+            "title": "Abstain",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbstainReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThresholdSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "top_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Score"
+          }
+        },
+        "required": [
+          "abstain",
+          "reason",
+          "top_score",
+          "threshold",
+          "source"
+        ],
+        "title": "AbstentionCheck",
+        "type": "object"
+      },
       "AccrualKind": {
         "description": "How a leave type's yearly quota is credited.",
         "enum": [
@@ -234,6 +304,75 @@
           }
         },
         "title": "AdminUserUpdate",
+        "type": "object"
+      },
+      "AiInfo": {
+        "description": "How the AI features reach their models, for the notes the pages show beside answers.\n\nAttributes:\n    mode: How the gateway reaches models: `fake` answers come from demo models, `replay`\n        ones from recordings.\n    record_source: Who answers a call that is not recorded yet, while recording.\n    reranker_enabled: Whether search reranks its candidates.",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/LlmMode"
+          },
+          "record_source": {
+            "$ref": "#/components/schemas/RecordSource"
+          },
+          "reranker_enabled": {
+            "title": "Reranker Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "record_source",
+          "reranker_enabled"
+        ],
+        "title": "AiInfo",
+        "type": "object"
+      },
+      "AiUsage": {
+        "description": "The AI usage card: how the gateway reaches models, and its calls today.\n\nAttributes:\n    day: The UTC day counted, the day of the providers' daily limits.\n    mode: How the gateway reaches models.\n    record_source: Who answers a call that is not recorded yet, while recording.\n    models: Each model the gateway lists, in the registry's order, then any other model\n        called or left today (such as one of another mode).\n    neurons: The Workers AI neurons used today.\n    cost_equivalent_usd: What today's calls would cost on the paid plans; `None` when no\n        price is known for any of them.",
+        "properties": {
+          "cost_equivalent_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Equivalent Usd"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/LlmMode"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "neurons": {
+            "$ref": "#/components/schemas/NeuronUsage"
+          },
+          "record_source": {
+            "$ref": "#/components/schemas/RecordSource"
+          }
+        },
+        "required": [
+          "day",
+          "mode",
+          "record_source",
+          "models",
+          "neurons",
+          "cost_equivalent_usd"
+        ],
+        "title": "AiUsage",
         "type": "object"
       },
       "AllowedMove": {
@@ -600,6 +739,497 @@
         ],
         "title": "AnomalyStatus",
         "type": "string"
+      },
+      "Answer": {
+        "description": "A stored answer to one of your questions: what was shown, and your feedback.\n\nAttributes:\n    id: The answer's id.\n    asked_at: When the question was asked.\n    question: The question as asked.\n    rewritten_question: The question as it was searched for, when it was rewritten from\n        the conversation.\n    document_id: The document the question was about, when it was about one.\n    retrieval_mode: How the passages were found.\n    text: The sentences shown, together.\n    sentences: The sentences shown, with their citations.\n    sources: The numbered sources.\n    withheld: How many sentences were withheld for failing their checks.\n    abstained: Whether the question got the abstention instead of an answer.\n    abstain_reason: Why, when it did.\n    degraded: What did not work as usual.\n    model: The model that wrote the answer, if one did.\n    feedback: Your feedback, once given.\n    feedback_at: When you gave it.",
+        "properties": {
+          "abstain_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbstainReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "abstained": {
+            "title": "Abstained",
+            "type": "boolean"
+          },
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "degraded": {
+            "items": {
+              "$ref": "#/components/schemas/Degradation"
+            },
+            "title": "Degraded",
+            "type": "array"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedback_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "retrieval_mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "rewritten_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewritten Question"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "withheld": {
+            "minimum": 0.0,
+            "title": "Withheld",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "asked_at",
+          "question",
+          "rewritten_question",
+          "document_id",
+          "retrieval_mode",
+          "text",
+          "sentences",
+          "sources",
+          "withheld",
+          "abstained",
+          "abstain_reason",
+          "degraded",
+          "model",
+          "feedback",
+          "feedback_at"
+        ],
+        "title": "Answer",
+        "type": "object"
+      },
+      "AnswerCompletedEvent": {
+        "description": "The last event of every answer: how it ended.\n\nAttributes:\n    type: `answer.completed`.\n    answer_id: The stored answer's id.\n    abstained: Whether the question got the abstention instead of an answer.\n    abstain_reason: Why, when it did.\n    message: What the page shows beside the answer, such as the abstention, or why no\n        answer could be written.\n    withheld: How many sentences were withheld for failing their checks.\n    degraded: What did not work as usual.\n    retrieval_mode: How the passages were found.\n    model: The model that wrote the answer, if one did.\n    latency_ms: How long the whole answer took.\n    first_sentence_ms: How long the first shown sentence took, if any was shown.",
+        "properties": {
+          "abstain_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbstainReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "abstained": {
+            "title": "Abstained",
+            "type": "boolean"
+          },
+          "answer_id": {
+            "format": "uuid",
+            "title": "Answer Id",
+            "type": "string"
+          },
+          "degraded": {
+            "items": {
+              "$ref": "#/components/schemas/Degradation"
+            },
+            "title": "Degraded",
+            "type": "array"
+          },
+          "first_sentence_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Sentence Ms"
+          },
+          "latency_ms": {
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "retrieval_mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "type": {
+            "const": "answer.completed",
+            "default": "answer.completed",
+            "title": "Type",
+            "type": "string"
+          },
+          "withheld": {
+            "minimum": 0.0,
+            "title": "Withheld",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "ts",
+          "answer_id",
+          "abstained",
+          "abstain_reason",
+          "message",
+          "withheld",
+          "degraded",
+          "retrieval_mode",
+          "model",
+          "latency_ms",
+          "first_sentence_ms"
+        ],
+        "title": "AnswerCompletedEvent",
+        "type": "object"
+      },
+      "AnswerDeltaEvent": {
+        "description": "A sentence of the answer that passed its checks.\n\nAttributes:\n    type: `answer.delta`.\n    index: Its position in the answer, from 0, counting withheld sentences too.\n    text: The sentence, with its `[n]` citations.\n    citations: The sources it cites, each with the sentence of the source that supports it.",
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/SentenceCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "type": {
+            "const": "answer.delta",
+            "default": "answer.delta",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "ts",
+          "index",
+          "text",
+          "citations"
+        ],
+        "title": "AnswerDeltaEvent",
+        "type": "object"
+      },
+      "AnswerFeedback": {
+        "description": "Whether an answer helped, and if not, why.\n\nAttributes:\n    helpful: Whether it helped.\n    reason: Why it did not; only when `helpful` is `false`.\n    note: Anything else, up to 500 characters.",
+        "properties": {
+          "helpful": {
+            "title": "Helpful",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "helpful"
+        ],
+        "title": "AnswerFeedback",
+        "type": "object"
+      },
+      "AnswerSentence": {
+        "description": "A sentence of an answer that passed its checks and was shown.\n\nAttributes:\n    index: Its position in the answer, from 0, counting withheld sentences too.\n    text: The sentence, with its `[n]` citations.\n    citations: The sources it cites.",
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/SentenceCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "text",
+          "citations"
+        ],
+        "title": "AnswerSentence",
+        "type": "object"
+      },
+      "AnswerSource": {
+        "description": "A numbered source of an answer: a passage of a document version.\n\nAttributes:\n    n: Its number, which the answer's `[n]` citations refer to.\n    chunk_id: The passage.\n    version_id: Its document version.\n    document_id: Its document.\n    doc_key: The document's key.\n    title: The version's title.\n    version_number: The version's number.\n    effective_from: When the version took effect.\n    section_path: The headings above the passage.\n    page: The page it starts on, in a PDF.\n    char_start: Where the passage starts in the version's text.\n    char_end: Where it ends.\n    snippet: The start of its text, up to 300 characters.",
+        "properties": {
+          "char_end": {
+            "minimum": 0.0,
+            "title": "Char End",
+            "type": "integer"
+          },
+          "char_start": {
+            "minimum": 0.0,
+            "title": "Char Start",
+            "type": "integer"
+          },
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "doc_key": {
+            "title": "Doc Key",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "n": {
+            "minimum": 1.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "section_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Path",
+            "type": "array"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "minimum": 1.0,
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "n",
+          "chunk_id",
+          "version_id",
+          "document_id",
+          "doc_key",
+          "title",
+          "version_number",
+          "effective_from",
+          "section_path",
+          "page",
+          "char_start",
+          "char_end",
+          "snippet"
+        ],
+        "title": "AnswerSource",
+        "type": "object"
+      },
+      "AnswerWithheldEvent": {
+        "description": "A sentence of the answer that failed its checks, and was not shown.\n\nAttributes:\n    type: `answer.withheld`.\n    index: Its position in the answer, from 0, counting shown sentences too.\n    reason: Which check it failed.",
+        "properties": {
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WithheldReason"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "type": {
+            "const": "answer.withheld",
+            "default": "answer.withheld",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "ts",
+          "index",
+          "reason"
+        ],
+        "title": "AnswerWithheldEvent",
+        "type": "object"
       },
       "AppProfile": {
         "description": "The settings profile of a running process.",
@@ -1348,6 +1978,93 @@
         "title": "ApproverRule",
         "type": "string"
       },
+      "AskEvent": {
+        "discriminator": {
+          "mapping": {
+            "answer.completed": "#/components/schemas/AnswerCompletedEvent",
+            "answer.delta": "#/components/schemas/AnswerDeltaEvent",
+            "answer.withheld": "#/components/schemas/AnswerWithheldEvent",
+            "citation": "#/components/schemas/CitationEvent",
+            "retrieval": "#/components/schemas/RetrievalEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RetrievalEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CitationEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AnswerDeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AnswerWithheldEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AnswerCompletedEvent"
+          }
+        ]
+      },
+      "AskRequest": {
+        "description": "A question about the policies.\n\nAttributes:\n    question: The question, 3 to 500 characters.\n    history: Up to two earlier turns, oldest first, for a question that leans on them.\n    document_id: Ask about this document only, when given.",
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AskTurn"
+            },
+            "maxItems": 2,
+            "title": "History",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "AskRequest",
+        "type": "object"
+      },
+      "AskTurn": {
+        "description": "An earlier question of the conversation, and the answer it got.\n\nAttributes:\n    question: The question.\n    answer: The answer's text, up to 1,200 characters.",
+        "properties": {
+          "answer": {
+            "maxLength": 1200,
+            "title": "Answer",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ],
+        "title": "AskTurn",
+        "type": "object"
+      },
       "AttendanceDay": {
         "description": "One day of someone's attendance; days without a row are derived.\n\nAttributes:\n    date: The day.\n    status: What the day was; `null` for days still to come, today before clocking in, and\n        days before joining or after leaving.\n    check_in: When they clocked in.\n    check_out: When they clocked out.\n    minutes: Minutes worked.\n    mode: Office or home.\n    source: What recorded it; `null` for derived days.\n    note: Why the system recorded it, if it did.\n    holiday: The holiday's name, on holidays (optional ones included).\n    version: The row's version, `null` for derived days.",
         "properties": {
@@ -1534,6 +2251,39 @@
         "title": "AttendanceStatus",
         "type": "string"
       },
+      "Audience": {
+        "description": "Who a document is for: a reader must match every list that is not empty.\n\nAttributes:\n    roles: The roles it is for; empty for every role.\n    departments: The departments it is for; empty for every department.\n    locations: The offices it is for; empty for every office.",
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/AudienceRef"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/AudienceRef"
+            },
+            "title": "Locations",
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles",
+          "departments",
+          "locations"
+        ],
+        "title": "Audience",
+        "type": "object"
+      },
       "AudienceKind": {
         "description": "Who a post is for: everyone, some departments, or some offices.",
         "enum": [
@@ -1543,6 +2293,26 @@
         ],
         "title": "AudienceKind",
         "type": "string"
+      },
+      "AudienceRef": {
+        "description": "A department or office an audience names.\n\nAttributes:\n    id: Its id.\n    name: Its name.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AudienceRef",
+        "type": "object"
       },
       "AuditActor": {
         "description": "Who made a change.\n\nAttributes:\n    user_id: The user's id.\n    name: Their name, or their email when they have no employee record.",
@@ -1964,6 +2734,17 @@
         "title": "BankChangeSubject",
         "type": "object"
       },
+      "BlockKind": {
+        "description": "What a block of a version's canonical text is.",
+        "enum": [
+          "heading",
+          "paragraph",
+          "list_item",
+          "table"
+        ],
+        "title": "BlockKind",
+        "type": "string"
+      },
       "Body_add_application": {
         "properties": {
           "cover_note": {
@@ -2124,6 +2905,191 @@
         "title": "Body_apply_for_job",
         "type": "object"
       },
+      "Body_create_document": {
+        "properties": {
+          "audience_department_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The departments it is for (at most 20); none for every department.",
+            "title": "Audience Department Ids"
+          },
+          "audience_location_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The offices it is for (at most 20); none for every office.",
+            "title": "Audience Location Ids"
+          },
+          "audience_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Role"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The roles it is for; none for every role.",
+            "title": "Audience Roles"
+          },
+          "category": {
+            "$ref": "#/components/schemas/DocumentCategory"
+          },
+          "change_note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Note"
+          },
+          "doc_key": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 3,
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its stable key, such as `leave-policy`; the title slugged by default.",
+            "title": "Doc Key"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the version takes effect once published; today when left out.",
+            "title": "Effective From"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "A PDF, DOCX, Markdown or plain text file of at most 5 MiB; its type is told from its content (Markdown by its `.md` name).",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The employee shown as the policy's owner.",
+            "title": "Owner Id"
+          },
+          "title": {
+            "description": "The policy's title, 3 to 160 characters.",
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "title",
+          "category"
+        ],
+        "title": "Body_create_document",
+        "type": "object"
+      },
+      "Body_upload_document_version": {
+        "properties": {
+          "change_note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Note"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the version takes effect once published; today when left out.",
+            "title": "Effective From"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "A PDF, DOCX, Markdown or plain text file of at most 5 MiB; its type is told from its content (Markdown by its `.md` name).",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy's title as of this version, if it changes.",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_document_version",
+        "type": "object"
+      },
       "Body_upload_resume": {
         "properties": {
           "resume": {
@@ -2139,6 +3105,16 @@
         ],
         "title": "Body_upload_resume",
         "type": "object"
+      },
+      "BreakerState": {
+        "description": "Where a model endpoint's circuit breaker stands.\n\n`closed` lets calls through; `open` turns them away after repeated failures; `half_open`\nlets one probe through to learn whether the endpoint has recovered.",
+        "enum": [
+          "closed",
+          "open",
+          "half_open"
+        ],
+        "title": "BreakerState",
+        "type": "string"
       },
       "BulkAnomalyAccept": {
         "description": "Accepting several anomalies with one note; each is accepted, or fails, on its own.\n\nAttributes:\n    items: The anomalies, with the versions that were read.\n    note: Why they are fine, 10-500 characters.",
@@ -3173,6 +4149,174 @@
         "title": "ChecklistTemplateUpdate",
         "type": "object"
       },
+      "ChunkView": {
+        "description": "A passage as the viewer's overlay shows it; never its vector.\n\nIts body is `text[char_start:char_end]` of the version's canonical text, after\n`lead_chars` characters that repeat a table's header row.\n\nAttributes:\n    id: The passage's id.\n    ordinal: Its place in the version, from 0.\n    section_path: The headings above it, outermost first.\n    page: The page it starts on, for PDF files.\n    char_start: Where its body starts in the canonical text.\n    char_end: Where its body ends (exclusive).\n    lead_chars: How many characters of a repeated table header start its content.\n    header: Its contextual header: title, version, effective date and sections.\n    token_count: Tokens of header and body together, at most 440.\n    embedded: Whether it has a vector; keyword search finds it either way.",
+        "properties": {
+          "char_end": {
+            "title": "Char End",
+            "type": "integer"
+          },
+          "char_start": {
+            "title": "Char Start",
+            "type": "integer"
+          },
+          "embedded": {
+            "title": "Embedded",
+            "type": "boolean"
+          },
+          "header": {
+            "title": "Header",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lead_chars": {
+            "title": "Lead Chars",
+            "type": "integer"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "section_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Path",
+            "type": "array"
+          },
+          "token_count": {
+            "title": "Token Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "ordinal",
+          "section_path",
+          "page",
+          "char_start",
+          "char_end",
+          "lead_chars",
+          "header",
+          "token_count",
+          "embedded"
+        ],
+        "title": "ChunkView",
+        "type": "object"
+      },
+      "CitationEvent": {
+        "description": "A numbered source the answer may cite, sent before any of the answer's text.\n\nAttributes:\n    type: `citation`.\n    n: The source's number, which the answer's `[n]` citations refer to.\n    chunk_id: The passage.\n    version_id: Its document version.\n    document_id: Its document.\n    doc_key: The document's key.\n    title: The version's title.\n    version_number: The version's number.\n    effective_from: When the version took effect.\n    section_path: The headings above the passage.\n    page: The page it starts on, in a PDF.\n    snippet: The start of its text, up to 300 characters.",
+        "properties": {
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "doc_key": {
+            "title": "Doc Key",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "n": {
+            "minimum": 1.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "section_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Path",
+            "type": "array"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "type": {
+            "const": "citation",
+            "default": "citation",
+            "title": "Type",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "minimum": 1.0,
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "ts",
+          "n",
+          "chunk_id",
+          "version_id",
+          "document_id",
+          "doc_key",
+          "title",
+          "version_number",
+          "effective_from",
+          "section_path",
+          "page",
+          "snippet"
+        ],
+        "title": "CitationEvent",
+        "type": "object"
+      },
       "ClockAction": {
         "description": "Clock in or clock out.",
         "enum": [
@@ -3426,6 +4570,46 @@
         "title": "ComponentTotal",
         "type": "object"
       },
+      "ContentBlock": {
+        "description": "A block of a version's canonical text: `text[start:end]`.\n\nAttributes:\n    kind: `heading`, `paragraph`, `list_item` or `table` (its rows, one per line, the\n        cells joined by ` | `).\n    level: A heading's level, from 1 (the outermost); 0 for other blocks.\n    start: The offset of its first character.\n    end: The offset after its last character.\n    page: The page it starts on, for PDF files.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BlockKind"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "level",
+          "start",
+          "end",
+          "page"
+        ],
+        "title": "ContentBlock",
+        "type": "object"
+      },
       "CycleKind": {
         "description": "Which half of the year a review cycle covers: January to June, or July to December.",
         "enum": [
@@ -3571,6 +4755,19 @@
           "other"
         ],
         "title": "DeclineReason",
+        "type": "string"
+      },
+      "Degradation": {
+        "description": "Something that did not work as usual while answering, and was worked around.",
+        "enum": [
+          "embeddings_unavailable",
+          "reranker_unavailable",
+          "llm_unavailable",
+          "quota_exhausted",
+          "budget_exceeded",
+          "grounding_lexical"
+        ],
+        "title": "Degradation",
         "type": "string"
       },
       "Department": {
@@ -3840,6 +5037,572 @@
           }
         },
         "title": "DepartmentUpdate",
+        "type": "object"
+      },
+      "Document": {
+        "description": "A policy with its versions.\n\nAttributes:\n    created_by: Who uploaded its first version.\n    created_at: When.\n    versions: Its versions, newest first: all of them for those who manage the library,\n        the published ones for everyone else.",
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Audience"
+          },
+          "category": {
+            "$ref": "#/components/schemas/DocumentCategory"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "doc_key": {
+            "title": "Doc Key",
+            "type": "string"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listed": {
+            "title": "Listed",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "doc_key",
+          "title",
+          "category",
+          "audience",
+          "owner",
+          "listed",
+          "archived_at",
+          "current",
+          "scheduled",
+          "draft",
+          "updated_at",
+          "version",
+          "created_by",
+          "created_at",
+          "versions"
+        ],
+        "title": "Document",
+        "type": "object"
+      },
+      "DocumentCard": {
+        "description": "A policy as the library lists it.\n\nAttributes:\n    id: The document's id.\n    doc_key: Its stable key, such as `leave-policy`.\n    title: The title of the version in effect (of the first draft until one is published).\n    category: What it is about.\n    audience: Who it is for.\n    owner: The employee shown as its owner.\n    listed: Whether a version is published, so readers in its audience see it.\n    archived_at: When it was archived.\n    current: The version in effect today, if any.\n    scheduled: The published version that takes effect next, after today, if any.\n    draft: The version waiting to be published; only for those who manage the library.\n    updated_at: When the document itself last changed.\n    version: Its ETag's value; send it in `If-Match` to change or archive it.",
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Audience"
+          },
+          "category": {
+            "$ref": "#/components/schemas/DocumentCategory"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "doc_key": {
+            "title": "Doc Key",
+            "type": "string"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listed": {
+            "title": "Listed",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "doc_key",
+          "title",
+          "category",
+          "audience",
+          "owner",
+          "listed",
+          "archived_at",
+          "current",
+          "scheduled",
+          "draft",
+          "updated_at",
+          "version"
+        ],
+        "title": "DocumentCard",
+        "type": "object"
+      },
+      "DocumentCategory": {
+        "description": "What a policy is about; the library groups and filters by it.",
+        "enum": [
+          "leave",
+          "attendance",
+          "remote_work",
+          "travel_expense",
+          "conduct",
+          "benefits",
+          "payroll",
+          "it_security",
+          "on_call",
+          "management",
+          "compensation",
+          "office",
+          "onboarding",
+          "general"
+        ],
+        "title": "DocumentCategory",
+        "type": "string"
+      },
+      "DocumentOwner": {
+        "description": "The employee shown as a policy's owner, whom readers ask about it.\n\nAttributes:\n    id: The employee's id.\n    name: Their name.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "DocumentOwner",
+        "type": "object"
+      },
+      "DocumentUpdate": {
+        "description": "Changes to a document; only the fields sent change.\n\nAn audience field replaces that list; the passages of every version follow in the same\ntransaction, so search never shows a passage to someone the document is no longer for.\n\nAttributes:\n    title: Its title, 3 to 160 characters; a version published later brings its own.\n    category: What it is about.\n    audience_roles: The roles it is for; empty for every role.\n    audience_department_ids: The departments it is for; empty for every department.\n    audience_location_ids: The offices it is for; empty for every office.\n    owner_id: The employee shown as its owner; `null` removes the owner.",
+        "properties": {
+          "audience_department_ids": {
+            "anyOf": [
+              {
+                "description": "The departments it is for; empty for every department.",
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience Department Ids"
+          },
+          "audience_location_ids": {
+            "anyOf": [
+              {
+                "description": "The offices it is for; empty for every office.",
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience Location Ids"
+          },
+          "audience_roles": {
+            "anyOf": [
+              {
+                "description": "The roles it is for; empty for all.",
+                "items": {
+                  "$ref": "#/components/schemas/Role"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience Roles"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "DocumentUpdate",
+        "type": "object"
+      },
+      "DocumentVersion": {
+        "description": "A version in full: its file, its status and how its ingestion went.\n\nAttributes:\n    id: The version's id.\n    document_id: The document it is a version of.\n    number: 1 for the first upload, then one more each time.\n    title: The policy's title as of this version.\n    status: `draft`, `published`, `superseded` or `archived`.\n    effective_from: The day it takes effect once published.\n    in_force: Whether it is the version in effect today.\n    scheduled: Whether it is published with an effective date after today.\n    filename: The file's name; its extension matches its type.\n    content_type: The file's type, told from its content: `application/pdf`,\n        `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX),\n        `text/markdown` or `text/plain`.\n    size_bytes: The file's size.\n    pages: How many pages a PDF has; `null` for other kinds and until it is read.\n    ingest_status: How far ingestion has gone.\n    ingest_error: Why ingestion failed, such as a scan without text.\n    ingest_counts: What each stage counted, and how long it took.\n    ingest_started_at: When ingestion started.\n    ingest_finished_at: When it was indexed, or failed.\n    chunk_count: How many passages it has.\n    embedded_count: How many of them have a vector.\n    embedding_model: The vectors' model, once every passage has one.\n    change_note: What changed since the previous version.\n    uploaded_by: Who uploaded it.\n    created_at: When.\n    published_by: Who published it.\n    published_at: When.\n    updated_at: When it last changed.\n    version: Its ETag's value; send it in `If-Match` to publish it.",
+        "properties": {
+          "change_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Note"
+          },
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "embedded_count": {
+            "title": "Embedded Count",
+            "type": "integer"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "in_force": {
+            "title": "In Force",
+            "type": "boolean"
+          },
+          "ingest_counts": {
+            "$ref": "#/components/schemas/IngestCounts"
+          },
+          "ingest_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingest Error"
+          },
+          "ingest_finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingest Finished At"
+          },
+          "ingest_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingest Started At"
+          },
+          "ingest_status": {
+            "$ref": "#/components/schemas/IngestStatus"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduled": {
+            "title": "Scheduled",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "document_id",
+          "number",
+          "title",
+          "status",
+          "effective_from",
+          "in_force",
+          "scheduled",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "pages",
+          "ingest_status",
+          "ingest_error",
+          "ingest_counts",
+          "ingest_started_at",
+          "ingest_finished_at",
+          "chunk_count",
+          "embedded_count",
+          "embedding_model",
+          "change_note",
+          "uploaded_by",
+          "created_at",
+          "published_by",
+          "published_at",
+          "updated_at",
+          "version"
+        ],
+        "title": "DocumentVersion",
         "type": "object"
       },
       "Email": {
@@ -4510,6 +6273,18 @@
         "title": "ExitRequest",
         "type": "object"
       },
+      "FeedbackReason": {
+        "description": "Why an answer did not help.",
+        "enum": [
+          "wrong",
+          "incomplete",
+          "not_cited",
+          "outdated",
+          "other"
+        ],
+        "title": "FeedbackReason",
+        "type": "string"
+      },
       "Goal": {
         "description": "Someone's goal and its key results.\n\nAttributes:\n    id: Its id.\n    employee: Whose goal it is.\n    cycle_id: The review cycle it counts towards, if any.\n    title: What is to be achieved.\n    description: More about it.\n    status: `active`, `done` or `dropped`.\n    due_on: When it should be achieved.\n    progress: The mean progress of its key results, `\"0.0\"` to `\"100.0\"`.\n    key_results: Its key results, in order.\n    can_edit: Whether you may change it and its key results: it is yours, someone's in your\n        reporting subtree, or you are in HR.\n    created_at: When it was set.\n    updated_at: When it last changed.\n    version: For `If-Match`.",
         "properties": {
@@ -4786,6 +6561,27 @@
         "title": "Half",
         "type": "string"
       },
+      "Highlight": {
+        "description": "Where a cited sentence is in its document version's text: `text[start:end]`.\n\nAttributes:\n    start: The offset of its first character.\n    end: The offset after its last character.",
+        "properties": {
+          "end": {
+            "minimum": 0.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "Highlight",
+        "type": "object"
+      },
       "HirePreview": {
         "description": "What hiring an application's accepted offer would create.\n\nAttributes:\n    first_name: The new person's first name, from the candidate.\n    last_name: Their last name.\n    work_email: The proposed work email: `first.last` at the hiring manager's email domain,\n        with a number added while someone already has it.\n    title: Their job title, from the offer.\n    grade: Their grade.\n    department: Their department.\n    location: Their office.\n    manager: Their manager, if the offer names one.\n    employment_type: How they are employed.\n    start_date: Their first working day.\n    annual_ctc: Their first pay revision's annual cost to company, as a decimal string.\n    onboarding_templates: The names of the templates their onboarding checklist would take\n        its tasks from; empty when none matches.\n    onboarding_tasks: How many tasks that checklist would have.",
         "properties": {
@@ -5023,6 +6819,103 @@
           "negative_balance"
         ],
         "title": "ImpactFlag",
+        "type": "string"
+      },
+      "IngestCounts": {
+        "description": "What ingestion counted and how long each stage took; `null` until the stage ran.\n\nAttributes:\n    blocks: Blocks of the canonical text (headings, paragraphs, list items, tables).\n    chunks: Passages cut from it.\n    embedded: Passages with a vector.\n    tokens: Tokens of every passage, headers included.\n    ms_parse: Milliseconds spent reading the file.\n    ms_chunk: Milliseconds spent cutting and writing the passages.\n    ms_embed: Milliseconds spent embedding them.",
+        "properties": {
+          "blocks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocks"
+          },
+          "chunks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunks"
+          },
+          "embedded": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedded"
+          },
+          "ms_chunk": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms Chunk"
+          },
+          "ms_embed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms Embed"
+          },
+          "ms_parse": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms Parse"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          }
+        },
+        "title": "IngestCounts",
+        "type": "object"
+      },
+      "IngestStatus": {
+        "description": "How far ingestion has read a version: the stages in order, then indexed or failed.",
+        "enum": [
+          "queued",
+          "parsing",
+          "chunking",
+          "embedding",
+          "indexed",
+          "failed"
+        ],
+        "title": "IngestStatus",
         "type": "string"
       },
       "Interview": {
@@ -6418,7 +8311,7 @@
         "type": "object"
       },
       "LlmMode": {
-        "description": "How the LLM gateway reaches models. Until the gateway exists it only freezes the clock.",
+        "description": "How the AI gateway reaches its models.\n\n`live` calls the providers; `record` calls them and writes every call to the recordings;\n`replay` answers from the recordings only; `replay_or_record` replays what is recorded and\nrecords the rest; `fake` answers with the deterministic fake provider, which needs no account.\nRecording and replay also freeze the clock, so recorded requests hold the same dates.",
         "enum": [
           "live",
           "record",
@@ -6663,8 +8556,11 @@
         "type": "object"
       },
       "MetaResponse": {
-        "description": "What is running: build, profile and clock.\n\nAttributes:\n    name: The product name.\n    version: The API version.\n    commit: The git commit of the build.\n    profile: The settings profile.\n    llm_mode: How the LLM gateway reaches models.\n    api_version: The REST API version in the URL.\n    clock: The application clock.",
+        "description": "What is running: build, profile, clock and AI models.\n\nAttributes:\n    name: The product name.\n    version: The API version.\n    commit: The git commit of the build.\n    profile: The settings profile.\n    llm_mode: How the AI gateway reaches models (also `ai.mode`).\n    api_version: The REST API version in the URL.\n    clock: The application clock.\n    ai: How the AI features reach their models.",
         "properties": {
+          "ai": {
+            "$ref": "#/components/schemas/AiInfo"
+          },
           "api_version": {
             "title": "Api Version",
             "type": "string"
@@ -6698,7 +8594,8 @@
           "profile",
           "llm_mode",
           "api_version",
-          "clock"
+          "clock",
+          "ai"
         ],
         "title": "MetaResponse",
         "type": "object"
@@ -6757,6 +8654,168 @@
         "title": "MigrationCheckResult",
         "type": "object"
       },
+      "MinuteWindow": {
+        "description": "What a model's current 60-second window still admits, in this process.\n\nAttributes:\n    requests_left: Requests left; `None` when the model has no per-minute request limit.\n    tokens_left: Tokens left; `None` when the model has no per-minute token limit.",
+        "properties": {
+          "requests_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests Left"
+          },
+          "tokens_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Left"
+          }
+        },
+        "required": [
+          "requests_left",
+          "tokens_left"
+        ],
+        "title": "MinuteWindow",
+        "type": "object"
+      },
+      "ModelUsage": {
+        "description": "One model's calls today, its limits, and its state in this process.\n\nAttributes:\n    model: The model's id.\n    provider: Its provider.\n    tiers: The tiers it serves, by name (for a fake model, those it stands in for).\n    limits: Its limits in force (`rpm`, `rpd`, `tpm`, `tpd`): the registry's, or lower ones\n        the provider's headers reported.\n    limits_source: Where and when the registry's limits were read.\n    requests: The calls it answered today, which count against its quota.\n    tokens_in: The tokens those calls sent.\n    tokens_out: The tokens those calls received.\n    by_class: Those calls by budget class (`interactive`, `background`, `eval`).\n    rate_limited: The calls that ended rate-limited on it.\n    failovers: The calls that left it for another model of their tier.\n    errors: The calls that failed on it.\n    p50_ms: The median latency of the calls it answered; `None` without any.\n    p95_ms: The 95th percentile of that latency; `None` without any.\n    replayed: The calls answered from its recordings, which count against nothing.\n    minute: What its 60-second window still admits; `None` when no quota is kept for it.\n    breaker: Its circuit breaker's state.",
+        "properties": {
+          "breaker": {
+            "$ref": "#/components/schemas/BreakerState"
+          },
+          "by_class": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Class",
+            "type": "object"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "failovers": {
+            "title": "Failovers",
+            "type": "integer"
+          },
+          "limits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Limits",
+            "type": "object"
+          },
+          "limits_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits Source"
+          },
+          "minute": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MinuteWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "rate_limited": {
+            "title": "Rate Limited",
+            "type": "integer"
+          },
+          "replayed": {
+            "title": "Replayed",
+            "type": "integer"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "tiers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tiers",
+            "type": "array"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "provider",
+          "tiers",
+          "limits",
+          "limits_source",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "by_class",
+          "rate_limited",
+          "failovers",
+          "errors",
+          "p50_ms",
+          "p95_ms",
+          "replayed",
+          "minute",
+          "breaker"
+        ],
+        "title": "ModelUsage",
+        "type": "object"
+      },
       "MoveRequest": {
         "description": "A move of an application to another stage.\n\nAttributes:\n    to_stage: The target stage; Hired is reached only by the hire.\n    reason: Closing it needs a reason of the target's kind: a rejection reason for\n        `rejected`, a withdrawal reason for `withdrawn`.\n    note: A note; the reason `other` needs one.",
         "properties": {
@@ -6795,6 +8854,48 @@
           "to_stage"
         ],
         "title": "MoveRequest",
+        "type": "object"
+      },
+      "NeuronUsage": {
+        "description": "The Workers AI neurons used today, for the whole account.\n\nAttributes:\n    limit: The neurons a day; `None` when no provider counts them.\n    used: The neurons used today by calls the provider answered.\n    by_class: Those neurons by budget class (`interactive`, `background`, `eval`).\n    interactive_reserve: The share of the limit background and eval calls leave for people.",
+        "properties": {
+          "by_class": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "By Class",
+            "type": "object"
+          },
+          "interactive_reserve": {
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Interactive Reserve",
+            "type": "number"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "used": {
+            "minimum": 0.0,
+            "title": "Used",
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit",
+          "used",
+          "by_class",
+          "interactive_reserve"
+        ],
+        "title": "NeuronUsage",
         "type": "object"
       },
       "NineBox": {
@@ -7851,6 +9952,34 @@
           "next_cursor"
         ],
         "title": "Page[ChecklistCard]",
+        "type": "object"
+      },
+      "Page_DocumentCard_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentCard"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[DocumentCard]",
         "type": "object"
       },
       "Page_Email_": {
@@ -9289,7 +11418,7 @@
             "items": {
               "$ref": "#/components/schemas/Topic"
             },
-            "maxItems": 30,
+            "maxItems": 32,
             "title": "Email Kinds",
             "type": "array"
           }
@@ -9690,6 +11819,15 @@
           "strong_yes"
         ],
         "title": "Recommendation",
+        "type": "string"
+      },
+      "RecordSource": {
+        "description": "Who answers a call that is not recorded yet while recording: the providers or the fake.",
+        "enum": [
+          "live",
+          "fake"
+        ],
+        "title": "RecordSource",
         "type": "string"
       },
       "RefreshRequest": {
@@ -10535,6 +12673,69 @@
         "title": "Resume",
         "type": "object"
       },
+      "RetrievalEvent": {
+        "description": "How the passages were found: the first event of every answer.\n\nAttributes:\n    type: `retrieval`.\n    mode: How the passages were found.\n    degraded: What did not work as usual while searching.\n    rewritten: The question as it was searched for, when it was rewritten from the\n        conversation; `null` when it was searched as asked.",
+        "properties": {
+          "degraded": {
+            "items": {
+              "$ref": "#/components/schemas/Degradation"
+            },
+            "title": "Degraded",
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "rewritten": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewritten"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "type": {
+            "const": "retrieval",
+            "default": "retrieval",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "ts",
+          "mode",
+          "degraded",
+          "rewritten"
+        ],
+        "title": "RetrievalEvent",
+        "type": "object"
+      },
+      "RetrievalMode": {
+        "description": "How the passages were found, from both stages reranked down to none at all.\n\n`hybrid_*` when the question had a vector, `keyword_*` when it had none (embeddings\nunavailable or switched off); `*_reranked` when the reranker ordered the passages.",
+        "enum": [
+          "hybrid_reranked",
+          "hybrid_fused",
+          "keyword_reranked",
+          "keyword_only",
+          "none"
+        ],
+        "title": "RetrievalMode",
+        "type": "string"
+      },
       "Review": {
         "description": "One person's review in a cycle.\n\nThe manager's fields stay empty until the review is completed: nothing is saved as a draft.\n\nAttributes:\n    id: Its id.\n    cycle_id: The cycle.\n    employee: Who is reviewed.\n    reviewer: Who writes the manager's review; `null` when HR does.\n    status: `self_pending`, `manager_pending` or `completed`.\n    self_rating: The reviewee's rating of themselves, 1 to 5.\n    self_text: The reviewee's assessment.\n    self_submitted_at: When the reviewee submitted it.\n    manager_rating: The manager's rating, 1 to 5.\n    manager_text: The manager's assessment.\n    manager_submitted_at: When the review was completed.\n    can_submit_self: Whether you may submit the self review now.\n    can_submit_manager: Whether you may submit the manager's review now.\n    version: For `If-Match`.",
         "properties": {
@@ -11376,6 +13577,108 @@
         "title": "ScorecardSummary",
         "type": "object"
       },
+      "SearchExplain": {
+        "description": "What each stage of the search found for a question, for the search playground.\n\nAttributes:\n    question: The question searched for.\n    mode: How the passages were found.\n    vector: The vector stage's passages.\n    keyword: The keyword stage's passages.\n    fused: Both stages fused.\n    reranked: The fused passages the reranker scored, in its order; empty without it.\n    selected: The passages an answer would cite, at most two from one section.\n    abstention: Whether the question would get an answer.\n    degraded: What did not work as usual.\n    embedding_model: The model the question was embedded with, if it was.\n    reranker_model: The reranker, if it scored the passages.\n    timings_ms: How long each stage took.",
+        "properties": {
+          "abstention": {
+            "$ref": "#/components/schemas/AbstentionCheck"
+          },
+          "degraded": {
+            "items": {
+              "$ref": "#/components/schemas/Degradation"
+            },
+            "title": "Degraded",
+            "type": "array"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "fused": {
+            "items": {
+              "$ref": "#/components/schemas/StageHit"
+            },
+            "title": "Fused",
+            "type": "array"
+          },
+          "keyword": {
+            "items": {
+              "$ref": "#/components/schemas/StageHit"
+            },
+            "title": "Keyword",
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "reranked": {
+            "items": {
+              "$ref": "#/components/schemas/StageHit"
+            },
+            "title": "Reranked",
+            "type": "array"
+          },
+          "reranker_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Model"
+          },
+          "selected": {
+            "items": {
+              "$ref": "#/components/schemas/StageHit"
+            },
+            "title": "Selected",
+            "type": "array"
+          },
+          "timings_ms": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Timings Ms",
+            "type": "object"
+          },
+          "vector": {
+            "items": {
+              "$ref": "#/components/schemas/StageHit"
+            },
+            "title": "Vector",
+            "type": "array"
+          }
+        },
+        "required": [
+          "question",
+          "mode",
+          "vector",
+          "keyword",
+          "fused",
+          "reranked",
+          "selected",
+          "abstention",
+          "degraded",
+          "embedding_model",
+          "reranker_model",
+          "timings_ms"
+        ],
+        "title": "SearchExplain",
+        "type": "object"
+      },
       "SelfReviewSubmit": {
         "description": "The reviewee's own assessment.\n\nAttributes:\n    rating: How they rate themselves, 1 to 5.\n    text: Their assessment, 20 to 5,000 characters.",
         "properties": {
@@ -11398,6 +13701,37 @@
           "text"
         ],
         "title": "SelfReviewSubmit",
+        "type": "object"
+      },
+      "SentenceCitation": {
+        "description": "A source a sentence cites, and the sentence of that source that supports it.\n\nAttributes:\n    n: The source's number.\n    quote: The source's sentence that supports the cited sentence best, up to 300\n        characters.\n    highlight: Where that sentence is in the version's text; `null` when no sentence of the\n        source shares a word with the cited one.",
+        "properties": {
+          "highlight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Highlight"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "n": {
+            "minimum": 1.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "quote",
+          "highlight"
+        ],
+        "title": "SentenceCitation",
         "type": "object"
       },
       "StageCounts": {
@@ -11442,6 +13776,78 @@
           "withdrawn"
         ],
         "title": "StageCounts",
+        "type": "object"
+      },
+      "StageHit": {
+        "description": "A passage one stage of the search found, at its rank.\n\nAttributes:\n    chunk_id: The passage.\n    version_id: Its document version.\n    document_id: Its document.\n    doc_key: The document's key.\n    title: The version's title.\n    version_number: The version's number.\n    section_path: The headings above the passage.\n    rank: Its rank in the stage, from 1.\n    score: The stage's score for it, higher is better: cosine similarity for the vector\n        stage, `ts_rank_cd` for the keyword stage, the RRF score once fused, the reranker's\n        score once reranked.\n    capped: Whether the selection passed over it because two passages of its section were\n        chosen already.\n    snippet: The start of its text, up to 300 characters.",
+        "properties": {
+          "capped": {
+            "title": "Capped",
+            "type": "boolean"
+          },
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "doc_key": {
+            "title": "Doc Key",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "section_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Path",
+            "type": "array"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "minimum": 1.0,
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "version_id",
+          "document_id",
+          "doc_key",
+          "title",
+          "version_number",
+          "section_path",
+          "rank",
+          "score",
+          "capped",
+          "snippet"
+        ],
+        "title": "StageHit",
         "type": "object"
       },
       "StructureRef": {
@@ -11914,6 +14320,16 @@
         "title": "TemplateTaskUpdate",
         "type": "object"
       },
+      "ThresholdSource": {
+        "description": "Where an abstention threshold comes from.\n\n`provisional`: a starting value, not tuned yet. `fake`: tuned on recordings of the demo\nmodels. `calibrated`: tuned on recordings of the real models.",
+        "enum": [
+          "provisional",
+          "fake",
+          "calibrated"
+        ],
+        "title": "ThresholdSource",
+        "type": "string"
+      },
       "TimelineEntry": {
         "description": "Something that happened to an application, as its timeline shows it.\n\nAttributes:\n    at: When.\n    kind: What happened.\n    actor: Who did it; `null` for the careers form and the system.\n    from_stage: The stage a move left; `null` for the move that created the application.\n    to_stage: The stage a move reached.\n    reason: The reason a move closed it with.\n    note: The note given.\n    interview_id: The interview, for interview and scorecard entries.\n    offer_id: The offer, for offer entries; HR only.",
         "properties": {
@@ -12032,12 +14448,17 @@
         "type": "object"
       },
       "TokenPair": {
-        "description": "A new session's tokens.\n\nAttributes:\n    access_token: Send it as `Authorization: Bearer <token>`; valid for 15 minutes.\n    access_expires_at: When the access token expires.\n    refresh_token: Exchange it at `/auth/refresh` for new tokens; it rotates on every use.\n    refresh_expires_at: When the refresh token expires.\n    user: The signed-in user.",
+        "description": "A new session's tokens.\n\nA client should time the tokens with the two lifetimes, counted from its own clock when the\nanswer arrives, rather than with the two instants: the API's clock may read another date\n(frozen at an anchor date in tests and replays), so its instants can lie weeks away from the\nclient's now.\n\nAttributes:\n    access_token: Send it as `Authorization: Bearer <token>`; valid for 15 minutes.\n    access_expires_at: When the access token expires, by the API's clock.\n    access_expires_in: How many seconds the access token is valid for, from now.\n    refresh_token: Exchange it at `/auth/refresh` for new tokens; it rotates on every use.\n    refresh_expires_at: When the refresh token expires, by the API's clock.\n    refresh_expires_in: How many seconds the refresh token is still valid for, from now.\n    user: The signed-in user.",
         "properties": {
           "access_expires_at": {
             "format": "date-time",
             "title": "Access Expires At",
             "type": "string"
+          },
+          "access_expires_in": {
+            "minimum": 0.0,
+            "title": "Access Expires In",
+            "type": "integer"
           },
           "access_token": {
             "title": "Access Token",
@@ -12047,6 +14468,11 @@
             "format": "date-time",
             "title": "Refresh Expires At",
             "type": "string"
+          },
+          "refresh_expires_in": {
+            "minimum": 0.0,
+            "title": "Refresh Expires In",
+            "type": "integer"
           },
           "refresh_token": {
             "title": "Refresh Token",
@@ -12059,15 +14485,17 @@
         "required": [
           "access_token",
           "access_expires_at",
+          "access_expires_in",
           "refresh_token",
           "refresh_expires_at",
+          "refresh_expires_in",
           "user"
         ],
         "title": "TokenPair",
         "type": "object"
       },
       "Topic": {
-        "description": "What happened. A topic is also the kind of the notifications and emails it leads to.\n\nTwo topics notify nobody: `payroll.compute_requested` only starts the compute job, and\n`resume.uploaded` only starts the resume's text extraction.",
+        "description": "What happened. A topic is also the kind of the notifications and emails it leads to.\n\nThree topics notify nobody: `payroll.compute_requested` only starts the compute job,\n`resume.uploaded` only starts the resume's text extraction, and `document.uploaded` only\nstarts the ingestion of a policy document's new version.",
         "enum": [
           "leave.requested",
           "leave.decided",
@@ -12098,7 +14526,9 @@
           "offer.decided",
           "application.hired",
           "checklist.created",
-          "checklist.task_overdue"
+          "checklist.task_overdue",
+          "document.uploaded",
+          "document.ingested"
         ],
         "title": "Topic",
         "type": "string"
@@ -12207,6 +14637,117 @@
         "title": "UserRef",
         "type": "object"
       },
+      "VersionContent": {
+        "description": "A version's canonical text and its blocks, as the viewer shows them.\n\nPassages and citations point into this text by character offsets.\n\nAttributes:\n    text: The canonical text: the blocks joined by blank lines.\n    blocks: Its blocks, in order.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/ContentBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "blocks"
+        ],
+        "title": "VersionContent",
+        "type": "object"
+      },
+      "VersionStatus": {
+        "description": "Where a version stands: a draft, published, replaced by a newer one, or archived.",
+        "enum": [
+          "draft",
+          "published",
+          "superseded",
+          "archived"
+        ],
+        "title": "VersionStatus",
+        "type": "string"
+      },
+      "VersionSummary": {
+        "description": "A version as a document's chip shows it.\n\nAttributes:\n    id: The version's id.\n    number: 1 for the first upload, then one more each time.\n    title: The policy's title as of this version.\n    status: `draft`, `published`, `superseded` or `archived`.\n    effective_from: The day it takes effect once published.\n    in_force: Whether it is the version in effect today: the published one with the latest\n        effective date on or before today.\n    scheduled: Whether it is published with an effective date after today; it is readable,\n        and searched from that date.\n    ingest_status: How far ingestion has gone: `queued`, `parsing`, `chunking`,\n        `embedding`, then `indexed` or `failed`.\n    chunk_count: How many passages it has.\n    embedded_count: How many of them have a vector; keyword search finds the others.\n    created_at: When it was uploaded.\n    published_at: When it was published.",
+        "properties": {
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "embedded_count": {
+            "title": "Embedded Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "in_force": {
+            "title": "In Force",
+            "type": "boolean"
+          },
+          "ingest_status": {
+            "$ref": "#/components/schemas/IngestStatus"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "scheduled": {
+            "title": "Scheduled",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "status",
+          "effective_from",
+          "in_force",
+          "scheduled",
+          "ingest_status",
+          "chunk_count",
+          "embedded_count",
+          "created_at",
+          "published_at"
+        ],
+        "title": "VersionSummary",
+        "type": "object"
+      },
       "WithdrawalReason": {
         "description": "Why the candidate stepped back (`withdrawn`).",
         "enum": [
@@ -12219,6 +14760,17 @@
           "other"
         ],
         "title": "WithdrawalReason",
+        "type": "string"
+      },
+      "WithheldReason": {
+        "description": "Why a sentence of an answer was withheld instead of shown.\n\n`no_citation`: it cites no source. `unknown_citation`: it cites a number that is not one of\nthe sources. `number_not_found`: a number in it appears in none of the sources it cites.\n`low_support`: the sources it cites do not support it well enough.",
+        "enum": [
+          "no_citation",
+          "unknown_citation",
+          "number_not_found",
+          "low_support"
+        ],
+        "title": "WithheldReason",
         "type": "string"
       },
       "WorkMode": {
@@ -12242,10 +14794,47 @@
   },
   "info": {
     "title": "Verve API",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/ai-usage": {
+      "get": {
+        "description": "Return today's AI usage (the UTC day of the providers' limits) and the gateway's state.\n\nCounts come from the usage log; the minute windows and breakers are this process's.",
+        "operationId": "get_ai_usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ai Usage",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/emails": {
       "get": {
         "description": "List the (mock) emails the system \"sent\", newest first; nothing ever leaves.",
@@ -15370,6 +17959,1207 @@
         "summary": "List Holidays",
         "tags": [
           "holidays"
+        ]
+      }
+    },
+    "/knowledge/answers/{answer_id}": {
+      "get": {
+        "description": "Return one of your answers, with its sources and your feedback; 404 for anyone else's.",
+        "operationId": "get_answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "answer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Answer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Answer",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/answers/{answer_id}/feedback": {
+      "post": {
+        "description": "Say whether one of your answers helped, replacing any earlier feedback; 404 for others'.",
+        "operationId": "give_answer_feedback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "answer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Answer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Give Answer Feedback",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/ask": {
+      "post": {
+        "description": "Ask a question about the policies you can read, and stream the cited answer.\n\nAt most 20 questions in 10 minutes (429 with `Retry-After` before the stream starts).",
+        "operationId": "ask_policies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AskEvent"
+                }
+              }
+            },
+            "description": "The answer's events, in order; the last is always `answer.completed`."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask Policies",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/documents": {
+      "get": {
+        "description": "List the policies shared with you, by title.",
+        "operationId": "list_documents",
+        "parameters": [
+          {
+            "description": "Only this category.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this category.",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "Words of the title.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words of the title.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Also documents that only have a draft (`drafts`), or archived ones (`archived`); for those who manage the library, ignored for everyone else.",
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "drafts",
+                      "archived"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Also documents that only have a draft (`drafts`), or archived ones (`archived`); for those who manage the library, ignored for everyone else.",
+              "title": "Include"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DocumentCard_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Documents",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "description": "Upload a new policy: the document and its first version, a draft read in the background.\n\nThe file's type is told from its content: PDF, DOCX, Markdown or plain text of at most 5 MiB\n(413 `file-too-large`, 415 `unsupported-file-type`, 422 `empty-file`). A key another document\nhas is 409 `document-exists`; a department or office that does not exist is 422\n`audience-invalid`.",
+        "operationId": "create_document",
+        "parameters": [
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_document"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Document",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/documents/{document_id}": {
+      "get": {
+        "description": "Return a policy with its versions (managers see every version), and its `ETag`.",
+        "operationId": "get_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Document",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "patch": {
+        "description": "Change a policy's title, category, audience or owner.\n\nAn audience change reaches every passage of every version in the same transaction.",
+        "operationId": "update_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the version being changed, such as \"3\". Required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag of the version being changed, such as \"3\". Required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Document",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/documents/{document_id}/archive": {
+      "post": {
+        "description": "Archive a policy: its versions are archived and nobody else reads it any more.\n\nA waiting draft must be discarded first (409 `draft-exists`).",
+        "operationId": "archive_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the version being changed, such as \"3\". Required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag of the version being changed, such as \"3\". Required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Archive Document",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/documents/{document_id}/versions": {
+      "post": {
+        "description": "Upload a new version of a policy, a draft read in the background.\n\nOne draft at a time (409 `draft-exists`); the same file as the latest version is 409\n`version-unchanged`. The file is checked as on create.",
+        "operationId": "upload_document_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_version"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upload Document Version",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/search": {
+      "get": {
+        "description": "Show what each stage of the search finds for a question, without writing an answer.\n\nAt most 60 searches in 10 minutes (429 with `Retry-After`).",
+        "operationId": "search_policies",
+        "parameters": [
+          {
+            "description": "The question, 3 to 500 characters.",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "The question, 3 to 500 characters.",
+              "maxLength": 500,
+              "minLength": 3,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search this document only.",
+            "in": "query",
+            "name": "document_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search this document only.",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchExplain"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Policies",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/versions/{version_id}": {
+      "delete": {
+        "description": "Discard a draft (409 `version-state` otherwise), and a policy that only had that draft.",
+        "operationId": "discard_document_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Discard Document Version",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "get": {
+        "description": "Return a version: its status, how its ingestion went, and its `ETag`.",
+        "operationId": "get_document_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Document Version",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/versions/{version_id}/chunks": {
+      "get": {
+        "description": "List a version's passages in order: their spans, headers and token counts.",
+        "operationId": "list_version_chunks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChunkView"
+                  },
+                  "title": "Response List Version Chunks",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Version Chunks",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/versions/{version_id}/content": {
+      "get": {
+        "description": "Return a version's canonical text and blocks, which passages and citations point into.",
+        "operationId": "get_version_content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionContent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Version Content",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/versions/{version_id}/file": {
+      "get": {
+        "description": "Download a version's original file: always as an attachment, never shown inline.",
+        "operationId": "download_version_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The version's original file, as an attachment."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Version File",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/knowledge/versions/{version_id}/publish": {
+      "post": {
+        "description": "Publish an indexed draft: in effect from its date, or scheduled for it.\n\nOnly drafts (409 `version-state`) whose passages are indexed (409 `not-indexed`). A later\nversion takes effect today at the earliest, after the version in effect (422\n`effective-date-invalid`); in effect today, it supersedes the previous one at once.",
+        "operationId": "publish_document_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the version being changed, such as \"3\". Required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag of the version being changed, such as \"3\". Required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Publish Document Version",
+        "tags": [
+          "knowledge"
         ]
       }
     },
@@ -24869,7 +28659,7 @@
     },
     "/stream": {
       "get": {
-        "description": "Stream your new notifications and payroll progress as server-sent events (ten minutes).",
+        "description": "Stream your new notifications and the progress of jobs you follow (ten minutes).",
         "operationId": "stream_events",
         "responses": {
           "200": {

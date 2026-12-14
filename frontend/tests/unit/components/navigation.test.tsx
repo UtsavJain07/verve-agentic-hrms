@@ -7,6 +7,7 @@ import {
   ADMIN_NAV,
   BOTTOM_NAV,
   HIRING_NAV,
+  KNOWLEDGE_NAV,
   PAY_NAV,
   TIME_NAV,
   UPCOMING_AREAS,
@@ -38,12 +39,31 @@ const PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.run",
     "payroll.finalize",
     "recruiting.read",
+    "knowledge.manage",
     "audit.read",
+    "ai.quality.read",
   ],
-  admin: ["directory.read", "leave.approve", "employee.write", "recruiting.read", "audit.read", "admin.users", "admin.settings", "admin.jobs", "admin.emails"],
+  admin: [
+    "directory.read",
+    "leave.approve",
+    "employee.write",
+    "recruiting.read",
+    "knowledge.manage",
+    "audit.read",
+    "admin.users",
+    "admin.settings",
+    "admin.jobs",
+    "admin.emails",
+    "ai.quality.read",
+  ],
 };
 
 const HIRING_LINKS = ["Recruiting", "Interviews", "Onboarding"];
+const KNOWLEDGE_LINKS = ["Policies", "Ask policies"];
+const KNOWLEDGE_LINKS_FOR_MANAGERS = [...KNOWLEDGE_LINKS, "Search playground"];
+const ADMIN_LINKS = ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"];
+
+const DOCUMENT_ID = "0193a7c2-0000-7000-8000-000000000007";
 
 function viewer(role: Role): Viewer {
   return { userId: "user-1", email: `${role}@example.com`, role, permissions: PERMISSIONS[role], employee: null };
@@ -61,7 +81,7 @@ async function renderAs(role: Role, ui: ReactNode) {
 }
 
 function renderSidebar(role: Role) {
-  return renderAs(role, <Sidebar version="0.5.0" release="Recruiting, Careers and Onboarding" />);
+  return renderAs(role, <Sidebar version="0.6.0" release="LLM Gateway and Knowledge RAG" />);
 }
 
 /** The titles of the sidebar's link groups, top to bottom. */
@@ -80,8 +100,8 @@ describe("visibleTo", () => {
     const labels = (role: Role) => visibleTo(viewer(role), ADMIN_NAV).map((link) => link.label);
     expect(labels("employee")).toEqual([]);
     expect(labels("manager")).toEqual([]);
-    expect(labels("hr")).toEqual(["Audit log"]);
-    expect(labels("admin")).toEqual(["Audit log", "Users and roles", "Email outbox", "Background jobs"]);
+    expect(labels("hr")).toEqual(["Audit log", "AI usage"]);
+    expect(labels("admin")).toEqual(ADMIN_LINKS);
   });
 
   it("offers attendance and leave to everyone, and the approvals inbox to the roles that decide", () => {
@@ -108,6 +128,14 @@ describe("visibleTo", () => {
     expect(labels("admin")).toEqual(HIRING_LINKS);
   });
 
+  it("offers the policies and asking them to everyone, and the search playground to the people who manage policies", () => {
+    const labels = (role: Role) => visibleTo(viewer(role), KNOWLEDGE_NAV).map((link) => link.label);
+    expect(labels("employee")).toEqual(KNOWLEDGE_LINKS);
+    expect(labels("manager")).toEqual(KNOWLEDGE_LINKS);
+    expect(labels("hr")).toEqual(KNOWLEDGE_LINKS_FOR_MANAGERS);
+    expect(labels("admin")).toEqual(KNOWLEDGE_LINKS_FOR_MANAGERS);
+  });
+
   it("no longer lists recruiting as arriving next: only Vera is left", () => {
     expect(UPCOMING_AREAS.map((area) => area.label)).toEqual(["Vera"]);
   });
@@ -121,8 +149,8 @@ describe("the sidebar", () => {
   it.each([
     ["employee", []],
     ["manager", []],
-    ["hr", ["Audit log"]],
-    ["admin", ["Audit log", "Users and roles", "Email outbox", "Background jobs"]],
+    ["hr", ["Audit log", "AI usage"]],
+    ["admin", ADMIN_LINKS],
   ] as const)("shows a %s the admin links %j", async (role, expected) => {
     await renderSidebar(role);
     const main = screen.getByRole("navigation", { name: "Main" });
@@ -170,7 +198,18 @@ describe("the sidebar", () => {
     expect(within(hiring).getAllByRole("link").map((link) => link.textContent)).toEqual(expected);
   });
 
-  it("puts the hiring section right after growth", async () => {
+  it.each([
+    ["employee", KNOWLEDGE_LINKS],
+    ["manager", KNOWLEDGE_LINKS],
+    ["hr", KNOWLEDGE_LINKS_FOR_MANAGERS],
+    ["admin", KNOWLEDGE_LINKS_FOR_MANAGERS],
+  ] as const)("shows a %s the knowledge links %j", async (role, expected) => {
+    await renderSidebar(role);
+    const knowledge = within(screen.getByRole("navigation", { name: "Main" })).getByRole("list", { name: "Knowledge" });
+    expect(within(knowledge).getAllByRole("link").map((link) => link.textContent)).toEqual(expected);
+  });
+
+  it("puts the hiring section right after growth, and knowledge right after hiring", async () => {
     await renderSidebar("admin");
     expect(sectionTitles(screen.getByRole("navigation", { name: "Main" }))).toEqual([
       "Workspace",
@@ -178,6 +217,7 @@ describe("the sidebar", () => {
       "Pay",
       "Growth",
       "Hiring",
+      "Knowledge",
       "Admin",
       "System",
     ]);
@@ -198,6 +238,12 @@ describe("the sidebar", () => {
     ["/app/recruiting/interviews", "Interviews"],
     ["/app/recruiting/interviews/0193a7c2-0000-7000-8000-000000000005", "Interviews"],
     ["/app/onboarding/templates", "Onboarding"],
+    ["/app/knowledge", "Policies"],
+    [`/app/knowledge/${DOCUMENT_ID}`, "Policies"],
+    // Below both Policies and Ask policies (or Search playground): only the closer one is the page.
+    ["/app/knowledge/ask", "Ask policies"],
+    ["/app/knowledge/playground", "Search playground"],
+    ["/app/admin/ai-usage", "AI usage"],
   ])("marks the page being shown at %s, and only that one", async (pathname, expected) => {
     location.pathname = pathname;
     await renderSidebar("hr");
@@ -214,6 +260,21 @@ describe("the account menu on phones", () => {
     await renderAs(role, <UserMenu />);
     const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
     expect(labels.filter((label) => HIRING_LINKS.includes(label))).toEqual(expected);
+  });
+
+  it.each([
+    ["employee", KNOWLEDGE_LINKS],
+    ["hr", KNOWLEDGE_LINKS_FOR_MANAGERS],
+  ] as const)("offers a %s the knowledge pages %j", async (role, expected) => {
+    await renderAs(role, <UserMenu />);
+    const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
+    expect(labels.filter((label) => KNOWLEDGE_LINKS_FOR_MANAGERS.includes(label))).toEqual(expected);
+  });
+
+  it("offers HR the AI usage among the admin pages", async () => {
+    await renderAs("hr", <UserMenu />);
+    const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
+    expect(labels.filter((label) => ADMIN_LINKS.includes(label))).toEqual(["Audit log", "AI usage"]);
   });
 });
 
@@ -250,6 +311,19 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(breadcrumbFor("/app/announcements")).toEqual(["Announcements"]);
   });
 
+  it("names the knowledge pages and a document, but never calls a page with a link of its own a document", () => {
+    expect(breadcrumbFor("/app/knowledge")).toEqual(["Policies"]);
+    expect(breadcrumbFor(`/app/knowledge/${DOCUMENT_ID}`)).toEqual(["Policies", "Document"]);
+    expect(breadcrumbFor("/app/knowledge/ask")).toEqual(["Ask policies"]);
+    expect(breadcrumbFor("/app/knowledge/playground")).toEqual(["Search playground"]);
+    expect(breadcrumbFor("/app/admin/ai-usage")).toEqual(["AI usage"]);
+  });
+
+  it("names nothing outside the app's sections", () => {
+    expect(breadcrumbFor("/login")).toEqual([]);
+    expect(breadcrumbFor("/app/knowledgebase")).toEqual([]);
+  });
+
   it("names the hiring pages and their sub-pages", () => {
     expect(breadcrumbFor("/app/recruiting")).toEqual(["Recruiting"]);
     expect(breadcrumbFor("/app/recruiting/jobs/0193a7c2-0000-7000-8000-000000000004")).toEqual(["Recruiting", "Pipeline"]);
@@ -265,5 +339,7 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(currentLink("/app/recruiting/interviews/0193a7c2-0000-7000-8000-000000000005")?.label).toBe("Interviews");
     expect(currentLink("/app/recruitingx")).toBeUndefined();
     expect(currentLink("/login")).toBeUndefined();
+    expect(currentLink("/app/knowledge/ask")?.label).toBe("Ask policies");
+    expect(currentLink(`/app/knowledge/${DOCUMENT_ID}`)?.label).toBe("Policies");
   });
 });

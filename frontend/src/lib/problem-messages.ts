@@ -239,6 +239,30 @@ const MESSAGES: Record<string, ProblemMessage> = {
     title: "This person still hires for a job",
     detail: "Give each of their unfinished jobs another hiring manager, then record the exit.",
   },
+  "document-exists": {
+    title: "That policy is already in the library",
+    detail: "Another policy has the same name. Upload a new version of that one instead, or choose another name.",
+  },
+  "draft-exists": {
+    title: "A draft is already waiting",
+    detail: "This policy has a draft version. Publish or discard it first.",
+  },
+  "version-unchanged": {
+    title: "That file is the latest version already",
+    detail: "It is the same file as the policy's latest version. Choose the updated file.",
+  },
+  "version-state": {
+    title: "This version has moved on",
+    detail: "Its status changed, so that step is not available now. Reload to see where it stands.",
+  },
+  "not-indexed": {
+    title: "This version is not ready yet",
+    detail: "A version can be published once it has been read. Wait for it to finish, or upload the file again if it could not be read.",
+  },
+  "effective-date-invalid": {
+    title: "Choose another effective date",
+    detail: "A new version takes effect today or later, and after the version in force now.",
+  },
   "validation-failed": {
     title: "Some details need another look",
     detail: "Check what you entered and try again.",

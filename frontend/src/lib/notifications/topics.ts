@@ -34,4 +34,7 @@ export const TOPIC_LABELS: Record<Topic, string> = {
   "application.hired": "Candidate hired",
   "checklist.created": "Checklist started",
   "checklist.task_overdue": "Checklist tasks overdue",
+  // Never shown: it only starts reading the policy.
+  "document.uploaded": "Policy uploaded",
+  "document.ingested": "Policy processed",
 };

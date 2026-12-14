@@ -1,18 +1,22 @@
 import {
   Activity,
   Banknote,
+  BookOpen,
   Briefcase,
   Building2,
   CalendarClock,
   CalendarDays,
   ClipboardCheck,
   Clock,
+  Gauge,
   LayoutGrid,
   ListChecks,
   Mail,
   Megaphone,
+  MessageCircleQuestionMark,
   Network,
   Receipt,
+  ScanSearch,
   ScrollText,
   Stamp,
   Target,
@@ -78,16 +82,29 @@ export const HIRING_NAV: readonly NavLink[] = [
 ];
 
 /**
- * Pages for some roles only: the audit log for HR and admins, user
- * management, the email outbox and the background jobs for admins. Hiding a
- * link is a courtesy, not the protection: the API refuses these requests
- * from anyone else, and the pages say so.
+ * The company's policies, and answers to questions about them with their
+ * sources: everyone's, each person seeing only the policies meant for them.
+ * The search playground, which shows how each step of a search ranked the
+ * passages, belongs to the people who manage the policies.
+ */
+export const KNOWLEDGE_NAV: readonly NavLink[] = [
+  { href: "/app/knowledge", label: "Policies", icon: BookOpen },
+  { href: "/app/knowledge/ask", label: "Ask policies", icon: MessageCircleQuestionMark },
+  { href: "/app/knowledge/playground", label: "Search playground", icon: ScanSearch, requires: "knowledge.manage" },
+];
+
+/**
+ * Pages for some roles only: the audit log and the AI usage for HR and
+ * admins, user management, the email outbox and the background jobs for
+ * admins. Hiding a link is a courtesy, not the protection: the API refuses
+ * these requests from anyone else, and the pages say so.
  */
 export const ADMIN_NAV: readonly NavLink[] = [
   { href: "/app/admin/audit", label: "Audit log", icon: ScrollText, requires: "audit.read" },
   { href: "/app/admin/users", label: "Users and roles", icon: UserCog, requires: "admin.users" },
   { href: "/app/admin/emails", label: "Email outbox", icon: Mail, requires: "admin.emails" },
   { href: "/app/admin/jobs", label: "Background jobs", icon: ListChecks, requires: "admin.jobs" },
+  { href: "/app/admin/ai-usage", label: "AI usage", icon: Gauge, requires: "ai.quality.read" },
 ];
 
 export const SYSTEM_NAV: readonly NavLink[] = [{ href: "/status", label: "System status", icon: Activity }];
@@ -123,7 +140,16 @@ export function isActiveLink(pathname: string, link: Pick<NavLink, "href" | "exa
 }
 
 /** Every sidebar link, in sidebar order. */
-const SIDEBAR_LINKS: readonly NavLink[] = [...WORKSPACE_NAV, ...TIME_NAV, ...PAY_NAV, ...GROWTH_NAV, ...HIRING_NAV, ...ADMIN_NAV, ...SYSTEM_NAV];
+const SIDEBAR_LINKS: readonly NavLink[] = [
+  ...WORKSPACE_NAV,
+  ...TIME_NAV,
+  ...PAY_NAV,
+  ...GROWTH_NAV,
+  ...HIRING_NAV,
+  ...KNOWLEDGE_NAV,
+  ...ADMIN_NAV,
+  ...SYSTEM_NAV,
+];
 
 /**
  * The sidebar link of the page at `pathname`, or undefined outside the app's
@@ -136,7 +162,12 @@ export function currentLink(pathname: string): NavLink | undefined {
   return matches.sort((a, b) => b.href.length - a.href.length)[0];
 }
 
-/** Labels for pages that are not in the navigation themselves. The first matching prefix wins. */
+/**
+ * Labels for pages that are not in the navigation themselves. The first
+ * prefix that matches and lies below the page's own link wins, so a link
+ * below another one keeps its own name: /app/knowledge/ask is Ask policies,
+ * not a document.
+ */
 const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/app/people/mosaic", label: "Mosaic" },
   { prefix: "/app/people/", label: "Profile" },
@@ -150,11 +181,16 @@ const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/app/recruiting/interviews/", label: "Interview" },
   { prefix: "/app/onboarding/templates", label: "Templates" },
   { prefix: "/app/onboarding/", label: "Checklist" },
+  { prefix: "/app/knowledge/", label: "Document" },
 ];
 
 /** The breadcrumb trail for the page at `pathname`, for the topbar. */
 export function breadcrumbFor(pathname: string): string[] {
   const section = currentLink(pathname);
-  const subpage = SUBPAGE_LABELS.find(({ prefix }) => pathname.startsWith(prefix));
-  return [section?.label, subpage?.label].filter((label): label is string => label !== undefined);
+  if (section === undefined) {
+    return [];
+  }
+  const below = `${section.href}/`;
+  const subpage = SUBPAGE_LABELS.find(({ prefix }) => pathname.startsWith(prefix) && prefix.startsWith(below));
+  return subpage === undefined ? [section.label] : [section.label, subpage.label];
 }

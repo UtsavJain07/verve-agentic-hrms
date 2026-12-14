@@ -5,8 +5,26 @@ import { PROBLEM_CONTENT_TYPE, type Problem } from "@/lib/problem";
  * free of Next.js so each rule can be unit tested on its own.
  */
 
-/** The whole exchange, including streaming the response body, must finish within this. */
+/**
+ * How long an exchange with the API may take, the answer's body included.
+ * An event stream gets it only until its answer starts (see fetchUpstream).
+ */
 export const UPSTREAM_TIMEOUT_MS = 10_000;
+
+/**
+ * How long an event stream may go quiet before the proxy ends it. A cited
+ * answer can take longer than UPSTREAM_TIMEOUT_MS to write, and the API sends
+ * a comment every 15 seconds while it works, so only a stream that has
+ * stopped altogether goes this long without a byte.
+ */
+export const STREAM_IDLE_TIMEOUT_MS = 30_000;
+
+/** Headers that keep proxies and compression from holding an event stream's events back. */
+const EVENT_STREAM_HEADERS = {
+  // no-transform keeps the server's compression off: compressed events would wait in a buffer.
+  "cache-control": "no-store, no-transform",
+  "x-accel-buffering": "no",
+} as const;
 
 /**
  * The largest request body the proxy passes on: 6 MiB, room for a 5 MiB
@@ -161,12 +179,116 @@ export function filterResponseHeaders(upstream: Headers): Headers {
   return outgoing;
 }
 
-/** Relays the API's response; the body streams through without being buffered. */
+/** True when `headers` describe an event stream (`text/event-stream`, with or without parameters). */
+export function isEventStream(headers: Headers): boolean {
+  const mediaType = (headers.get("content-type") ?? "").split(";")[0] ?? "";
+  return mediaType.trim().toLowerCase() === "text/event-stream";
+}
+
+/**
+ * Relays the API's response; the body streams through without being
+ * buffered, and an event stream's events go out as they come.
+ */
 export function relayResponse(upstream: Response): Response {
+  const headers = filterResponseHeaders(upstream.headers);
+  if (isEventStream(upstream.headers)) {
+    for (const [name, value] of Object.entries(EVENT_STREAM_HEADERS)) {
+      headers.set(name, value);
+    }
+  }
   return new Response(NULL_BODY_STATUSES.has(upstream.status) ? null : upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers: filterResponseHeaders(upstream.headers),
+    headers,
+  });
+}
+
+/**
+ * `body` passed on chunk by chunk, until the upstream goes quiet: every chunk
+ * starts `idleMs` afresh, and when that runs out the stream closes, so the
+ * browser sees a normal end, and the upstream body is cancelled, which lets
+ * its connection go. A reader that goes away cancels the upstream body too.
+ */
+export function endWhenIdle(body: ReadableStream<Uint8Array>, idleMs: number = STREAM_IDLE_TIMEOUT_MS): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let ended = false;
+
+  function end(): void {
+    ended = true;
+    clearTimeout(timer);
+  }
+
+  function restartTimer(controller: ReadableStreamDefaultController<Uint8Array>): void {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      end();
+      controller.close();
+      // The cut is the outcome, not an error: a failure to cancel changes nothing for the reader.
+      void reader.cancel().catch(() => undefined);
+    }, idleMs);
+  }
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      restartTimer(controller);
+    },
+    async pull(controller) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        if (!ended) {
+          end();
+          controller.error(error);
+        }
+        return;
+      }
+      if (ended) {
+        // Cut while the chunk was on its way: the stream is closed already.
+        return;
+      }
+      if (chunk.done) {
+        end();
+        controller.close();
+        return;
+      }
+      restartTimer(controller);
+      controller.enqueue(chunk.value);
+    },
+    cancel(reason) {
+      end();
+      return reader.cancel(reason);
+    },
+  });
+}
+
+/**
+ * Fetches `url` for the proxy, giving up when `signal` aborts or the API
+ * misses its deadline. The answer must start within UPSTREAM_TIMEOUT_MS, and
+ * any answer but an event stream must also finish within it, body included.
+ * An event stream is free of that deadline once it starts: it runs for as
+ * long as it keeps sending, and ends after STREAM_IDLE_TIMEOUT_MS of quiet.
+ */
+export async function fetchUpstream(url: string, init: Omit<RequestInit, "signal">, signal: AbortSignal): Promise<Response> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(new DOMException("The API did not answer in time.", "TimeoutError")), UPSTREAM_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, signal: AbortSignal.any([signal, deadline.signal]) });
+  } catch (error) {
+    clearTimeout(timer);
+    throw error;
+  }
+  if (response.body === null || !isEventStream(response.headers)) {
+    // The deadline keeps running while the body streams through.
+    return response;
+  }
+  clearTimeout(timer);
+  return new Response(endWhenIdle(response.body), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
   });
 }
 

@@ -36,6 +36,9 @@ const HIRING_PROBLEMS = [
   "has-open-requisitions",
 ];
 
+/** The kinds of problem the policy library answers with, besides the upload ones above. */
+const KNOWLEDGE_PROBLEMS = ["document-exists", "draft-exists", "version-unchanged", "version-state", "not-indexed", "audience-invalid", "effective-date-invalid"];
+
 describe("problem messages", () => {
   it("reads the kind of a problem from its type", () => {
     expect(problemSlug("urn:verve:problem:leave-overlap")).toBe("leave-overlap");
@@ -82,6 +85,18 @@ describe("problem messages", () => {
   it("explains each hiring problem differently", () => {
     const titles = HIRING_PROBLEMS.map((slug) => describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 }).title);
     expect(new Set(titles).size).toBe(HIRING_PROBLEMS.length);
+  });
+
+  it.each(KNOWLEDGE_PROBLEMS)("has a headline and an explanation of its own for the policy problem %s", (slug) => {
+    const message = describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 });
+    expect(message.title).not.toBe(slug);
+    expect(message.title).toMatch(/^[A-Z]/);
+    expect(message.detail).not.toBe("Try again in a moment.");
+  });
+
+  it("explains each policy problem differently from the others", () => {
+    const titles = [...HIRING_PROBLEMS, ...KNOWLEDGE_PROBLEMS].map((slug) => describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 }).title);
+    expect(new Set(titles).size).toBe(HIRING_PROBLEMS.length + KNOWLEDGE_PROBLEMS.length);
   });
 
   it("keeps the API's title for kinds it does not know", () => {

@@ -35,7 +35,15 @@ interface DrawerProps {
 export function Drawer({ eyebrow, title, description, onClose, returnFocus, onSubmit, footer, holdsInput = false, className, children }: DrawerProps) {
   const body = (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
+      {/* Focusable, so a keyboard can scroll it when it holds only text. */}
+      <div
+        role="region"
+        aria-label={title}
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--focus-ring) sm:px-6"
+      >
+        {children}
+      </div>
       {footer && <footer className="flex flex-col gap-3 border-t border-grout px-5 py-4 sm:px-6">{footer}</footer>}
     </>
   );

@@ -1,8 +1,14 @@
 import { api } from "@/lib/api/client";
 import type { SseMessage } from "@/lib/notifications/sse-parser";
 import { getQueryClient } from "@/lib/query-client";
-import { PAYROLL_PROGRESS_EVENT, parsePayrollProgress, parseStreamNotification } from "@/lib/notifications/events";
-import { RESYNC_KEYS, invalidationsFor, payrollProgressInvalidation } from "@/lib/notifications/invalidation";
+import {
+  KNOWLEDGE_PROGRESS_EVENT,
+  PAYROLL_PROGRESS_EVENT,
+  parseKnowledgeProgress,
+  parsePayrollProgress,
+  parseStreamNotification,
+} from "@/lib/notifications/events";
+import { RESYNC_KEYS, invalidationsFor, knowledgeProgressInvalidation, payrollProgressInvalidation } from "@/lib/notifications/invalidation";
 import { ResumableEventSource } from "@/lib/notifications/resumable-event-source";
 import { publish } from "@/lib/notifications/stream-bus";
 import { useNotificationStore } from "@/lib/notifications/unread-store";
@@ -15,8 +21,9 @@ import { useNotificationStore } from "@/lib/notifications/unread-store";
  *   - reads the title out to screen readers;
  *   - marks the data the notification is about as stale, so open pages
  *     (the approvals inbox, the leave balances) fetch it again.
- * A payroll run's progress marks the run as stale and goes on to the pages
- * that follow it, through the stream bus.
+ * A payroll run's progress marks the run as stale, and a policy version's
+ * progress the version; each goes on to the pages that follow it, through
+ * the stream bus.
  * After a reconnection it catches up the same way, since events may have
  * been missed while the stream was away.
  */
@@ -37,6 +44,15 @@ function payrollProgress(message: SseMessage): void {
   if (progress !== null) {
     void getQueryClient().invalidateQueries({ queryKey: payrollProgressInvalidation(progress.run_id) });
     publish(PAYROLL_PROGRESS_EVENT, progress);
+  }
+}
+
+/** Refetches the policy version that moved on, and tells the pages that follow it. */
+function knowledgeProgress(message: SseMessage): void {
+  const progress = parseKnowledgeProgress(message.data);
+  if (progress !== null) {
+    void getQueryClient().invalidateQueries({ queryKey: knowledgeProgressInvalidation(progress.version_id) });
+    publish(KNOWLEDGE_PROGRESS_EVENT, progress);
   }
 }
 
@@ -69,6 +85,10 @@ export function startLiveNotifications(): () => void {
     onMessage: (message) => {
       if (message.event === PAYROLL_PROGRESS_EVENT) {
         payrollProgress(message);
+        return;
+      }
+      if (message.event === KNOWLEDGE_PROGRESS_EVENT) {
+        knowledgeProgress(message);
         return;
       }
       if (message.event !== "notification") {

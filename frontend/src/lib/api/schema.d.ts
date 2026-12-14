@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+    "/admin/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Usage
+         * @description Return today's AI usage (the UTC day of the providers' limits) and the gateway's state.
+         *
+         *     Counts come from the usage log; the minute windows and breakers are this process's.
+         */
+        get: operations["get_ai_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/emails": {
         parameters: {
             query?: never;
@@ -842,6 +864,298 @@ export interface paths {
         get: operations["list_holidays"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/answers/{answer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Answer
+         * @description Return one of your answers, with its sources and your feedback; 404 for anyone else's.
+         */
+        get: operations["get_answer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/answers/{answer_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Answer Feedback
+         * @description Say whether one of your answers helped, replacing any earlier feedback; 404 for others'.
+         */
+        post: operations["give_answer_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Policies
+         * @description Ask a question about the policies you can read, and stream the cited answer.
+         *
+         *     At most 20 questions in 10 minutes (429 with `Retry-After` before the stream starts).
+         */
+        post: operations["ask_policies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Documents
+         * @description List the policies shared with you, by title.
+         */
+        get: operations["list_documents"];
+        put?: never;
+        /**
+         * Create Document
+         * @description Upload a new policy: the document and its first version, a draft read in the background.
+         *
+         *     The file's type is told from its content: PDF, DOCX, Markdown or plain text of at most 5 MiB
+         *     (413 `file-too-large`, 415 `unsupported-file-type`, 422 `empty-file`). A key another document
+         *     has is 409 `document-exists`; a department or office that does not exist is 422
+         *     `audience-invalid`.
+         */
+        post: operations["create_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Document
+         * @description Return a policy with its versions (managers see every version), and its `ETag`.
+         */
+        get: operations["get_document"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Document
+         * @description Change a policy's title, category, audience or owner.
+         *
+         *     An audience change reaches every passage of every version in the same transaction.
+         */
+        patch: operations["update_document"];
+        trace?: never;
+    };
+    "/knowledge/documents/{document_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Document
+         * @description Archive a policy: its versions are archived and nobody else reads it any more.
+         *
+         *     A waiting draft must be discarded first (409 `draft-exists`).
+         */
+        post: operations["archive_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/documents/{document_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Document Version
+         * @description Upload a new version of a policy, a draft read in the background.
+         *
+         *     One draft at a time (409 `draft-exists`); the same file as the latest version is 409
+         *     `version-unchanged`. The file is checked as on create.
+         */
+        post: operations["upload_document_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Policies
+         * @description Show what each stage of the search finds for a question, without writing an answer.
+         *
+         *     At most 60 searches in 10 minutes (429 with `Retry-After`).
+         */
+        get: operations["search_policies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Document Version
+         * @description Return a version: its status, how its ingestion went, and its `ETag`.
+         */
+        get: operations["get_document_version"];
+        put?: never;
+        post?: never;
+        /**
+         * Discard Document Version
+         * @description Discard a draft (409 `version-state` otherwise), and a policy that only had that draft.
+         */
+        delete: operations["discard_document_version"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/versions/{version_id}/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Version Chunks
+         * @description List a version's passages in order: their spans, headers and token counts.
+         */
+        get: operations["list_version_chunks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/versions/{version_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Version Content
+         * @description Return a version's canonical text and blocks, which passages and citations point into.
+         */
+        get: operations["get_version_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/versions/{version_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Version File
+         * @description Download a version's original file: always as an attachment, never shown inline.
+         */
+        get: operations["download_version_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/versions/{version_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Document Version
+         * @description Publish an indexed draft: in effect from its date, or scheduled for it.
+         *
+         *     Only drafts (409 `version-state`) whose passages are indexed (409 `not-indexed`). A later
+         *     version takes effect today at the earliest, after the version in effect (422
+         *     `effective-date-invalid`); in effect today, it supersedes the previous one at once.
+         */
+        post: operations["publish_document_version"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2967,7 +3281,7 @@ export interface paths {
         };
         /**
          * Stream Events
-         * @description Stream your new notifications and payroll progress as server-sent events (ten minutes).
+         * @description Stream your new notifications and the progress of jobs you follow (ten minutes).
          */
         get: operations["stream_events"];
         put?: never;
@@ -3011,6 +3325,33 @@ export interface components {
              */
             starts_on: string;
             status: components["schemas"]["AvailabilityStatus"];
+        };
+        /**
+         * AbstainReason
+         * @description Why a question got no answer: nothing found, nothing close enough, or nothing that held.
+         * @enum {string}
+         */
+        AbstainReason: "low_score" | "no_results" | "not_covered";
+        /**
+         * AbstentionCheck
+         * @description Whether the best passage scored high enough to answer from.
+         *
+         *     Attributes:
+         *         abstain: Whether the question gets the abstention instead of an answer.
+         *         reason: Why it does, when it does.
+         *         top_score: The best score of the retrieval mode, if any passage was found.
+         *         threshold: The score needed to answer.
+         *         source: Where the threshold comes from.
+         */
+        AbstentionCheck: {
+            /** Abstain */
+            abstain: boolean;
+            reason: components["schemas"]["AbstainReason"] | null;
+            source: components["schemas"]["ThresholdSource"] | null;
+            /** Threshold */
+            threshold: number | null;
+            /** Top Score */
+            top_score: number | null;
         };
         /**
          * AccrualKind
@@ -3112,6 +3453,50 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
             role?: components["schemas"]["Role"] | null;
+        };
+        /**
+         * AiInfo
+         * @description How the AI features reach their models, for the notes the pages show beside answers.
+         *
+         *     Attributes:
+         *         mode: How the gateway reaches models: `fake` answers come from demo models, `replay`
+         *             ones from recordings.
+         *         record_source: Who answers a call that is not recorded yet, while recording.
+         *         reranker_enabled: Whether search reranks its candidates.
+         */
+        AiInfo: {
+            mode: components["schemas"]["LlmMode"];
+            record_source: components["schemas"]["RecordSource"];
+            /** Reranker Enabled */
+            reranker_enabled: boolean;
+        };
+        /**
+         * AiUsage
+         * @description The AI usage card: how the gateway reaches models, and its calls today.
+         *
+         *     Attributes:
+         *         day: The UTC day counted, the day of the providers' daily limits.
+         *         mode: How the gateway reaches models.
+         *         record_source: Who answers a call that is not recorded yet, while recording.
+         *         models: Each model the gateway lists, in the registry's order, then any other model
+         *             called or left today (such as one of another mode).
+         *         neurons: The Workers AI neurons used today.
+         *         cost_equivalent_usd: What today's calls would cost on the paid plans; `None` when no
+         *             price is known for any of them.
+         */
+        AiUsage: {
+            /** Cost Equivalent Usd */
+            cost_equivalent_usd: number | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            mode: components["schemas"]["LlmMode"];
+            /** Models */
+            models: components["schemas"]["ModelUsage"][];
+            neurons: components["schemas"]["NeuronUsage"];
+            record_source: components["schemas"]["RecordSource"];
         };
         /**
          * AllowedMove
@@ -3304,6 +3689,267 @@ export interface components {
          * @enum {string}
          */
         AnomalyStatus: "open" | "accepted" | "fixed";
+        /**
+         * Answer
+         * @description A stored answer to one of your questions: what was shown, and your feedback.
+         *
+         *     Attributes:
+         *         id: The answer's id.
+         *         asked_at: When the question was asked.
+         *         question: The question as asked.
+         *         rewritten_question: The question as it was searched for, when it was rewritten from
+         *             the conversation.
+         *         document_id: The document the question was about, when it was about one.
+         *         retrieval_mode: How the passages were found.
+         *         text: The sentences shown, together.
+         *         sentences: The sentences shown, with their citations.
+         *         sources: The numbered sources.
+         *         withheld: How many sentences were withheld for failing their checks.
+         *         abstained: Whether the question got the abstention instead of an answer.
+         *         abstain_reason: Why, when it did.
+         *         degraded: What did not work as usual.
+         *         model: The model that wrote the answer, if one did.
+         *         feedback: Your feedback, once given.
+         *         feedback_at: When you gave it.
+         */
+        Answer: {
+            abstain_reason: components["schemas"]["AbstainReason"] | null;
+            /** Abstained */
+            abstained: boolean;
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /** Degraded */
+            degraded: components["schemas"]["Degradation"][];
+            /** Document Id */
+            document_id: string | null;
+            feedback: components["schemas"]["AnswerFeedback"] | null;
+            /** Feedback At */
+            feedback_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model: string | null;
+            /** Question */
+            question: string;
+            retrieval_mode: components["schemas"]["RetrievalMode"];
+            /** Rewritten Question */
+            rewritten_question: string | null;
+            /** Sentences */
+            sentences: components["schemas"]["AnswerSentence"][];
+            /** Sources */
+            sources: components["schemas"]["AnswerSource"][];
+            /** Text */
+            text: string;
+            /** Withheld */
+            withheld: number;
+        };
+        /**
+         * AnswerCompletedEvent
+         * @description The last event of every answer: how it ended.
+         *
+         *     Attributes:
+         *         type: `answer.completed`.
+         *         answer_id: The stored answer's id.
+         *         abstained: Whether the question got the abstention instead of an answer.
+         *         abstain_reason: Why, when it did.
+         *         message: What the page shows beside the answer, such as the abstention, or why no
+         *             answer could be written.
+         *         withheld: How many sentences were withheld for failing their checks.
+         *         degraded: What did not work as usual.
+         *         retrieval_mode: How the passages were found.
+         *         model: The model that wrote the answer, if one did.
+         *         latency_ms: How long the whole answer took.
+         *         first_sentence_ms: How long the first shown sentence took, if any was shown.
+         */
+        AnswerCompletedEvent: {
+            abstain_reason: components["schemas"]["AbstainReason"] | null;
+            /** Abstained */
+            abstained: boolean;
+            /**
+             * Answer Id
+             * Format: uuid
+             */
+            answer_id: string;
+            /** Degraded */
+            degraded: components["schemas"]["Degradation"][];
+            /** First Sentence Ms */
+            first_sentence_ms: number | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Message */
+            message: string | null;
+            /** Model */
+            model: string | null;
+            retrieval_mode: components["schemas"]["RetrievalMode"];
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "answer.completed";
+            /** Withheld */
+            withheld: number;
+        };
+        /**
+         * AnswerDeltaEvent
+         * @description A sentence of the answer that passed its checks.
+         *
+         *     Attributes:
+         *         type: `answer.delta`.
+         *         index: Its position in the answer, from 0, counting withheld sentences too.
+         *         text: The sentence, with its `[n]` citations.
+         *         citations: The sources it cites, each with the sentence of the source that supports it.
+         */
+        AnswerDeltaEvent: {
+            /** Citations */
+            citations: components["schemas"]["SentenceCitation"][];
+            /** Index */
+            index: number;
+            /** Seq */
+            seq: number;
+            /** Text */
+            text: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "answer.delta";
+        };
+        /**
+         * AnswerFeedback
+         * @description Whether an answer helped, and if not, why.
+         *
+         *     Attributes:
+         *         helpful: Whether it helped.
+         *         reason: Why it did not; only when `helpful` is `false`.
+         *         note: Anything else, up to 500 characters.
+         */
+        AnswerFeedback: {
+            /** Helpful */
+            helpful: boolean;
+            /** Note */
+            note?: string | null;
+            reason?: components["schemas"]["FeedbackReason"] | null;
+        };
+        /**
+         * AnswerSentence
+         * @description A sentence of an answer that passed its checks and was shown.
+         *
+         *     Attributes:
+         *         index: Its position in the answer, from 0, counting withheld sentences too.
+         *         text: The sentence, with its `[n]` citations.
+         *         citations: The sources it cites.
+         */
+        AnswerSentence: {
+            /** Citations */
+            citations: components["schemas"]["SentenceCitation"][];
+            /** Index */
+            index: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * AnswerSource
+         * @description A numbered source of an answer: a passage of a document version.
+         *
+         *     Attributes:
+         *         n: Its number, which the answer's `[n]` citations refer to.
+         *         chunk_id: The passage.
+         *         version_id: Its document version.
+         *         document_id: Its document.
+         *         doc_key: The document's key.
+         *         title: The version's title.
+         *         version_number: The version's number.
+         *         effective_from: When the version took effect.
+         *         section_path: The headings above the passage.
+         *         page: The page it starts on, in a PDF.
+         *         char_start: Where the passage starts in the version's text.
+         *         char_end: Where it ends.
+         *         snippet: The start of its text, up to 300 characters.
+         */
+        AnswerSource: {
+            /** Char End */
+            char_end: number;
+            /** Char Start */
+            char_start: number;
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /** Doc Key */
+            doc_key: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** N */
+            n: number;
+            /** Page */
+            page: number | null;
+            /** Section Path */
+            section_path: string[];
+            /** Snippet */
+            snippet: string;
+            /** Title */
+            title: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /**
+         * AnswerWithheldEvent
+         * @description A sentence of the answer that failed its checks, and was not shown.
+         *
+         *     Attributes:
+         *         type: `answer.withheld`.
+         *         index: Its position in the answer, from 0, counting shown sentences too.
+         *         reason: Which check it failed.
+         */
+        AnswerWithheldEvent: {
+            /** Index */
+            index: number;
+            reason: components["schemas"]["WithheldReason"];
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "answer.withheld";
+        };
         /**
          * AppProfile
          * @description The settings profile of a running process.
@@ -3633,6 +4279,38 @@ export interface components {
          * @enum {string}
          */
         ApproverRule: "manager" | "skip_level" | "hr";
+        AskEvent: components["schemas"]["RetrievalEvent"] | components["schemas"]["CitationEvent"] | components["schemas"]["AnswerDeltaEvent"] | components["schemas"]["AnswerWithheldEvent"] | components["schemas"]["AnswerCompletedEvent"];
+        /**
+         * AskRequest
+         * @description A question about the policies.
+         *
+         *     Attributes:
+         *         question: The question, 3 to 500 characters.
+         *         history: Up to two earlier turns, oldest first, for a question that leans on them.
+         *         document_id: Ask about this document only, when given.
+         */
+        AskRequest: {
+            /** Document Id */
+            document_id?: string | null;
+            /** History */
+            history?: components["schemas"]["AskTurn"][];
+            /** Question */
+            question: string;
+        };
+        /**
+         * AskTurn
+         * @description An earlier question of the conversation, and the answer it got.
+         *
+         *     Attributes:
+         *         question: The question.
+         *         answer: The answer's text, up to 1,200 characters.
+         */
+        AskTurn: {
+            /** Answer */
+            answer: string;
+            /** Question */
+            question: string;
+        };
         /**
          * AttendanceDay
          * @description One day of someone's attendance; days without a row are derived.
@@ -3719,11 +4397,45 @@ export interface components {
          */
         AttendanceStatus: "present" | "wfh" | "half_day" | "absent" | "on_leave" | "holiday" | "weekend" | "needs_regularisation";
         /**
+         * Audience
+         * @description Who a document is for: a reader must match every list that is not empty.
+         *
+         *     Attributes:
+         *         roles: The roles it is for; empty for every role.
+         *         departments: The departments it is for; empty for every department.
+         *         locations: The offices it is for; empty for every office.
+         */
+        Audience: {
+            /** Departments */
+            departments: components["schemas"]["AudienceRef"][];
+            /** Locations */
+            locations: components["schemas"]["AudienceRef"][];
+            /** Roles */
+            roles: components["schemas"]["Role"][];
+        };
+        /**
          * AudienceKind
          * @description Who a post is for: everyone, some departments, or some offices.
          * @enum {string}
          */
         AudienceKind: "everyone" | "departments" | "locations";
+        /**
+         * AudienceRef
+         * @description A department or office an audience names.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         name: Its name.
+         */
+        AudienceRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * AuditActor
          * @description Who made a change.
@@ -3960,6 +4672,12 @@ export interface components {
             reason: string | null;
             status: components["schemas"]["BankChangeStatus"];
         };
+        /**
+         * BlockKind
+         * @description What a block of a version's canonical text is.
+         * @enum {string}
+         */
+        BlockKind: "heading" | "paragraph" | "list_item" | "table";
         /** Body_add_application */
         Body_add_application: {
             /** Cover Note */
@@ -4044,6 +4762,74 @@ export interface components {
              */
             website: string;
         };
+        /** Body_create_document */
+        Body_create_document: {
+            /**
+             * Audience Department Ids
+             * @description The departments it is for (at most 20); none for every department.
+             */
+            audience_department_ids?: string[] | null;
+            /**
+             * Audience Location Ids
+             * @description The offices it is for (at most 20); none for every office.
+             */
+            audience_location_ids?: string[] | null;
+            /**
+             * Audience Roles
+             * @description The roles it is for; none for every role.
+             */
+            audience_roles?: components["schemas"]["Role"][] | null;
+            category: components["schemas"]["DocumentCategory"];
+            /** Change Note */
+            change_note?: string | null;
+            /**
+             * Doc Key
+             * @description Its stable key, such as `leave-policy`; the title slugged by default.
+             */
+            doc_key?: string | null;
+            /**
+             * Effective From
+             * @description The day the version takes effect once published; today when left out.
+             */
+            effective_from?: string | null;
+            /**
+             * File
+             * Format: binary
+             * @description A PDF, DOCX, Markdown or plain text file of at most 5 MiB; its type is told from its content (Markdown by its `.md` name).
+             */
+            file: string;
+            /**
+             * Owner Id
+             * @description The employee shown as the policy's owner.
+             */
+            owner_id?: string | null;
+            /**
+             * Title
+             * @description The policy's title, 3 to 160 characters.
+             */
+            title: string;
+        };
+        /** Body_upload_document_version */
+        Body_upload_document_version: {
+            /** Change Note */
+            change_note?: string | null;
+            /**
+             * Effective From
+             * @description The day the version takes effect once published; today when left out.
+             */
+            effective_from?: string | null;
+            /**
+             * File
+             * Format: binary
+             * @description A PDF, DOCX, Markdown or plain text file of at most 5 MiB; its type is told from its content (Markdown by its `.md` name).
+             */
+            file: string;
+            /**
+             * Title
+             * @description The policy's title as of this version, if it changes.
+             */
+            title?: string | null;
+        };
         /** Body_upload_resume */
         Body_upload_resume: {
             /**
@@ -4053,6 +4839,15 @@ export interface components {
              */
             resume: string;
         };
+        /**
+         * BreakerState
+         * @description Where a model endpoint's circuit breaker stands.
+         *
+         *     `closed` lets calls through; `open` turns them away after repeated failures; `half_open`
+         *     lets one probe through to learn whether the endpoint has recovered.
+         * @enum {string}
+         */
+        BreakerState: "closed" | "open" | "half_open";
         /**
          * BulkAnomalyAccept
          * @description Accepting several anomalies with one note; each is accepted, or fails, on its own.
@@ -4601,6 +5396,116 @@ export interface components {
             name?: string | null;
         };
         /**
+         * ChunkView
+         * @description A passage as the viewer's overlay shows it; never its vector.
+         *
+         *     Its body is `text[char_start:char_end]` of the version's canonical text, after
+         *     `lead_chars` characters that repeat a table's header row.
+         *
+         *     Attributes:
+         *         id: The passage's id.
+         *         ordinal: Its place in the version, from 0.
+         *         section_path: The headings above it, outermost first.
+         *         page: The page it starts on, for PDF files.
+         *         char_start: Where its body starts in the canonical text.
+         *         char_end: Where its body ends (exclusive).
+         *         lead_chars: How many characters of a repeated table header start its content.
+         *         header: Its contextual header: title, version, effective date and sections.
+         *         token_count: Tokens of header and body together, at most 440.
+         *         embedded: Whether it has a vector; keyword search finds it either way.
+         */
+        ChunkView: {
+            /** Char End */
+            char_end: number;
+            /** Char Start */
+            char_start: number;
+            /** Embedded */
+            embedded: boolean;
+            /** Header */
+            header: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lead Chars */
+            lead_chars: number;
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number | null;
+            /** Section Path */
+            section_path: string[];
+            /** Token Count */
+            token_count: number;
+        };
+        /**
+         * CitationEvent
+         * @description A numbered source the answer may cite, sent before any of the answer's text.
+         *
+         *     Attributes:
+         *         type: `citation`.
+         *         n: The source's number, which the answer's `[n]` citations refer to.
+         *         chunk_id: The passage.
+         *         version_id: Its document version.
+         *         document_id: Its document.
+         *         doc_key: The document's key.
+         *         title: The version's title.
+         *         version_number: The version's number.
+         *         effective_from: When the version took effect.
+         *         section_path: The headings above the passage.
+         *         page: The page it starts on, in a PDF.
+         *         snippet: The start of its text, up to 300 characters.
+         */
+        CitationEvent: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /** Doc Key */
+            doc_key: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** N */
+            n: number;
+            /** Page */
+            page: number | null;
+            /** Section Path */
+            section_path: string[];
+            /** Seq */
+            seq: number;
+            /** Snippet */
+            snippet: string;
+            /** Title */
+            title: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "citation";
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /**
          * ClockAction
          * @description Clock in or clock out.
          * @enum {string}
@@ -4774,6 +5679,29 @@ export interface components {
             label: string;
         };
         /**
+         * ContentBlock
+         * @description A block of a version's canonical text: `text[start:end]`.
+         *
+         *     Attributes:
+         *         kind: `heading`, `paragraph`, `list_item` or `table` (its rows, one per line, the
+         *             cells joined by ` | `).
+         *         level: A heading's level, from 1 (the outermost); 0 for other blocks.
+         *         start: The offset of its first character.
+         *         end: The offset after its last character.
+         *         page: The page it starts on, for PDF files.
+         */
+        ContentBlock: {
+            /** End */
+            end: number;
+            kind: components["schemas"]["BlockKind"];
+            /** Level */
+            level: number;
+            /** Page */
+            page: number | null;
+            /** Start */
+            start: number;
+        };
+        /**
          * CycleKind
          * @description Which half of the year a review cycle covers: January to June, or July to December.
          * @enum {string}
@@ -4862,6 +5790,12 @@ export interface components {
          * @enum {string}
          */
         DeclineReason: "compensation" | "accepted_other_offer" | "location" | "role_fit" | "start_date" | "personal" | "no_response" | "other";
+        /**
+         * Degradation
+         * @description Something that did not work as usual while answering, and was worked around.
+         * @enum {string}
+         */
+        Degradation: "embeddings_unavailable" | "reranker_unavailable" | "llm_unavailable" | "quota_exhausted" | "budget_exceeded" | "grounding_lexical";
         /**
          * Department
          * @description A department.
@@ -5010,6 +5944,251 @@ export interface components {
             name?: string | null;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /**
+         * Document
+         * @description A policy with its versions.
+         *
+         *     Attributes:
+         *         created_by: Who uploaded its first version.
+         *         created_at: When.
+         *         versions: Its versions, newest first: all of them for those who manage the library,
+         *             the published ones for everyone else.
+         */
+        Document: {
+            /** Archived At */
+            archived_at: string | null;
+            audience: components["schemas"]["Audience"];
+            category: components["schemas"]["DocumentCategory"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["UserRef"];
+            current: components["schemas"]["VersionSummary"] | null;
+            /** Doc Key */
+            doc_key: string;
+            draft: components["schemas"]["VersionSummary"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Listed */
+            listed: boolean;
+            owner: components["schemas"]["DocumentOwner"] | null;
+            scheduled: components["schemas"]["VersionSummary"] | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Versions */
+            versions: components["schemas"]["VersionSummary"][];
+        };
+        /**
+         * DocumentCard
+         * @description A policy as the library lists it.
+         *
+         *     Attributes:
+         *         id: The document's id.
+         *         doc_key: Its stable key, such as `leave-policy`.
+         *         title: The title of the version in effect (of the first draft until one is published).
+         *         category: What it is about.
+         *         audience: Who it is for.
+         *         owner: The employee shown as its owner.
+         *         listed: Whether a version is published, so readers in its audience see it.
+         *         archived_at: When it was archived.
+         *         current: The version in effect today, if any.
+         *         scheduled: The published version that takes effect next, after today, if any.
+         *         draft: The version waiting to be published; only for those who manage the library.
+         *         updated_at: When the document itself last changed.
+         *         version: Its ETag's value; send it in `If-Match` to change or archive it.
+         */
+        DocumentCard: {
+            /** Archived At */
+            archived_at: string | null;
+            audience: components["schemas"]["Audience"];
+            category: components["schemas"]["DocumentCategory"];
+            current: components["schemas"]["VersionSummary"] | null;
+            /** Doc Key */
+            doc_key: string;
+            draft: components["schemas"]["VersionSummary"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Listed */
+            listed: boolean;
+            owner: components["schemas"]["DocumentOwner"] | null;
+            scheduled: components["schemas"]["VersionSummary"] | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * DocumentCategory
+         * @description What a policy is about; the library groups and filters by it.
+         * @enum {string}
+         */
+        DocumentCategory: "leave" | "attendance" | "remote_work" | "travel_expense" | "conduct" | "benefits" | "payroll" | "it_security" | "on_call" | "management" | "compensation" | "office" | "onboarding" | "general";
+        /**
+         * DocumentOwner
+         * @description The employee shown as a policy's owner, whom readers ask about it.
+         *
+         *     Attributes:
+         *         id: The employee's id.
+         *         name: Their name.
+         */
+        DocumentOwner: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * DocumentUpdate
+         * @description Changes to a document; only the fields sent change.
+         *
+         *     An audience field replaces that list; the passages of every version follow in the same
+         *     transaction, so search never shows a passage to someone the document is no longer for.
+         *
+         *     Attributes:
+         *         title: Its title, 3 to 160 characters; a version published later brings its own.
+         *         category: What it is about.
+         *         audience_roles: The roles it is for; empty for every role.
+         *         audience_department_ids: The departments it is for; empty for every department.
+         *         audience_location_ids: The offices it is for; empty for every office.
+         *         owner_id: The employee shown as its owner; `null` removes the owner.
+         */
+        DocumentUpdate: {
+            /** Audience Department Ids */
+            audience_department_ids?: string[] | null;
+            /** Audience Location Ids */
+            audience_location_ids?: string[] | null;
+            /** Audience Roles */
+            audience_roles?: components["schemas"]["Role"][] | null;
+            category?: components["schemas"]["DocumentCategory"] | null;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * DocumentVersion
+         * @description A version in full: its file, its status and how its ingestion went.
+         *
+         *     Attributes:
+         *         id: The version's id.
+         *         document_id: The document it is a version of.
+         *         number: 1 for the first upload, then one more each time.
+         *         title: The policy's title as of this version.
+         *         status: `draft`, `published`, `superseded` or `archived`.
+         *         effective_from: The day it takes effect once published.
+         *         in_force: Whether it is the version in effect today.
+         *         scheduled: Whether it is published with an effective date after today.
+         *         filename: The file's name; its extension matches its type.
+         *         content_type: The file's type, told from its content: `application/pdf`,
+         *             `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX),
+         *             `text/markdown` or `text/plain`.
+         *         size_bytes: The file's size.
+         *         pages: How many pages a PDF has; `null` for other kinds and until it is read.
+         *         ingest_status: How far ingestion has gone.
+         *         ingest_error: Why ingestion failed, such as a scan without text.
+         *         ingest_counts: What each stage counted, and how long it took.
+         *         ingest_started_at: When ingestion started.
+         *         ingest_finished_at: When it was indexed, or failed.
+         *         chunk_count: How many passages it has.
+         *         embedded_count: How many of them have a vector.
+         *         embedding_model: The vectors' model, once every passage has one.
+         *         change_note: What changed since the previous version.
+         *         uploaded_by: Who uploaded it.
+         *         created_at: When.
+         *         published_by: Who published it.
+         *         published_at: When.
+         *         updated_at: When it last changed.
+         *         version: Its ETag's value; send it in `If-Match` to publish it.
+         */
+        DocumentVersion: {
+            /** Change Note */
+            change_note: string | null;
+            /** Chunk Count */
+            chunk_count: number;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Embedded Count */
+            embedded_count: number;
+            /** Embedding Model */
+            embedding_model: string | null;
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** In Force */
+            in_force: boolean;
+            ingest_counts: components["schemas"]["IngestCounts"];
+            /** Ingest Error */
+            ingest_error: string | null;
+            /** Ingest Finished At */
+            ingest_finished_at: string | null;
+            /** Ingest Started At */
+            ingest_started_at: string | null;
+            ingest_status: components["schemas"]["IngestStatus"];
+            /** Number */
+            number: number;
+            /** Pages */
+            pages: number | null;
+            /** Published At */
+            published_at: string | null;
+            published_by: components["schemas"]["UserRef"] | null;
+            /** Scheduled */
+            scheduled: boolean;
+            /** Size Bytes */
+            size_bytes: number;
+            status: components["schemas"]["VersionStatus"];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            uploaded_by: components["schemas"]["UserRef"];
+            /** Version */
+            version: number;
         };
         /**
          * Email
@@ -5325,6 +6504,12 @@ export interface components {
             reason: string;
         };
         /**
+         * FeedbackReason
+         * @description Why an answer did not help.
+         * @enum {string}
+         */
+        FeedbackReason: "wrong" | "incomplete" | "not_cited" | "outdated" | "other";
+        /**
          * Goal
          * @description Someone's goal and its key results.
          *
@@ -5455,6 +6640,20 @@ export interface components {
          * @enum {string}
          */
         Half: "first" | "second";
+        /**
+         * Highlight
+         * @description Where a cited sentence is in its document version's text: `text[start:end]`.
+         *
+         *     Attributes:
+         *         start: The offset of its first character.
+         *         end: The offset after its last character.
+         */
+        Highlight: {
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+        };
         /**
          * HirePreview
          * @description What hiring an application's accepted offer would create.
@@ -5606,6 +6805,41 @@ export interface components {
          * @enum {string}
          */
         ImpactFlag: "over_max_consecutive" | "document_needed" | "negative_balance";
+        /**
+         * IngestCounts
+         * @description What ingestion counted and how long each stage took; `null` until the stage ran.
+         *
+         *     Attributes:
+         *         blocks: Blocks of the canonical text (headings, paragraphs, list items, tables).
+         *         chunks: Passages cut from it.
+         *         embedded: Passages with a vector.
+         *         tokens: Tokens of every passage, headers included.
+         *         ms_parse: Milliseconds spent reading the file.
+         *         ms_chunk: Milliseconds spent cutting and writing the passages.
+         *         ms_embed: Milliseconds spent embedding them.
+         */
+        IngestCounts: {
+            /** Blocks */
+            blocks?: number | null;
+            /** Chunks */
+            chunks?: number | null;
+            /** Embedded */
+            embedded?: number | null;
+            /** Ms Chunk */
+            ms_chunk?: number | null;
+            /** Ms Embed */
+            ms_embed?: number | null;
+            /** Ms Parse */
+            ms_parse?: number | null;
+            /** Tokens */
+            tokens?: number | null;
+        };
+        /**
+         * IngestStatus
+         * @description How far ingestion has read a version: the stages in order, then indexed or failed.
+         * @enum {string}
+         */
+        IngestStatus: "queued" | "parsing" | "chunking" | "embedding" | "indexed" | "failed";
         /**
          * Interview
          * @description An interview of an application.
@@ -6302,7 +7536,12 @@ export interface components {
         };
         /**
          * LlmMode
-         * @description How the LLM gateway reaches models. Until the gateway exists it only freezes the clock.
+         * @description How the AI gateway reaches its models.
+         *
+         *     `live` calls the providers; `record` calls them and writes every call to the recordings;
+         *     `replay` answers from the recordings only; `replay_or_record` replays what is recorded and
+         *     records the rest; `fake` answers with the deterministic fake provider, which needs no account.
+         *     Recording and replay also freeze the clock, so recorded requests hold the same dates.
          * @enum {string}
          */
         LlmMode: "live" | "record" | "replay" | "replay_or_record" | "fake";
@@ -6465,18 +7704,20 @@ export interface components {
         };
         /**
          * MetaResponse
-         * @description What is running: build, profile and clock.
+         * @description What is running: build, profile, clock and AI models.
          *
          *     Attributes:
          *         name: The product name.
          *         version: The API version.
          *         commit: The git commit of the build.
          *         profile: The settings profile.
-         *         llm_mode: How the LLM gateway reaches models.
+         *         llm_mode: How the AI gateway reaches models (also `ai.mode`).
          *         api_version: The REST API version in the URL.
          *         clock: The application clock.
+         *         ai: How the AI features reach their models.
          */
         MetaResponse: {
+            ai: components["schemas"]["AiInfo"];
             /** Api Version */
             api_version: string;
             clock: components["schemas"]["ClockInfo"];
@@ -6509,6 +7750,82 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
         };
         /**
+         * MinuteWindow
+         * @description What a model's current 60-second window still admits, in this process.
+         *
+         *     Attributes:
+         *         requests_left: Requests left; `None` when the model has no per-minute request limit.
+         *         tokens_left: Tokens left; `None` when the model has no per-minute token limit.
+         */
+        MinuteWindow: {
+            /** Requests Left */
+            requests_left: number | null;
+            /** Tokens Left */
+            tokens_left: number | null;
+        };
+        /**
+         * ModelUsage
+         * @description One model's calls today, its limits, and its state in this process.
+         *
+         *     Attributes:
+         *         model: The model's id.
+         *         provider: Its provider.
+         *         tiers: The tiers it serves, by name (for a fake model, those it stands in for).
+         *         limits: Its limits in force (`rpm`, `rpd`, `tpm`, `tpd`): the registry's, or lower ones
+         *             the provider's headers reported.
+         *         limits_source: Where and when the registry's limits were read.
+         *         requests: The calls it answered today, which count against its quota.
+         *         tokens_in: The tokens those calls sent.
+         *         tokens_out: The tokens those calls received.
+         *         by_class: Those calls by budget class (`interactive`, `background`, `eval`).
+         *         rate_limited: The calls that ended rate-limited on it.
+         *         failovers: The calls that left it for another model of their tier.
+         *         errors: The calls that failed on it.
+         *         p50_ms: The median latency of the calls it answered; `None` without any.
+         *         p95_ms: The 95th percentile of that latency; `None` without any.
+         *         replayed: The calls answered from its recordings, which count against nothing.
+         *         minute: What its 60-second window still admits; `None` when no quota is kept for it.
+         *         breaker: Its circuit breaker's state.
+         */
+        ModelUsage: {
+            breaker: components["schemas"]["BreakerState"];
+            /** By Class */
+            by_class: {
+                [key: string]: number;
+            };
+            /** Errors */
+            errors: number;
+            /** Failovers */
+            failovers: number;
+            /** Limits */
+            limits: {
+                [key: string]: number;
+            };
+            /** Limits Source */
+            limits_source: string | null;
+            minute: components["schemas"]["MinuteWindow"] | null;
+            /** Model */
+            model: string;
+            /** P50 Ms */
+            p50_ms: number | null;
+            /** P95 Ms */
+            p95_ms: number | null;
+            /** Provider */
+            provider: string;
+            /** Rate Limited */
+            rate_limited: number;
+            /** Replayed */
+            replayed: number;
+            /** Requests */
+            requests: number;
+            /** Tiers */
+            tiers: string[];
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+        };
+        /**
          * MoveRequest
          * @description A move of an application to another stage.
          *
@@ -6524,6 +7841,28 @@ export interface components {
             /** Reason */
             reason?: components["schemas"]["RejectionReason"] | components["schemas"]["WithdrawalReason"] | null;
             to_stage: components["schemas"]["ApplicationStage"];
+        };
+        /**
+         * NeuronUsage
+         * @description The Workers AI neurons used today, for the whole account.
+         *
+         *     Attributes:
+         *         limit: The neurons a day; `None` when no provider counts them.
+         *         used: The neurons used today by calls the provider answered.
+         *         by_class: Those neurons by budget class (`interactive`, `background`, `eval`).
+         *         interactive_reserve: The share of the limit background and eval calls leave for people.
+         */
+        NeuronUsage: {
+            /** By Class */
+            by_class: {
+                [key: string]: number;
+            };
+            /** Interactive Reserve */
+            interactive_reserve: number;
+            /** Limit */
+            limit: number | null;
+            /** Used */
+            used: number;
         };
         /**
          * NineBox
@@ -7036,6 +8375,13 @@ export interface components {
         Page_ChecklistCard_: {
             /** Items */
             items: components["schemas"]["ChecklistCard"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[DocumentCard] */
+        Page_DocumentCard_: {
+            /** Items */
+            items: components["schemas"]["DocumentCard"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -7916,6 +9262,12 @@ export interface components {
          */
         Recommendation: "strong_no" | "no" | "yes" | "strong_yes";
         /**
+         * RecordSource
+         * @description Who answers a call that is not recorded yet while recording: the providers or the fake.
+         * @enum {string}
+         */
+        RecordSource: "live" | "fake";
+        /**
          * RefreshRequest
          * @description A refresh token, to rotate it or to end its session.
          *
@@ -8346,6 +9698,45 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * RetrievalEvent
+         * @description How the passages were found: the first event of every answer.
+         *
+         *     Attributes:
+         *         type: `retrieval`.
+         *         mode: How the passages were found.
+         *         degraded: What did not work as usual while searching.
+         *         rewritten: The question as it was searched for, when it was rewritten from the
+         *             conversation; `null` when it was searched as asked.
+         */
+        RetrievalEvent: {
+            /** Degraded */
+            degraded: components["schemas"]["Degradation"][];
+            mode: components["schemas"]["RetrievalMode"];
+            /** Rewritten */
+            rewritten: string | null;
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "retrieval";
+        };
+        /**
+         * RetrievalMode
+         * @description How the passages were found, from both stages reranked down to none at all.
+         *
+         *     `hybrid_*` when the question had a vector, `keyword_*` when it had none (embeddings
+         *     unavailable or switched off); `*_reranked` when the reranker ordered the passages.
+         * @enum {string}
+         */
+        RetrievalMode: "hybrid_reranked" | "hybrid_fused" | "keyword_reranked" | "keyword_only" | "none";
         /**
          * Review
          * @description One person's review in a cycle.
@@ -8817,6 +10208,50 @@ export interface components {
             scorecards: components["schemas"]["Scorecard"][];
         };
         /**
+         * SearchExplain
+         * @description What each stage of the search found for a question, for the search playground.
+         *
+         *     Attributes:
+         *         question: The question searched for.
+         *         mode: How the passages were found.
+         *         vector: The vector stage's passages.
+         *         keyword: The keyword stage's passages.
+         *         fused: Both stages fused.
+         *         reranked: The fused passages the reranker scored, in its order; empty without it.
+         *         selected: The passages an answer would cite, at most two from one section.
+         *         abstention: Whether the question would get an answer.
+         *         degraded: What did not work as usual.
+         *         embedding_model: The model the question was embedded with, if it was.
+         *         reranker_model: The reranker, if it scored the passages.
+         *         timings_ms: How long each stage took.
+         */
+        SearchExplain: {
+            abstention: components["schemas"]["AbstentionCheck"];
+            /** Degraded */
+            degraded: components["schemas"]["Degradation"][];
+            /** Embedding Model */
+            embedding_model: string | null;
+            /** Fused */
+            fused: components["schemas"]["StageHit"][];
+            /** Keyword */
+            keyword: components["schemas"]["StageHit"][];
+            mode: components["schemas"]["RetrievalMode"];
+            /** Question */
+            question: string;
+            /** Reranked */
+            reranked: components["schemas"]["StageHit"][];
+            /** Reranker Model */
+            reranker_model: string | null;
+            /** Selected */
+            selected: components["schemas"]["StageHit"][];
+            /** Timings Ms */
+            timings_ms: {
+                [key: string]: number;
+            };
+            /** Vector */
+            vector: components["schemas"]["StageHit"][];
+        };
+        /**
          * SelfReviewSubmit
          * @description The reviewee's own assessment.
          *
@@ -8832,6 +10267,24 @@ export interface components {
             rating: number;
             /** Text */
             text: string;
+        };
+        /**
+         * SentenceCitation
+         * @description A source a sentence cites, and the sentence of that source that supports it.
+         *
+         *     Attributes:
+         *         n: The source's number.
+         *         quote: The source's sentence that supports the cited sentence best, up to 300
+         *             characters.
+         *         highlight: Where that sentence is in the version's text; `null` when no sentence of the
+         *             source shares a word with the cited one.
+         */
+        SentenceCitation: {
+            highlight: components["schemas"]["Highlight"] | null;
+            /** N */
+            n: number;
+            /** Quote */
+            quote: string;
         };
         /**
          * StageCounts
@@ -8861,6 +10314,59 @@ export interface components {
             screening: number;
             /** Withdrawn */
             withdrawn: number;
+        };
+        /**
+         * StageHit
+         * @description A passage one stage of the search found, at its rank.
+         *
+         *     Attributes:
+         *         chunk_id: The passage.
+         *         version_id: Its document version.
+         *         document_id: Its document.
+         *         doc_key: The document's key.
+         *         title: The version's title.
+         *         version_number: The version's number.
+         *         section_path: The headings above the passage.
+         *         rank: Its rank in the stage, from 1.
+         *         score: The stage's score for it, higher is better: cosine similarity for the vector
+         *             stage, `ts_rank_cd` for the keyword stage, the RRF score once fused, the reranker's
+         *             score once reranked.
+         *         capped: Whether the selection passed over it because two passages of its section were
+         *             chosen already.
+         *         snippet: The start of its text, up to 300 characters.
+         */
+        StageHit: {
+            /** Capped */
+            capped: boolean;
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /** Doc Key */
+            doc_key: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Section Path */
+            section_path: string[];
+            /** Snippet */
+            snippet: string;
+            /** Title */
+            title: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
         };
         /**
          * StructureRef
@@ -9131,6 +10637,15 @@ export interface components {
             title?: string | null;
         };
         /**
+         * ThresholdSource
+         * @description Where an abstention threshold comes from.
+         *
+         *     `provisional`: a starting value, not tuned yet. `fake`: tuned on recordings of the demo
+         *     models. `calibrated`: tuned on recordings of the real models.
+         * @enum {string}
+         */
+        ThresholdSource: "provisional" | "fake" | "calibrated";
+        /**
          * TimelineEntry
          * @description Something that happened to an application, as its timeline shows it.
          *
@@ -9172,11 +10687,18 @@ export interface components {
          * TokenPair
          * @description A new session's tokens.
          *
+         *     A client should time the tokens with the two lifetimes, counted from its own clock when the
+         *     answer arrives, rather than with the two instants: the API's clock may read another date
+         *     (frozen at an anchor date in tests and replays), so its instants can lie weeks away from the
+         *     client's now.
+         *
          *     Attributes:
          *         access_token: Send it as `Authorization: Bearer <token>`; valid for 15 minutes.
-         *         access_expires_at: When the access token expires.
+         *         access_expires_at: When the access token expires, by the API's clock.
+         *         access_expires_in: How many seconds the access token is valid for, from now.
          *         refresh_token: Exchange it at `/auth/refresh` for new tokens; it rotates on every use.
-         *         refresh_expires_at: When the refresh token expires.
+         *         refresh_expires_at: When the refresh token expires, by the API's clock.
+         *         refresh_expires_in: How many seconds the refresh token is still valid for, from now.
          *         user: The signed-in user.
          */
         TokenPair: {
@@ -9185,6 +10707,8 @@ export interface components {
              * Format: date-time
              */
             access_expires_at: string;
+            /** Access Expires In */
+            access_expires_in: number;
             /** Access Token */
             access_token: string;
             /**
@@ -9192,6 +10716,8 @@ export interface components {
              * Format: date-time
              */
             refresh_expires_at: string;
+            /** Refresh Expires In */
+            refresh_expires_in: number;
             /** Refresh Token */
             refresh_token: string;
             user: components["schemas"]["Me"];
@@ -9200,11 +10726,12 @@ export interface components {
          * Topic
          * @description What happened. A topic is also the kind of the notifications and emails it leads to.
          *
-         *     Two topics notify nobody: `payroll.compute_requested` only starts the compute job, and
-         *     `resume.uploaded` only starts the resume's text extraction.
+         *     Three topics notify nobody: `payroll.compute_requested` only starts the compute job,
+         *     `resume.uploaded` only starts the resume's text extraction, and `document.uploaded` only
+         *     starts the ingestion of a policy document's new version.
          * @enum {string}
          */
-        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited" | "payroll.compute_requested" | "payroll.computed" | "payroll.review_requested" | "payroll.decided" | "payslip.released" | "bank_change.requested" | "bank_change.decided" | "review.self_submitted" | "review.completed" | "announcement.published" | "requisition.requested" | "requisition.decided" | "application.received" | "interview.scheduled" | "interview.cancelled" | "scorecard.submitted" | "resume.uploaded" | "offer.sent" | "offer.decided" | "application.hired" | "checklist.created" | "checklist.task_overdue";
+        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited" | "payroll.compute_requested" | "payroll.computed" | "payroll.review_requested" | "payroll.decided" | "payslip.released" | "bank_change.requested" | "bank_change.decided" | "review.self_submitted" | "review.completed" | "announcement.published" | "requisition.requested" | "requisition.decided" | "application.received" | "interview.scheduled" | "interview.cancelled" | "scorecard.submitted" | "resume.uploaded" | "offer.sent" | "offer.decided" | "application.hired" | "checklist.created" | "checklist.task_overdue" | "document.uploaded" | "document.ingested";
         /**
          * Transfer
          * @description A job change: new department, manager, office, title or grade, from a date.
@@ -9256,11 +10783,97 @@ export interface components {
             name: string;
         };
         /**
+         * VersionContent
+         * @description A version's canonical text and its blocks, as the viewer shows them.
+         *
+         *     Passages and citations point into this text by character offsets.
+         *
+         *     Attributes:
+         *         text: The canonical text: the blocks joined by blank lines.
+         *         blocks: Its blocks, in order.
+         */
+        VersionContent: {
+            /** Blocks */
+            blocks: components["schemas"]["ContentBlock"][];
+            /** Text */
+            text: string;
+        };
+        /**
+         * VersionStatus
+         * @description Where a version stands: a draft, published, replaced by a newer one, or archived.
+         * @enum {string}
+         */
+        VersionStatus: "draft" | "published" | "superseded" | "archived";
+        /**
+         * VersionSummary
+         * @description A version as a document's chip shows it.
+         *
+         *     Attributes:
+         *         id: The version's id.
+         *         number: 1 for the first upload, then one more each time.
+         *         title: The policy's title as of this version.
+         *         status: `draft`, `published`, `superseded` or `archived`.
+         *         effective_from: The day it takes effect once published.
+         *         in_force: Whether it is the version in effect today: the published one with the latest
+         *             effective date on or before today.
+         *         scheduled: Whether it is published with an effective date after today; it is readable,
+         *             and searched from that date.
+         *         ingest_status: How far ingestion has gone: `queued`, `parsing`, `chunking`,
+         *             `embedding`, then `indexed` or `failed`.
+         *         chunk_count: How many passages it has.
+         *         embedded_count: How many of them have a vector; keyword search finds the others.
+         *         created_at: When it was uploaded.
+         *         published_at: When it was published.
+         */
+        VersionSummary: {
+            /** Chunk Count */
+            chunk_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Embedded Count */
+            embedded_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** In Force */
+            in_force: boolean;
+            ingest_status: components["schemas"]["IngestStatus"];
+            /** Number */
+            number: number;
+            /** Published At */
+            published_at: string | null;
+            /** Scheduled */
+            scheduled: boolean;
+            status: components["schemas"]["VersionStatus"];
+            /** Title */
+            title: string;
+        };
+        /**
          * WithdrawalReason
          * @description Why the candidate stepped back (`withdrawn`).
          * @enum {string}
          */
         WithdrawalReason: "accepted_other_offer" | "compensation" | "location" | "role_fit" | "personal" | "no_response" | "other";
+        /**
+         * WithheldReason
+         * @description Why a sentence of an answer was withheld instead of shown.
+         *
+         *     `no_citation`: it cites no source. `unknown_citation`: it cites a number that is not one of
+         *     the sources. `number_not_found`: a number in it appears in none of the sources it cites.
+         *     `low_support`: the sources it cites do not support it well enough.
+         * @enum {string}
+         */
+        WithheldReason: "no_citation" | "unknown_citation" | "number_not_found" | "low_support";
         /**
          * WorkMode
          * @description Where a person worked.
@@ -9276,6 +10889,35 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_ai_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsage"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_admin_emails: {
         parameters: {
             query?: {
@@ -11110,6 +12752,690 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Holiday"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    give_answer_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerFeedback"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_policies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description The answer's events, in order; the last is always `answer.completed`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AskEvent"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_documents: {
+        parameters: {
+            query?: {
+                /** @description Only this category. */
+                category?: components["schemas"]["DocumentCategory"] | null;
+                /** @description Words of the title. */
+                q?: string | null;
+                /** @description Also documents that only have a draft (`drafts`), or archived ones (`archived`); for those who manage the library, ignored for everyone else. */
+                include?: ("drafts" | "archived")[] | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DocumentCard_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_document: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_document"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_document: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archive_document: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_document_version: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_document_version"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVersion"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_policies: {
+        parameters: {
+            query: {
+                /** @description The question, 3 to 500 characters. */
+                q: string;
+                /** @description Search this document only. */
+                document_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchExplain"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_document_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVersion"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discard_document_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_version_chunks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChunkView"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_version_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionContent"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download_version_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version's original file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                    "text/markdown": string;
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publish_document_version: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVersion"];
                 };
             };
             /** @description Validation failed */

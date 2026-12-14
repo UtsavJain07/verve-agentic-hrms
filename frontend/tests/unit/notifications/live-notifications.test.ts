@@ -28,11 +28,11 @@ vi.mock("@/lib/api/client", () => ({ api }));
 
 const { startLiveNotifications } = await import("@/components/notifications/live-notifications");
 
-function notificationEvent(kind: string, unread: number, title = "Priya Nair asked for leave") {
+function notificationEvent(kind: string, unread: number, title = "Priya Nair asked for leave", link = "/app/approvals") {
   return {
     event: "notification",
     id: "n1",
-    data: JSON.stringify({ id: "n1", kind, title, link: "/app/approvals", created_at: "2026-12-10T04:30:00Z", unread }),
+    data: JSON.stringify({ id: "n1", kind, title, link, created_at: "2026-12-10T04:30:00Z", unread }),
   };
 }
 
@@ -86,6 +86,14 @@ describe("live notifications", () => {
     ]);
   });
 
+  it("bring a policy that was read into the library, and refresh the version on screen", () => {
+    stream.options!.onMessage(
+      notificationEvent("document.ingested", 1, "Volunteering leave v1 is ready to publish (6 passages)", "/app/knowledge/d1?version=v1"),
+    );
+    expect(useNotificationStore.getState().announcement).toBe("New notification: Volunteering leave v1 is ready to publish (6 passages)");
+    expect(invalidatedKeys(invalidate)).toEqual([queryKeys.notifications.all, queryKeys.knowledge.allDocuments, queryKeys.knowledge.allVersions]);
+  });
+
   it("ignore events that are not notifications", () => {
     stream.options!.onMessage({ event: "message", id: null, data: "{}" });
     expect(invalidate).not.toHaveBeenCalled();
@@ -111,6 +119,31 @@ describe("live notifications", () => {
     const unsubscribe = subscribe("payroll.progress", (progress) => followed.push(progress));
 
     stream.options!.onMessage({ event: "payroll.progress", id: null, data: "{broken" });
+    unsubscribe();
+
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(followed).toEqual([]);
+  });
+
+  it("refetch a policy version as it is read, and tell the pages that follow it", () => {
+    const followed: unknown[] = [];
+    const unsubscribe = subscribe("knowledge.progress", (progress) => followed.push(progress));
+
+    stream.options!.onMessage({ event: "knowledge.progress", id: "n1", data: JSON.stringify({ version_id: "v1" }) });
+    unsubscribe();
+
+    expect(invalidatedKeys(invalidate)).toEqual([queryKeys.knowledge.version("v1")]);
+    expect(followed).toEqual([{ version_id: "v1" }]);
+    // Progress is not a notification: the badge and the screen reader hear nothing.
+    expect(useNotificationStore.getState().unread).toBeNull();
+    expect(useNotificationStore.getState().announcement).toBe("");
+  });
+
+  it("pass over policy progress they cannot read", () => {
+    const followed: unknown[] = [];
+    const unsubscribe = subscribe("knowledge.progress", (progress) => followed.push(progress));
+
+    stream.options!.onMessage({ event: "knowledge.progress", id: null, data: JSON.stringify({ run_id: "r1" }) });
     unsubscribe();
 
     expect(invalidate).not.toHaveBeenCalled();
@@ -143,6 +176,8 @@ describe("live notifications", () => {
       queryKeys.announcements.all,
       queryKeys.recruiting.all,
       queryKeys.onboarding.all,
+      queryKeys.knowledge.allDocuments,
+      queryKeys.knowledge.allVersions,
     ]);
   });
 

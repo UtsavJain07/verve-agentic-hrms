@@ -39,6 +39,7 @@ const ENTITY_LABELS = {
   interview: "Interview",
   requisition: "Job opening",
   key_result: "Key result",
+  knowledge: "Knowledge",
   leave_request: "Leave request",
   leave_type: "Leave type",
   ninebox_placement: "9-box placement",
@@ -47,6 +48,8 @@ const ENTITY_LABELS = {
   compensation: "Pay",
   payroll_anomaly: "Payroll anomaly",
   payroll_run: "Payroll run",
+  document: "Policy",
+  document_version: "Policy version",
   employee_private: "Private record",
   resume: "Resume",
   review: "Review",
@@ -112,6 +115,21 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
   { label: "Demo data", actions: ["seed.generated"] },
   { label: "Departments and offices", actions: ["department.created", "department.updated", "location.created"] },
   { label: "Goals", actions: ["goal.created", "goal.updated", "key_result.created", "key_result.updated"] },
+  {
+    label: "Knowledge",
+    actions: [
+      "document.archived",
+      "document.created",
+      "document.updated",
+      "document_version.discarded",
+      "document_version.failed",
+      "document_version.indexed",
+      "document_version.published",
+      "document_version.superseded",
+      "document_version.uploaded",
+      "knowledge.reindex_requested",
+    ],
+  },
   {
     label: "Leave",
     actions: [

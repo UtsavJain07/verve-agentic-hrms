@@ -1,7 +1,7 @@
 import { PROBLEM_TYPES } from "@/lib/bff/problem-types";
 import {
-  UPSTREAM_TIMEOUT_MS,
   buildUpstreamUrl,
+  fetchUpstream,
   forwardRequestHeaders,
   isSafeRawPath,
   problemResponse,
@@ -40,9 +40,12 @@ function upstreamHeaders(incoming: Headers, accessToken: string | null): Headers
  * /api/proxy/<path> onto the API, forwards an allowlist of headers, adds the
  * signed-in person's access token from the session cookie (renewing it when
  * needed, see send-as-viewer.ts), streams the answer back, and turns a failed
- * upstream call into a 502 problem. A body over 6 MiB is refused with a 413
- * problem before it is read whole. Changes (POST, PUT, PATCH, DELETE) have
- * already passed the CSRF checks in src/proxy.ts.
+ * upstream call into a 502 problem. An answer must start within 10 seconds
+ * and finish within them too, except an event stream, such as a cited
+ * answer, which runs for as long as it keeps sending (see fetchUpstream). A
+ * body over 6 MiB is refused with a 413 problem before it is read whole.
+ * Changes (POST, PUT, PATCH, DELETE) have already passed the CSRF checks in
+ * src/proxy.ts.
  */
 async function proxy(request: Request, { params }: ProxyContext): Promise<Response> {
   const { path } = await params;
@@ -76,16 +79,19 @@ async function proxy(request: Request, { params }: ProxyContext): Promise<Respon
   const { session, unusableCookie } = readRequestSession(request, secret);
 
   const send: SendWithToken = (accessToken) =>
-    fetch(upstreamUrl, {
-      method: request.method,
-      headers: upstreamHeaders(request.headers, accessToken),
-      body: body?.slice(0),
-      // A redirect is passed back to the browser, never followed to another server.
-      redirect: "manual",
-      cache: "no-store",
-      // Gives up when the browser goes away or the 10 s budget runs out, even mid-body.
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]),
-    });
+    fetchUpstream(
+      upstreamUrl,
+      {
+        method: request.method,
+        headers: upstreamHeaders(request.headers, accessToken),
+        body: body?.slice(0),
+        // A redirect is passed back to the browser, never followed to another server.
+        redirect: "manual",
+        cache: "no-store",
+      },
+      // Gives up when the browser goes away, or when the API misses fetchUpstream's deadlines, even mid-body.
+      request.signal,
+    );
 
   try {
     const outcome = await sendAsViewer(session, send, request);

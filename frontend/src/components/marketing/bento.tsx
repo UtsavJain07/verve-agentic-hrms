@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   Banknote,
+  BookOpenCheck,
   Briefcase,
   CalendarDays,
   CircleCheck,
@@ -32,9 +33,9 @@ import { cn } from "@/lib/utils";
  * measured results arrive with the releases that measure them.
  *
  * The grid fills row by row, so the spans below are chosen to leave no empty
- * cell: at four columns the tiles cover 28 cells (Vera takes two by two), at
- * two columns 26 (single tiles come in pairs). A tile added or widened has to
- * keep both counts whole.
+ * cell: at four columns the tiles cover 32 cells (Policy answers and Vera
+ * take two by two each, side by side), at two columns 28 (single tiles come
+ * in pairs). A tile added or widened has to keep both counts whole.
  */
 
 interface LiveItem {
@@ -167,6 +168,12 @@ const COMING: readonly ComingItem[] = [
   },
 ];
 
+const POLICY_POINTS = [
+  "Every sentence cites the passage it rests on",
+  "Answers only from what each person may read",
+  "Says so plainly when no policy covers it",
+] as const;
+
 const VERA_POINTS = [
   "Proposes changes, never makes them alone",
   "Answers from your own policies, with sources",
@@ -239,6 +246,66 @@ function ComingTile({ item, stagger }: { item: ComingItem; stagger: number }) {
   );
 }
 
+/** Lines of an answer, each ending on a lapis citation tile. Decorative. */
+function CitedAnswerSketch() {
+  return (
+    <div aria-hidden className="my-auto hidden flex-col gap-3 py-6 lg:flex">
+      {["w-11/12", "w-8/12", "w-10/12", "w-6/12"].map((width) => (
+        <span key={width} className="flex items-center gap-2">
+          <span className={cn("h-2 rounded-chip bg-grout-strong", width)} />
+          <span className="size-3 shrink-0 rounded-[3px] bg-lapis shadow-[0_0_12px_var(--lapis-glow)]" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Policy answers, lit and as big as Vera beside it: lapis, since the answers come from the AI. */
+function PolicyAnswersTile({ stagger }: { stagger: number }) {
+  return (
+    <li className="reveal-on-scroll sm:col-span-2 lg:row-span-2" style={{ "--stagger": stagger }}>
+      <Tile accent="lapis" className="h-full">
+        <TileHeader
+          icon={
+            <span className="grid size-10 place-items-center rounded-tile border border-grout bg-surface-2 text-fg">
+              <BookOpenCheck aria-hidden className="size-5" strokeWidth={1.75} />
+            </span>
+          }
+          badge={
+            <Badge tone="success">
+              <CircleCheck aria-hidden />
+              Live
+            </Badge>
+          }
+        />
+        <h3 className="mt-6 text-2xl text-fg">Policy answers</h3>
+        <p className="mt-3 max-w-md text-base text-fg-muted">
+          Ask about leave, travel or any other policy and get a short answer in plain words, with its sources. Open a source and the
+          sentence it rests on is marked in the policy itself.
+        </p>
+        <CitedAnswerSketch />
+        <ul className="mt-auto flex flex-col gap-2.5 pt-8 text-md text-fg">
+          {POLICY_POINTS.map((point) => (
+            <li key={point} className="flex items-center gap-3">
+              <span aria-hidden className="size-1.5 shrink-0 rotate-45 rounded-[1px] bg-lapis" />
+              {point}
+            </li>
+          ))}
+        </ul>
+        <div className="pt-5">
+          <Link
+            href="/app/knowledge"
+            className="inline-flex items-center gap-1.5 rounded-tile text-md font-medium text-fg after:absolute after:inset-0 after:rounded-card hover:text-terracotta"
+          >
+            Read the policies
+            <ArrowRight aria-hidden className="size-4" />
+          </Link>
+        </div>
+      </Tile>
+    </li>
+  );
+}
+
 /** The glyph with only the agent's tile laid: the rest of the whole is still to come. Decorative. */
 function VeraGlyph() {
   return (
@@ -306,9 +373,10 @@ export function Bento() {
         {LIVE.map((item, index) => (
           <LiveTile key={item.title} item={item} stagger={index} />
         ))}
-        <VeraTile stagger={LIVE.length} />
+        <PolicyAnswersTile stagger={LIVE.length} />
+        <VeraTile stagger={LIVE.length + 1} />
         {COMING.map((item, index) => (
-          <ComingTile key={item.title} item={item} stagger={LIVE.length + 1 + index} />
+          <ComingTile key={item.title} item={item} stagger={LIVE.length + 2 + index} />
         ))}
       </ul>
     </section>

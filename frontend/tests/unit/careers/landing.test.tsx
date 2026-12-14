@@ -66,14 +66,15 @@ function titleOf(tile: Element): string {
 }
 
 describe("the landing page's bento", () => {
-  it("lights Recruiting and Onboarding, each leading to its pages", () => {
+  it("lights Recruiting, Onboarding and Policy answers, each leading to its pages", () => {
     const tiles = bentoTiles() as HTMLElement[];
     const lit = tiles.filter((tile) => within(tile).queryByText("Live"));
-    expect(lit.map(titleOf).slice(-2)).toEqual(["Recruiting", "Onboarding"]);
+    expect(lit.map(titleOf).slice(-3)).toEqual(["Recruiting", "Onboarding", "Policy answers"]);
 
-    const [recruiting, onboarding] = lit.slice(-2);
+    const [recruiting, onboarding, policies] = lit.slice(-3);
     expect(within(recruiting!).getByRole("link", { name: "See the open jobs" }).getAttribute("href")).toBe("/careers");
     expect(within(onboarding!).getByRole("link", { name: "Follow a checklist" }).getAttribute("href")).toBe("/app/onboarding");
+    expect(within(policies!).getByRole("link", { name: "Read the policies" }).getAttribute("href")).toBe("/app/knowledge");
   });
 
   it("keeps the MCP server, VerveBench and Vera outlined, with nothing to open yet", () => {
@@ -87,8 +88,8 @@ describe("the landing page's bento", () => {
   });
 
   it.each([
-    [2, 26],
-    [4, 28],
+    [2, 28],
+    [4, 32],
   ] as const)("leaves no empty cell at %i columns", (width, cells) => {
     const rows = place(bentoTiles().map((tile) => spanAt(tile, width)), width);
 

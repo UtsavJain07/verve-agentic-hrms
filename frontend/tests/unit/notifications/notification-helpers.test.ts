@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { queryKeys } from "@/lib/api/query-keys";
-import { TOPICS, parsePayrollProgress, parseStreamNotification } from "@/lib/notifications/events";
+import { TOPICS, parseKnowledgeProgress, parsePayrollProgress, parseStreamNotification } from "@/lib/notifications/events";
 import { formatRelativeTime } from "@/lib/notifications/format";
-import { RESYNC_KEYS, invalidationsFor, payrollProgressInvalidation } from "@/lib/notifications/invalidation";
+import { RESYNC_KEYS, invalidationsFor, knowledgeProgressInvalidation, payrollProgressInvalidation } from "@/lib/notifications/invalidation";
 import { TOPIC_LABELS } from "@/lib/notifications/topics";
 import { badgeText, useNotificationStore } from "@/lib/notifications/unread-store";
 
@@ -31,8 +31,8 @@ describe("stream events", () => {
   it("include hiring and onboarding news", () => {
     const received = { ...EVENT, kind: "application.received", title: "Asha Rao applied for Senior Backend Engineer" };
     expect(parseStreamNotification(JSON.stringify(received))).toEqual(received);
-    expect(TOPICS).toHaveLength(30);
-    expect(TOPICS.slice(-12)).toEqual([
+    expect(TOPICS).toHaveLength(32);
+    expect(TOPICS.slice(-14, -2)).toEqual([
       "requisition.requested",
       "requisition.decided",
       "application.received",
@@ -48,6 +48,17 @@ describe("stream events", () => {
     ]);
   });
 
+  it("include news of a policy that was read, which links to its version", () => {
+    const ingested = {
+      ...EVENT,
+      kind: "document.ingested",
+      title: "Volunteering leave v1 is ready to publish (6 passages)",
+      link: "/app/knowledge/d1?version=v1",
+    };
+    expect(parseStreamNotification(JSON.stringify(ingested))).toEqual(ingested);
+    expect(TOPICS.slice(-2)).toEqual(["document.uploaded", "document.ingested"]);
+  });
+
   it("each have words for every kind", () => {
     for (const topic of TOPICS) {
       expect(TOPIC_LABELS[topic]).toMatch(/^[A-Z]/);
@@ -59,6 +70,14 @@ describe("stream events", () => {
     expect(parsePayrollProgress(JSON.stringify({ run_id: "r1" }))).toEqual({ run_id: "r1" });
     expect(parsePayrollProgress(JSON.stringify({ run: "r1" }))).toBeNull();
     expect(parsePayrollProgress("not json")).toBeNull();
+  });
+
+  it("read a policy version's progress as its id only", () => {
+    expect(parseKnowledgeProgress(JSON.stringify({ version_id: "v1" }))).toEqual({ version_id: "v1" });
+    expect(parseKnowledgeProgress(JSON.stringify({ version_id: "v1", stage: "chunking" }))).toEqual({ version_id: "v1" });
+    expect(parseKnowledgeProgress(JSON.stringify({ run_id: "v1" }))).toBeNull();
+    expect(parseKnowledgeProgress(JSON.stringify({ version_id: 7 }))).toBeNull();
+    expect(parseKnowledgeProgress("not json")).toBeNull();
   });
 });
 
@@ -154,6 +173,25 @@ describe("what a notification makes stale", () => {
     expect(invalidationsFor("resume.uploaded")).toEqual([queryKeys.notifications.all]);
   });
 
+  it("refreshes the library and the versions once a policy is read, and nothing when it is uploaded", () => {
+    expect(invalidationsFor("document.ingested")).toEqual([
+      queryKeys.notifications.all,
+      queryKeys.knowledge.allDocuments,
+      queryKeys.knowledge.allVersions,
+    ]);
+    expect(invalidationsFor("document.uploaded")).toEqual([queryKeys.notifications.all]);
+  });
+
+  it("covers each group of policy data with one key", () => {
+    const { knowledge } = queryKeys;
+    expectWithin(knowledge.allDocuments, knowledge.documents({ category: "leave", include: "drafts" }), knowledge.document("d1"));
+    expectWithin(knowledge.allVersions, knowledge.version("v1"), knowledge.versionContent("v1"), knowledge.versionChunks("v1"));
+    expectWithin(knowledge.version("v1"), knowledge.versionContent("v1"), knowledge.versionChunks("v1"));
+    expectWithin(knowledge.all, knowledge.allDocuments, knowledge.allVersions, knowledge.answer("a1"), knowledge.search("sick leave"));
+    // A document's key never covers a version's: they are refreshed apart.
+    expect(knowledge.version("v1").slice(0, knowledge.allDocuments.length)).not.toEqual(knowledge.allDocuments);
+  });
+
   it("covers each group of hiring and onboarding data with one key", () => {
     const { recruiting, onboarding } = queryKeys;
     expectWithin(recruiting.allRequisitions, recruiting.requisitions({ status: "open" }), recruiting.requisition("r1"));
@@ -175,6 +213,13 @@ describe("what a notification makes stale", () => {
     expect(queryKeys.payroll.run("r2")).not.toEqual(run);
   });
 
+  it("refreshes a policy version, with its text and passages, as it is read", () => {
+    const version = knowledgeProgressInvalidation("v1");
+    expect(version).toEqual(queryKeys.knowledge.version("v1"));
+    expectWithin(version, queryKeys.knowledge.versionContent("v1"), queryKeys.knowledge.versionChunks("v1"));
+    expect(queryKeys.knowledge.versionChunks("v2").slice(0, version.length)).not.toEqual(version);
+  });
+
   it("refreshes everything that may have changed after a reconnection", () => {
     expect(RESYNC_KEYS).toEqual([
       queryKeys.notifications.all,
@@ -189,7 +234,11 @@ describe("what a notification makes stale", () => {
       queryKeys.announcements.all,
       queryKeys.recruiting.all,
       queryKeys.onboarding.all,
+      queryKeys.knowledge.allDocuments,
+      queryKeys.knowledge.allVersions,
     ]);
+    // A search spends model calls: it runs again only when the person asks.
+    expect(RESYNC_KEYS).not.toContainEqual(queryKeys.knowledge.all);
   });
 });
 

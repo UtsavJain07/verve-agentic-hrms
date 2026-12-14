@@ -72,6 +72,13 @@ export interface ChecklistsParams {
   department_id?: string;
 }
 
+/** The filters of the policy library: a category, words of the title, and drafts or archived policies for their managers. */
+export interface DocumentsParams {
+  category?: string;
+  q?: string;
+  include?: "drafts" | "archived";
+}
+
 export const queryKeys = {
   people: {
     all: ["people"] as const,
@@ -197,5 +204,27 @@ export const queryKeys = {
     /** The signed-in person's open tasks, their groups' tasks included. */
     myTasks: ["onboarding", "tasks", "mine"] as const,
     templates: ["onboarding", "templates"] as const,
+  },
+  /** Policies, grouped like recruiting: one prefix (allDocuments, say) refreshes a whole group. */
+  knowledge: {
+    all: ["knowledge"] as const,
+    /** Every policy list and policy, to refresh them together. */
+    allDocuments: ["knowledge", "documents"] as const,
+    documents: (params: DocumentsParams) => ["knowledge", "documents", "list", params] as const,
+    document: (id: string) => ["knowledge", "documents", "detail", id] as const,
+    /** Every version, with its text and passages, to refresh them together. */
+    allVersions: ["knowledge", "versions"] as const,
+    /** A version, and below it its text and its passages, so refetching the version refreshes them too. */
+    version: (id: string) => ["knowledge", "versions", id] as const,
+    versionContent: (id: string) => ["knowledge", "versions", id, "content"] as const,
+    versionChunks: (id: string) => ["knowledge", "versions", id, "chunks"] as const,
+    /** An answer given earlier, read back by its id. */
+    answer: (id: string) => ["knowledge", "answers", id] as const,
+    /** The search playground's account of how one question was searched. */
+    search: (q: string) => ["knowledge", "search", q] as const,
+  },
+  ai: {
+    /** Today's model calls against their free limits, for the AI usage card. */
+    usage: ["ai", "usage"] as const,
   },
 } as const;

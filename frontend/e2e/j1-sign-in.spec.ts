@@ -16,13 +16,13 @@ const TIME_LINKS_FOR_APPROVERS = [...TIME_LINKS, "Approvals"];
 const ROLES: ReadonlyArray<{ persona: Persona; role: string; timeLinks: string[]; adminLinks: string[] }> = [
   { persona: "priya", role: "Employee", timeLinks: TIME_LINKS, adminLinks: [] },
   { persona: "arjun", role: "Manager", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: [] },
-  { persona: "meera", role: "HR", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: ["Audit log"] },
-  { persona: "rohan", role: "HR", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: ["Audit log"] },
+  { persona: "meera", role: "HR", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: ["Audit log", "AI usage"] },
+  { persona: "rohan", role: "HR", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: ["Audit log", "AI usage"] },
   {
     persona: "kabir",
     role: "Admin",
     timeLinks: TIME_LINKS_FOR_APPROVERS,
-    adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs"],
+    adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"],
   },
 ];
 

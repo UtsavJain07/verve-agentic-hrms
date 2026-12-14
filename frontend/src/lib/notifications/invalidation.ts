@@ -64,6 +64,11 @@ const STALE_AFTER: Record<Topic, readonly QueryKey[]> = {
   ],
   "checklist.created": CHECKLIST,
   "checklist.task_overdue": CHECKLIST,
+  // Only starts reading the policy: it never arrives as a notification.
+  "document.uploaded": [],
+  // The library shows whether a draft is ready. The notification names its version only in its
+  // link, so every version is marked stale and the one on screen fetches again.
+  "document.ingested": [queryKeys.knowledge.allDocuments, queryKeys.knowledge.allVersions],
 };
 
 /** The query keys to refetch after a notification of `kind`; the notification list itself always. */
@@ -73,7 +78,7 @@ export function invalidationsFor(kind: Topic): QueryKey[] {
 
 /**
  * After a reconnection, anything could have changed while the stream was
- * away, a payroll run's progress included.
+ * away, a payroll run's or a policy version's progress included.
  */
 export const RESYNC_KEYS: readonly QueryKey[] = [
   queryKeys.notifications.all,
@@ -88,9 +93,17 @@ export const RESYNC_KEYS: readonly QueryKey[] = [
   queryKeys.announcements.all,
   queryKeys.recruiting.all,
   queryKeys.onboarding.all,
+  // Policies and their versions, but not the playground's searches: each search spends model calls.
+  queryKeys.knowledge.allDocuments,
+  queryKeys.knowledge.allVersions,
 ];
 
 /** The query key to refetch when a payroll run moves on: the run, with its summary and lists. */
 export function payrollProgressInvalidation(runId: string): QueryKey {
   return queryKeys.payroll.run(runId);
+}
+
+/** The query key to refetch when a policy version moves on: the version, with its text and passages. */
+export function knowledgeProgressInvalidation(versionId: string): QueryKey {
+  return queryKeys.knowledge.version(versionId);
 }

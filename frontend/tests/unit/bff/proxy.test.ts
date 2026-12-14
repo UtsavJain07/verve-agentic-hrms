@@ -1,11 +1,16 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   FORWARDED_REQUEST_HEADERS,
+  STREAM_IDLE_TIMEOUT_MS,
+  UPSTREAM_TIMEOUT_MS,
   buildUpstreamUrl,
+  endWhenIdle,
+  fetchUpstream,
   filterResponseHeaders,
   forwardRequestHeaders,
+  isEventStream,
   isSafeRawPath,
   isSafeSegment,
   problemResponse,
@@ -15,6 +20,45 @@ import {
 } from "@/lib/bff/proxy";
 
 const BASE = "http://api.internal:8000";
+
+/**
+ * A response body the test writes by hand, chunk by chunk. `state.cancelled`
+ * says whether the reader let it go.
+ */
+function upstreamBody() {
+  const encoder = new TextEncoder();
+  const state = { cancelled: false };
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start(started) {
+      controller = started;
+    },
+    cancel() {
+      state.cancelled = true;
+    },
+  });
+  return {
+    body,
+    state,
+    send: (text: string) => controller?.enqueue(encoder.encode(text)),
+    finish: () => controller?.close(),
+    fail: (error: unknown) => controller?.error(error),
+  };
+}
+
+/** Everything `stream` sends, as text, once it ends; rejects with the stream's own error. */
+async function readText(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return text + decoder.decode();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
 
 describe("resolveApiBaseUrl", () => {
   it("defaults to the local API", () => {
@@ -153,6 +197,23 @@ describe("filterResponseHeaders", () => {
   });
 });
 
+describe("isEventStream", () => {
+  it.each(["text/event-stream", "text/event-stream; charset=utf-8", "Text/Event-Stream", " text/event-stream ;charset=utf-8"])(
+    "recognises %j",
+    (contentType) => {
+      expect(isEventStream(new Headers({ "content-type": contentType }))).toBe(true);
+    },
+  );
+
+  it.each(["application/json", "application/problem+json", "text/event-streams", "text/plain; text/event-stream"])("does not take %j for one", (contentType) => {
+    expect(isEventStream(new Headers({ "content-type": contentType }))).toBe(false);
+  });
+
+  it("does not take an answer without a type for one", () => {
+    expect(isEventStream(new Headers())).toBe(false);
+  });
+});
+
 describe("relayResponse", () => {
   it("passes the status, filtered headers and body through", async () => {
     const upstream = new Response(JSON.stringify({ status: "not_ready" }), {
@@ -169,6 +230,230 @@ describe("relayResponse", () => {
     const relayed = relayResponse(new Response(null, { status: 204 }));
     expect(relayed.status).toBe(204);
     expect(await relayed.text()).toBe("");
+  });
+
+  it("keeps compression and proxy buffers away from an event stream", async () => {
+    const upstream = new Response("event: retrieval\ndata: {}\n\n", {
+      headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" },
+    });
+    const relayed = relayResponse(upstream);
+    expect(relayed.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+    expect(relayed.headers.get("cache-control")).toBe("no-store, no-transform");
+    expect(relayed.headers.get("x-accel-buffering")).toBe("no");
+    expect(await relayed.text()).toBe("event: retrieval\ndata: {}\n\n");
+  });
+
+  it("leaves the caching headers of other answers as the API set them", () => {
+    const relayed = relayResponse(Response.json({}, { headers: { "cache-control": "private, max-age=60" } }));
+    expect(relayed.headers.get("cache-control")).toBe("private, max-age=60");
+    expect(relayed.headers.get("x-accel-buffering")).toBeNull();
+  });
+});
+
+describe("endWhenIdle", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("passes every chunk on in order, ends with the upstream and leaves no timer behind", async () => {
+    const upstream = upstreamBody();
+    const text = readText(endWhenIdle(upstream.body, 30_000));
+
+    upstream.send("event: retrieval\n\n");
+    upstream.send("event: answer.completed\n\n");
+    upstream.finish();
+
+    expect(await text).toBe("event: retrieval\n\nevent: answer.completed\n\n");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps a stream open for as long as it keeps sending, however long that is", async () => {
+    const upstream = upstreamBody();
+    const text = readText(endWhenIdle(upstream.body, 30_000));
+
+    // Two minutes in all, but never 30 seconds without a chunk.
+    for (let minute = 0; minute < 4; minute += 1) {
+      upstream.send(": ping\n\n");
+      await vi.advanceTimersByTimeAsync(29_999);
+    }
+    upstream.send("event: answer.completed\n\n");
+    upstream.finish();
+
+    expect(await text).toBe(`${": ping\n\n".repeat(4)}event: answer.completed\n\n`);
+    expect(upstream.state.cancelled).toBe(false);
+  });
+
+  it("ends a stream that goes quiet as a normal end, and lets the upstream go", async () => {
+    const upstream = upstreamBody();
+    const text = readText(endWhenIdle(upstream.body, 30_000));
+    upstream.send("event: retrieval\n\n");
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(upstream.state.cancelled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    // The reader gets what came before the silence, and then the end, not an error.
+    expect(await text).toBe("event: retrieval\n\n");
+    expect(upstream.state.cancelled).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ends a stream that never sends anything", async () => {
+    const upstream = upstreamBody();
+    const text = readText(endWhenIdle(upstream.body));
+
+    await vi.advanceTimersByTimeAsync(STREAM_IDLE_TIMEOUT_MS);
+
+    expect(await text).toBe("");
+    expect(upstream.state.cancelled).toBe(true);
+  });
+
+  it("lets the upstream go, and stops its timer, when the reader goes away", async () => {
+    const upstream = upstreamBody();
+    const stream = endWhenIdle(upstream.body, 30_000);
+
+    await stream.cancel("The browser went away.");
+
+    expect(upstream.state.cancelled).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("passes on an upstream that breaks off", async () => {
+    const upstream = upstreamBody();
+    const text = readText(endWhenIdle(upstream.body, 30_000));
+    upstream.send("event: retrieval\n\n");
+
+    upstream.fail(new TypeError("terminated"));
+
+    await expect(text).rejects.toThrow("terminated");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("fetchUpstream", () => {
+  const URL = `${BASE}/api/v1/knowledge/ask`;
+  const fetchMock = vi.fn<typeof fetch>();
+
+  /**
+   * Has the fake API answer at once with `contentType` and a body the test
+   * writes; like a real fetch, an abort breaks the body off. `signal()` is
+   * the signal the call was made with.
+   */
+  function apiAnswering(contentType: string) {
+    const upstream = upstreamBody();
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation((_url, init) => {
+      signal = init?.signal ?? undefined;
+      signal?.addEventListener("abort", () => upstream.fail(signal?.reason));
+      return Promise.resolve(new Response(upstream.body, { headers: { "content-type": contentType } }));
+    });
+    return { upstream, signal: () => signal };
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fetchMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("passes the request on, with a signal of its own", async () => {
+    const api = apiAnswering("application/json");
+
+    await fetchUpstream(URL, { method: "POST", body: "{}", redirect: "manual" }, new AbortController().signal);
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(URL);
+    expect(init).toMatchObject({ method: "POST", body: "{}", redirect: "manual" });
+    expect(api.signal()).toBeInstanceOf(AbortSignal);
+  });
+
+  it("gives up on an answer that has not started within 10 seconds", async () => {
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+
+    const failed = expect(fetchUpstream(URL, {}, new AbortController().signal)).rejects.toMatchObject({ name: "TimeoutError" });
+    await vi.advanceTimersByTimeAsync(UPSTREAM_TIMEOUT_MS);
+
+    await failed;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("holds any other answer to the 10 seconds, body included", async () => {
+    const api = apiAnswering("application/json");
+    const response = await fetchUpstream(URL, {}, new AbortController().signal);
+    api.upstream.send('{"items": [');
+    const body = expect(response.text()).rejects.toMatchObject({ name: "TimeoutError" });
+
+    await vi.advanceTimersByTimeAsync(UPSTREAM_TIMEOUT_MS - 1);
+    expect(api.signal()?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(api.signal()?.aborted).toBe(true);
+    await body;
+  });
+
+  it("frees an event stream from the 10 seconds once it starts, for as long as it keeps sending", async () => {
+    const api = apiAnswering("text/event-stream; charset=utf-8");
+    const response = await fetchUpstream(URL, {}, new AbortController().signal);
+    const text = readText(response.body!);
+
+    // A minute of answer: a sentence or a ping every 20 seconds.
+    for (let sentence = 0; sentence < 3; sentence += 1) {
+      api.upstream.send(`event: answer.delta\ndata: {"index": ${sentence}}\n\n`);
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    expect(api.signal()?.aborted).toBe(false);
+    api.upstream.send("event: answer.completed\n\n");
+    api.upstream.finish();
+
+    expect(await text).toContain("event: answer.completed");
+    expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("cuts an event stream after 30 seconds of quiet, and the reader sees it end", async () => {
+    const api = apiAnswering("text/event-stream");
+    const response = await fetchUpstream(URL, {}, new AbortController().signal);
+    const text = readText(response.body!);
+    api.upstream.send("event: retrieval\n\n");
+
+    await vi.advanceTimersByTimeAsync(STREAM_IDLE_TIMEOUT_MS);
+
+    expect(await text).toBe("event: retrieval\n\n");
+    expect(api.upstream.state.cancelled).toBe(true);
+  });
+
+  it("gives up on an event stream when the caller goes away", async () => {
+    const api = apiAnswering("text/event-stream");
+    const browser = new AbortController();
+    const response = await fetchUpstream(URL, {}, browser.signal);
+    const text = readText(response.body!);
+
+    browser.abort(new DOMException("The browser went away.", "AbortError"));
+
+    expect(api.signal()?.aborted).toBe(true);
+    await expect(text).rejects.toMatchObject({ name: "AbortError" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("leaves no deadline behind when the API cannot be reached", async () => {
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+
+    await expect(fetchUpstream(URL, {}, new AbortController().signal)).rejects.toThrow("fetch failed");
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

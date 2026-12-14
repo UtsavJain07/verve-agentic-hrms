@@ -57,6 +57,18 @@ describe("the stream bus", () => {
     expect(error).toHaveBeenCalledWith(new Error("A page failed."));
   });
 
+  it("hands a policy version's progress only to whoever follows that event", () => {
+    const runs = follow();
+    const versions: string[] = [];
+    stops.push(subscribe("knowledge.progress", ({ version_id }) => versions.push(version_id)));
+
+    publish("knowledge.progress", { version_id: "v1" });
+    publish("payroll.progress", { run_id: "r1" });
+
+    expect(versions).toEqual(["v1"]);
+    expect(runs).toEqual(["r1"]);
+  });
+
   it("lets a mounted component follow events until it unmounts", () => {
     const seen: string[] = [];
     function RunProgress() {

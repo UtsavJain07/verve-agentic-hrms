@@ -1,0 +1,83 @@
+/* Small tiles flow down from a running stage to the next one. */
+.flowTile {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 2px;
+  background: var(--lapis);
+  opacity: 0;
+  animation: flow 1200ms linear infinite;
+  animation-delay: calc(var(--flow-index) * 400ms);
+}
+
+/* A running stage's tile breathes, so it reads as busy even when its counts hold still. */
+.running {
+  animation: breathe 1600ms ease-in-out infinite;
+}
+
+/* A count that changes slides up into place; with reduced motion it only fades. */
+.count {
+  animation: count-in var(--transition-duration-ui, 220ms) ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flowTile {
+    display: none;
+  }
+
+  .running {
+    animation: none;
+  }
+
+  .count {
+    animation-name: count-fade;
+  }
+}
+
+@keyframes flow {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(22px);
+    opacity: 0;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes count-in {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes count-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

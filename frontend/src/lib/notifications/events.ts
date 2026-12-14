@@ -10,8 +10,9 @@ import type { Topic } from "@/lib/api/types";
 
 /**
  * Every topic, in the API's order. Each is a kind of notification except
- * `payroll.compute_requested`, which only starts the payroll job, and
- * `resume.uploaded`, which only starts reading the resume's text.
+ * `payroll.compute_requested`, which only starts the payroll job,
+ * `resume.uploaded`, which only starts reading the resume's text, and
+ * `document.uploaded`, which only starts reading a policy.
  */
 export const TOPICS = [
   "leave.requested",
@@ -44,6 +45,8 @@ export const TOPICS = [
   "application.hired",
   "checklist.created",
   "checklist.task_overdue",
+  "document.uploaded",
+  "document.ingested",
 ] as const satisfies readonly Topic[];
 
 // Fails to compile when the API gains a kind this list does not have yet.
@@ -71,6 +74,14 @@ export const payrollProgressSchema = z.object({ run_id: z.string() });
 
 export type PayrollProgress = z.infer<typeof payrollProgressSchema>;
 
+/** The event that says a policy version moved on while it is read: parsed, cut into passages, embedded, indexed. */
+export const KNOWLEDGE_PROGRESS_EVENT = "knowledge.progress";
+
+/** The data of a `knowledge.progress` event: only the version's id; the page fetches the version itself. */
+export const knowledgeProgressSchema = z.object({ version_id: z.string() });
+
+export type KnowledgeProgress = z.infer<typeof knowledgeProgressSchema>;
+
 /** `data` read with `schema`, or null when it is not JSON of that shape. */
 function parseWith<T>(schema: z.ZodMiniType<T>, data: string): T | null {
   let value: unknown;
@@ -91,4 +102,9 @@ export function parseStreamNotification(data: string): StreamNotification | null
 /** The progress in a `payroll.progress` event's data, or null when the data is not one. */
 export function parsePayrollProgress(data: string): PayrollProgress | null {
   return parseWith(payrollProgressSchema, data);
+}
+
+/** The progress in a `knowledge.progress` event's data, or null when the data is not one. */
+export function parseKnowledgeProgress(data: string): KnowledgeProgress | null {
+  return parseWith(knowledgeProgressSchema, data);
 }

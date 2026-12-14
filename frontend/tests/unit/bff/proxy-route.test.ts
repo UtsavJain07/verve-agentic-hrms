@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DELETE, GET, POST, PUT } from "@/app/api/proxy/[...path]/route";
 import { PROBLEM_TYPES } from "@/lib/bff/problem-types";
-import { MAX_REQUEST_BODY_BYTES } from "@/lib/bff/proxy";
+import { MAX_REQUEST_BODY_BYTES, STREAM_IDLE_TIMEOUT_MS, UPSTREAM_TIMEOUT_MS } from "@/lib/bff/proxy";
 import { unsealSession } from "@/lib/server/session";
 
 import {
@@ -203,6 +203,95 @@ describe("API proxy route: the size of a body", () => {
     expect(forwarded.byteLength).toBe(size);
     expect(forwarded.every((byte) => byte === 0x61)).toBe(true);
     expect(response.status).toBe(202);
+  });
+});
+
+describe("API proxy route: slow answers and event streams", () => {
+  const ASK_URL = "http://localhost:3000/api/proxy/knowledge/ask";
+
+  /** A question as the Ask policies panel sends it. */
+  function ask(): Promise<Response> {
+    return call(POST, ["knowledge", "ask"], ASK_URL, {
+      method: "POST",
+      headers: { cookie: cookieHeader(session()), "content-type": "application/json", accept: "text/event-stream" },
+      body: JSON.stringify({ question: "Can I carry forward unused sick leave?", history: [] }),
+    });
+  }
+
+  /** The API answers at once with an event stream the test writes by hand. */
+  function streamingApi() {
+    const encoder = new TextEncoder();
+    const upstream = { cancelled: false };
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start(started) {
+        controller = started;
+      },
+      cancel() {
+        upstream.cancelled = true;
+      },
+    });
+    fetchMock.mockResolvedValue(
+      new Response(body, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" } }),
+    );
+    return {
+      upstream,
+      send: (text: string) => controller?.enqueue(encoder.encode(text)),
+      finish: () => controller?.close(),
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout"] });
+  });
+
+  it("still answers 502 when the API has not started answering within 10 seconds", async () => {
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+
+    const pending = call(GET, ["meta"], "http://localhost:3000/api/proxy/meta");
+    await vi.advanceTimersByTimeAsync(UPSTREAM_TIMEOUT_MS);
+
+    const response = await pending;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ type: PROBLEM_TYPES.upstreamUnavailable });
+  });
+
+  it("relays a cited answer as it is written, past 10 seconds, with compression kept off", async () => {
+    const api = streamingApi();
+
+    const response = await ask();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("no-store, no-transform");
+    expect(response.headers.get("x-accel-buffering")).toBe("no");
+    const text = response.text();
+
+    api.send("event: retrieval\ndata: {}\n\n");
+    await vi.advanceTimersByTimeAsync(15_000);
+    api.send(": ping\n\n");
+    await vi.advanceTimersByTimeAsync(15_000);
+    api.send("event: answer.completed\ndata: {}\n\n");
+    api.finish();
+
+    expect(await text).toBe("event: retrieval\ndata: {}\n\n: ping\n\nevent: answer.completed\ndata: {}\n\n");
+    expect(api.upstream.cancelled).toBe(false);
+  });
+
+  it("ends a stream that goes quiet for 30 seconds: the browser sees it end, and the API's stream is let go", async () => {
+    const api = streamingApi();
+
+    const response = await ask();
+    const text = response.text();
+    api.send("event: retrieval\ndata: {}\n\n");
+    await vi.advanceTimersByTimeAsync(STREAM_IDLE_TIMEOUT_MS);
+
+    expect(await text).toBe("event: retrieval\ndata: {}\n\n");
+    expect(api.upstream.cancelled).toBe(true);
   });
 });
 

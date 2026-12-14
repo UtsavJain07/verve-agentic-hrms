@@ -21,6 +21,7 @@ export const META: MetaResponse = {
   commit: "0123456789abcdef0123456789abcdef01234567",
   profile: "dev",
   llm_mode: "live",
+  ai: { mode: "live", record_source: "live", reranker_enabled: true },
   api_version: "v1",
   clock: { frozen: false, now: "2026-12-10T04:30:05Z", today: "2026-12-10", timezone: "Asia/Kolkata" },
 };
