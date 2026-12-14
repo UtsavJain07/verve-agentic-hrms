@@ -24,6 +24,7 @@ from testcontainers.community.redis import RedisContainer
 from testcontainers.core.config import testcontainers_config
 
 from testkit import AppRunner, LogCapture, SettingsMaker, bearer
+from testkit.ai import fake_gateway
 from testkit.databases import (
     Database,
     Roles,
@@ -44,7 +45,7 @@ from verve.ops.migrations import run_migrations
 from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE
 from verve.seed.store import seed_database
 
-POSTGRES_IMAGE: Final = "pgvector/pgvector:pg18"
+POSTGRES_IMAGE: Final = "pgvector/pgvector:0.8.7-pg18"
 # The seeded history leads up to the frozen clock's anchor, "today" in every test.
 COMPANY_ANCHOR: Final = load_anchor_date(
     Path(__file__).resolve().parents[3] / "evals" / "anchor.yaml"
@@ -131,12 +132,19 @@ def restore_role_passwords(admin_url: str, roles: Roles) -> Iterator[None]:
 
 @pytest.fixture(scope="session")
 def company_template(admin_url: str, roles: Roles) -> Iterator[Database]:
-    """A migrated database holding the seeded demo company. Tests use copies, never this."""
+    """A migrated database holding the seeded demo company. Tests use copies, never this.
+
+    Its policy library is embedded on the fake provider, as every test's gateway is.
+    """
     template = create_database(admin_url, roles)
     run_migrations(template.owner_url)
     asyncio.run(
         seed_database(
-            template.owner_url, seed=DEFAULT_SEED, size=DEFAULT_SIZE, anchor=COMPANY_ANCHOR
+            template.owner_url,
+            seed=DEFAULT_SEED,
+            size=DEFAULT_SIZE,
+            anchor=COMPANY_ANCHOR,
+            gateway=fake_gateway(),
         )
     )
     yield template
