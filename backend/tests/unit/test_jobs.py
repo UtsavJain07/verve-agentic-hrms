@@ -17,18 +17,23 @@ import pytest
 from procrastinate import testing
 
 from testkit import LogCapture
+from testkit.ai import fake_gateway
+from verve.ai.llm import Gateway
 from verve.core.config import AppProfile, WorkerSettings
 from verve.jobs import app as jobs_app
 from verve.jobs import relay as relay_module
 from verve.jobs import schedules
+from verve.jobs import worker as worker_module
 from verve.jobs.app import (
     CONSUMER_TASKS,
     EVENTS_QUEUE,
+    KNOWLEDGE_INGEST_TASK,
     PAYROLL_COMPUTE_TASK,
     RESUME_EXTRACT_TASK,
     RETRY_STALLED_TASK,
     SCHEDULE_QUEUE,
     SCHEDULES,
+    knowledge_ingest_task,
     make_job_app,
     payroll_compute_task,
     periodic_task,
@@ -44,6 +49,7 @@ from verve.jobs.worker import WorkerStartupError, load_rules, run_worker
 from verve.modules.events.models import Topic
 from verve.modules.events.service import NOTIFIED_TOPICS, Consumer, consumers_of
 from verve.modules.files.storage import PostgresStorage
+from verve.modules.knowledge import ingest
 from verve.modules.payroll import compute
 from verve.modules.payroll.rules import load_rules_dir
 from verve.modules.recruiting import resumes
@@ -51,7 +57,11 @@ from verve.modules.recruiting import resumes
 # 00:05 in Kolkata on 1 November is 18:35 UTC on 31 October.
 JUST_AFTER_MIDNIGHT: Final = datetime(2026, 10, 31, 18, 35, tzinfo=UTC)
 # The topics that only start a job, and that nobody hears of.
-INTERNAL_TOPICS: Final = {Topic.PAYROLL_COMPUTE_REQUESTED, Topic.RESUME_UPLOADED}
+INTERNAL_TOPICS: Final = {
+    Topic.PAYROLL_COMPUTE_REQUESTED,
+    Topic.RESUME_UPLOADED,
+    Topic.DOCUMENT_UPLOADED,
+}
 
 
 def test_periodic_jobs_work_on_the_company_date_of_their_scheduled_time() -> None:
@@ -83,6 +93,32 @@ def test_uploaded_resumes_go_to_the_extraction_job_only() -> None:
     assert consumers_of(Topic.RESUME_UPLOADED) == (Consumer.RESUME_EXTRACT,)
     assert CONSUMER_TASKS[Consumer.RESUME_EXTRACT] == RESUME_EXTRACT_TASK == "verve.resume_extract"
     assert Topic.RESUME_UPLOADED not in NOTIFIED_TOPICS
+
+
+def test_uploaded_documents_go_to_the_ingestion_job_only() -> None:
+    assert consumers_of(Topic.DOCUMENT_UPLOADED) == (Consumer.KNOWLEDGE_INGEST,)
+    assert (
+        CONSUMER_TASKS[Consumer.KNOWLEDGE_INGEST]
+        == KNOWLEDGE_INGEST_TASK
+        == "verve.knowledge_ingest"
+    )
+    assert Topic.DOCUMENT_UPLOADED not in NOTIFIED_TOPICS
+    # The uploader hears that the version was ingested, by notification and email.
+    assert consumers_of(Topic.DOCUMENT_INGESTED) == (Consumer.NOTIFY, Consumer.EMAIL)
+
+
+def test_there_are_32_topics_and_29_kinds_of_notification() -> None:
+    assert (len(Topic), len(NOTIFIED_TOPICS)) == (32, 29)
+
+
+def test_policy_passages_are_embedded_every_ten_minutes_and_versions_superseded_nightly() -> None:
+    by_name = {schedule.name: schedule for schedule in SCHEDULES}
+
+    assert by_name["verve.knowledge_embed"].cron == "*/10 * * * *"
+    assert by_name["verve.knowledge_embed"].run is schedules.embed_knowledge
+    # 18:55 UTC is 00:25 in Kolkata.
+    assert by_name["verve.knowledge_supersede"].cron == "55 18 * * *"
+    assert by_name["verve.knowledge_supersede"].run is schedules.supersede_knowledge
 
 
 def test_announcements_are_published_every_five_minutes() -> None:
@@ -190,6 +226,63 @@ async def test_the_resume_task_hands_the_event_to_the_extraction_job(
     assert seen == [(deps, event_id)]
 
 
+async def test_the_ingestion_task_hands_the_event_to_the_ingestion_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def run(deps: Any, event_id: uuid.UUID) -> None:
+        seen.append((deps, event_id))
+
+    deps, event_id = object(), uuid.uuid4()
+    context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
+    monkeypatch.setattr(ingest, "run", run)
+    monkeypatch.setattr(
+        jobs_app, "deps_of", lambda job_context: job_context.additional_context[DEPS_KEY]
+    )
+
+    await knowledge_ingest_task(context, str(event_id))
+
+    assert seen == [(deps, event_id)]
+
+
+async def test_the_embedding_job_hands_its_scheduled_time_to_the_ingestion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def embed_pending(deps: Any, when: datetime) -> int:
+        seen.append((deps, when))
+        return 7
+
+    monkeypatch.setattr(ingest, "embed_pending", embed_pending)
+    deps: Any = object()
+
+    assert await schedules.embed_knowledge(deps, JUST_AFTER_MIDNIGHT) == 7
+    assert seen == [(deps, JUST_AFTER_MIDNIGHT)]
+
+
+async def test_the_supersede_job_works_on_the_company_date_of_its_scheduled_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def apply_effective(session: Any, today: date) -> int:
+        seen.append((session, today))
+        return 2
+
+    @contextlib.asynccontextmanager
+    async def system(deps: Any, reason: str) -> Any:
+        yield (deps, reason)
+
+    monkeypatch.setattr(schedules, "apply_effective", apply_effective)
+    monkeypatch.setattr(schedules, "_system", system)
+    deps: Any = object()
+
+    assert await schedules.supersede_knowledge(deps, JUST_AFTER_MIDNIGHT) == 2
+    assert seen == [((deps, "knowledge_supersede"), date(2026, 11, 1))]
+
+
 async def test_the_publisher_publishes_what_is_due_at_its_scheduled_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -269,7 +362,7 @@ async def test_the_prune_also_removes_files_nothing_has_pointed_to_for_a_day(
 
     pruned = await schedules.prune(object(), JUST_AFTER_MIDNIGHT)  # type: ignore[arg-type]
 
-    assert pruned == Pruned(idempotency_keys=1, events=2, jobs=1, files=4)
+    assert pruned == Pruned(idempotency_keys=1, events=2, jobs=1, files=4, llm_calls=1)
     assert seen == [(PostgresStorage, session, JUST_AFTER_MIDNIGHT - timedelta(days=1))]
 
 
@@ -437,7 +530,74 @@ def test_job_dependencies_are_found_in_the_job_context(tmp_path: Path) -> None:
         broker=None,  # type: ignore[arg-type]
         clock=None,  # type: ignore[arg-type]
         payroll_rules=load_rules_dir(tmp_path),
+        gateway=fake_gateway(),
     )
     context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
 
     assert jobs_app.deps_of(context) is deps
+
+
+class StartedQueue:
+    """Stands for the job queue: opens at once, and its worker returns as soon as it starts."""
+
+    def __init__(self) -> None:
+        self.runs: list[dict[str, Any]] = []
+
+    def open_async(self) -> contextlib.nullcontext[None]:
+        return contextlib.nullcontext()
+
+    async def run_worker_async(self, **options: Any) -> None:
+        self.runs.append(options)
+
+
+class IdleRelay:
+    """Stands for the relay: waits until the worker stops it."""
+
+    def __init__(self, *_: object, **__: object) -> None:
+        pass
+
+    async def run(self, stop: asyncio.Event) -> None:
+        await stop.wait()
+
+
+async def test_the_worker_hands_its_jobs_a_gateway_and_closes_it_when_it_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, queue = Gateway.fake(), StartedQueue()
+    closed: list[bool] = []
+    built: list[tuple[WorkerSettings, dict[str, Any]]] = []
+    periodic: list[bool] = []
+
+    async def close() -> None:
+        closed.append(True)
+
+    def from_settings(settings: WorkerSettings, **parts: Any) -> Gateway:
+        built.append((settings, parts))
+        return gateway
+
+    def job_app(url: str, *, max_size: int, scheduled: bool = True) -> Any:  # noqa: ARG001
+        periodic.append(scheduled)
+        return queue
+
+    async def safe_roles(settings: WorkerSettings) -> None:
+        pass
+
+    monkeypatch.setattr(gateway, "aclose", close)
+    monkeypatch.setattr(worker_module, "gateway_from_settings", from_settings)
+    monkeypatch.setattr(worker_module, "make_job_app", job_app)
+    monkeypatch.setattr(worker_module, "refuse_unsafe_roles", safe_roles)
+    monkeypatch.setattr(worker_module, "Relay", IdleRelay)
+    settings = worker_settings()
+
+    await run_worker(settings)
+
+    (options,) = queue.runs
+    deps = options["additional_context"][DEPS_KEY]
+    assert deps.gateway is gateway
+    ((used_settings, parts),) = built
+    assert used_settings is settings
+    assert parts["sessions"] is deps.sessions
+    assert parts["redis"] is not None
+    assert closed == [True]
+    # The test profile freezes the clock, and a frozen worker defers no periodic job.
+    assert periodic == [False]

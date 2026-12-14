@@ -2,9 +2,9 @@
 
 Two kinds of task run here:
 
-- consumers (`verve.notify`, `verve.email`, `verve.payroll_compute`, `verve.resume_extract`),
-  one job per event and consumer, deferred by the outbox relay and never from inside a domain
-  transaction;
+- consumers (`verve.notify`, `verve.email`, `verve.payroll_compute`, `verve.resume_extract`,
+  `verve.knowledge_ingest`), one job per event and consumer, deferred by the outbox relay and never
+  from inside a domain transaction;
 - periodic jobs, deferred by the worker on their schedule. Crons are written in UTC for the
   company's local times (IST is UTC+5:30), and each job works on the period of the time it was
   scheduled for, so a late or repeated run is harmless.
@@ -27,6 +27,7 @@ from verve.core.db import libpq_url
 from verve.jobs import consumers, schedules
 from verve.jobs.deps import JobDeps, deps_of, scheduled_time
 from verve.modules.events.service import Consumer
+from verve.modules.knowledge import ingest
 from verve.modules.payroll import compute
 from verve.modules.recruiting import resumes
 
@@ -36,12 +37,14 @@ NOTIFY_TASK: Final = "verve.notify"
 EMAIL_TASK: Final = "verve.email"
 PAYROLL_COMPUTE_TASK: Final = "verve.payroll_compute"
 RESUME_EXTRACT_TASK: Final = "verve.resume_extract"
+KNOWLEDGE_INGEST_TASK: Final = "verve.knowledge_ingest"
 RETRY_STALLED_TASK: Final = "verve.retry_stalled"
 CONSUMER_TASKS: Final = {
     Consumer.NOTIFY: NOTIFY_TASK,
     Consumer.EMAIL: EMAIL_TASK,
     Consumer.PAYROLL_COMPUTE: PAYROLL_COMPUTE_TASK,
     Consumer.RESUME_EXTRACT: RESUME_EXTRACT_TASK,
+    Consumer.KNOWLEDGE_INGEST: KNOWLEDGE_INGEST_TASK,
 }
 # A consumer that keeps failing ends as a failed job, which an admin can retry.
 CONSUMER_RETRY: Final = RetryStrategy(max_attempts=5, exponential_wait=2)
@@ -88,6 +91,10 @@ SCHEDULES: Final = (
     Schedule("verve.publish_announcements", "*/5 * * * *", schedules.publish_announcements),
     # Daily at 09:30 IST: overdue onboarding and offboarding tasks, one reminder per checklist.
     Schedule("verve.remind_onboarding", "0 4 * * *", schedules.remind_onboarding),
+    # Every ten minutes: passages still without a vector, once the embedding model answers again.
+    Schedule("verve.knowledge_embed", "*/10 * * * *", schedules.embed_knowledge),
+    # Daily at 00:25 IST: policy versions that took effect today supersede the ones before them.
+    Schedule("verve.knowledge_supersede", "55 18 * * *", schedules.supersede_knowledge),
 )
 
 
@@ -130,6 +137,9 @@ def register_tasks(app: procrastinate.App) -> None:
     app.task(name=RESUME_EXTRACT_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
         resume_extract_task
     )
+    app.task(
+        name=KNOWLEDGE_INGEST_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY
+    )(knowledge_ingest_task)
     for schedule in SCHEDULES:
         app.task(name=schedule.name, queue=SCHEDULE_QUEUE, pass_context=True, retry=SCHEDULE_RETRY)(
             periodic_task(schedule.run)
@@ -168,6 +178,12 @@ async def resume_extract_task(context: JobContext, event_id: str) -> None:
     """Consumer task: read the text of the resume that one `resume.uploaded` names."""
     await resumes.extract(deps_of(context), uuid.UUID(event_id))
     log.info("resume_extract_done", event_id=event_id)
+
+
+async def knowledge_ingest_task(context: JobContext, event_id: str) -> None:
+    """Consumer task: ingest the document version that one `document.uploaded` names."""
+    await ingest.run(deps_of(context), uuid.UUID(event_id))
+    log.info("knowledge_ingest_done", event_id=event_id)
 
 
 def periodic_task(run: ScheduledRun) -> Callable[[JobContext, int], Awaitable[None]]:

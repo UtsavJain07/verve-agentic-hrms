@@ -23,6 +23,7 @@ from procrastinate import utils as procrastinate_utils
 from testkit import LogCapture
 from testkit.databases import Database, fetch_all
 from testkit.jobs import ANCHOR, Jobs, ask_for_leave, delivered, until
+from testkit.knowledge import upload_policy
 from testkit.leave import application, apply, decide
 from testkit.onboarding import every_onboarding_event
 from testkit.payroll import new_run, read_run, take_step
@@ -445,6 +446,11 @@ async def test_every_kind_of_event_reaches_the_people_it_concerns(
     await run_payroll(api, as_, company, jobs, people)
     recruiting = await every_recruiting_event(api, as_, company.owner_url, people)
     await every_onboarding_event(api, as_, jobs.deps, recruiting["application"], NOW)
+    # Meera uploads a policy; the worker reads it, and Meera hears that it is ready to publish.
+    uploaded = await upload_policy(api, as_(Persona.MEERA) | {"Idempotency-Key": str(uuid.uuid4())})
+    assert uploaded.status_code == 201, uploaded.text
+    await jobs.relay().drain()
+    await jobs.work()
 
     await jobs.relay().drain()
     await jobs.work()
@@ -454,13 +460,17 @@ async def test_every_kind_of_event_reaches_the_people_it_concerns(
         "SELECT e.topic, count(n.id) FROM app.domain_events e "
         "LEFT JOIN app.notifications n ON n.event_id = e.id GROUP BY e.id, e.topic",
     )
-    # Every topic that notifies people (all but the compute request and the uploaded resume,
-    # which only start a job) has messages, and reached someone: a topic that gains them needs a
-    # flow above.
-    notified = {topic.value for topic in NOTIFIED_TOPICS if topic not in AWAITING_FLOWS}
+    # Every topic that notifies people (all but the compute request and the uploaded resume and
+    # document, which only start a job) has messages, and reached someone: a topic that gains
+    # them needs a flow above, or waits for one in `AWAITING_FLOWS`.
+    notified = {topic.value for topic in NOTIFIED_TOPICS}
+    flowed = notified - {topic.value for topic in AWAITING_FLOWS}
     assert {topic.value for topic in RECIPIENTS} == notified
-    assert {topic for topic, _ in reached} - notified == {"payroll.compute_requested"}
-    assert {topic for topic, _ in reached if topic in notified} == notified
+    assert {topic for topic, _ in reached} - flowed == {
+        "payroll.compute_requested",
+        "document.uploaded",
+    }
+    assert {topic for topic, _ in reached if topic in notified} == flowed
     assert all(count >= 1 for topic, count in reached if topic in notified)
     assert fetch_all(
         company.owner_url,
@@ -824,7 +834,7 @@ async def test_the_last_admins_exit_waits_while_the_others_go_ahead(
     ) == [("notice", True)]
 
 
-async def test_pruning_drops_old_keys_events_and_finished_jobs(
+async def test_pruning_drops_old_keys_events_finished_jobs_and_model_calls(
     company: Database, jobs: Jobs, people: dict[Persona, Principal]
 ) -> None:
     owner = company.owner_url
@@ -857,9 +867,27 @@ async def test_pruning_drops_old_keys_events_and_finished_jobs(
             (job_id, finished),
         )
 
+    # Model calls are kept 90 days: one logged just before the cutoff, one just after it.
+    for logged in ("2026-07-27 04:00+00", "2026-07-29 04:00+00"):
+        fetch_all(
+            owner,
+            "INSERT INTO ai.llm_calls (created_at, quota_day, operation, purpose, mode, cassette, "
+            "budget_class, tokens_in, tokens_out, latency_ms, retries, status) VALUES "
+            "(%s, %s::date, 'chat', 'answer', 'fake', 'none', 'eval', 1, 1, 1, 0, 'ok') "
+            "RETURNING id",
+            (logged, logged[:10]),
+        )
+
     pruned = await schedules.prune(jobs.deps, NOW)
 
-    assert (pruned.idempotency_keys, pruned.events, pruned.jobs, pruned.files) == (1, 1, 1, 0)
+    assert (
+        pruned.idempotency_keys,
+        pruned.events,
+        pruned.jobs,
+        pruned.files,
+        pruned.llm_calls,
+    ) == (1, 1, 1, 0, 1)
+    assert fetch_all(owner, "SELECT created_at::date FROM ai.llm_calls") == [(date(2026, 7, 29),)]
     assert fetch_all(owner, "SELECT key FROM app.idempotency_keys") == [("fresh",)]
     assert fetch_all(owner, "SELECT published_at IS NULL FROM app.domain_events ORDER BY 1") == [
         (False,),

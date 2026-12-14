@@ -13,6 +13,7 @@ from typing import Any, Final
 import httpx
 import procrastinate
 
+from testkit.ai import fake_gateway
 from testkit.databases import Database, fetch_all
 from testkit.leave import application, apply
 from verve.core.broker import BrokerEvent, MemoryBroker
@@ -46,8 +47,8 @@ class Jobs:
     """The worker's side of the company: its dependencies and its job queue.
 
     Attributes:
-        deps: What jobs receive from the worker: sessions as `verve_app`, the broker, the clock
-            and the payroll rules the backend ships with.
+        deps: What jobs receive from the worker: sessions as `verve_app`, the broker, the clock,
+            the payroll rules the backend ships with and a gateway on the fake provider.
         queue: The job queue, open, without schedules: it runs only what a test queues.
         broker: The broker in `deps`, which remembers what was published.
     """
@@ -84,12 +85,15 @@ async def company_jobs(app_url: str) -> AsyncIterator[Jobs]:
         ids=IdFactory(clock, random.Random(7), "worker"),
     )
     broker = RecordingBroker()
+    gateway = fake_gateway()
     # Without schedules: the worker runs only what each test queues, whatever the real time.
     queue = make_job_app(app_url, max_size=4, scheduled=False)
+    deps = JobDeps(sessions, broker, clock, load_payroll_rules(None), gateway)
     try:
         async with queue.open_async():
-            yield Jobs(JobDeps(sessions, broker, clock, load_payroll_rules(None)), queue, broker)
+            yield Jobs(deps, queue, broker)
     finally:
+        await gateway.aclose()
         await engine.dispose()
 
 

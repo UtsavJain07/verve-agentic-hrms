@@ -1,9 +1,12 @@
-"""The `verve` command line: the API, the worker, migrations, the seed, users, payroll, the schema.
+"""The `verve` command line: the API, the worker, the database, the demo data and maintenance.
 
-Commands that change data (`seed`, `users set-password`) connect with `DATABASE_URL_DIRECT` and
-run in an explicit `system` context, and what they change is recorded in the audit log.
-Passwords are read from standard input, never from the command line, where other users and the
-shell history would see them.
+It serves the API, runs the worker, migrates and seeds the database, manages users, checks the
+payroll rules, writes the client's schema, keeps the policy library's index and runs the memory
+probe. Commands that change data (`seed`, `users set-password`, `knowledge reindex`) connect with
+`DATABASE_URL_DIRECT` and run in an explicit `system` context, and what they change is recorded
+in the audit log. The seed and the reindex reach the AI models through a gateway built from the
+same settings. Passwords are read from standard input, never from the command line, where other
+users and the shell history would see them.
 """
 
 import asyncio
@@ -19,6 +22,7 @@ import uvicorn
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 
+from verve.ai.llm import gateway_from_settings
 from verve.core.clock import clock_from_settings
 from verve.core.config import (
     AdminSettings,
@@ -38,11 +42,19 @@ from verve.main import client_openapi, create_app
 from verve.modules.identity.schemas import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from verve.modules.payroll.rules import check_rules_dir, load_rules_dir
 from verve.ops.bootstrap import bootstrap
+from verve.ops.knowledge import reindex_knowledge
+from verve.ops.memory_probe import ProbeError, run_probe
 from verve.ops.migrations import head_revision, run_migrations
 from verve.ops.preflight import run_preflight
 from verve.ops.users import set_user_password
 from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE, MAX_SIZE, MIN_SIZE
-from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, SeedPart, seed_database
+from verve.seed.store import (
+    DatabaseNotEmptyError,
+    SeedOutcome,
+    SeedPart,
+    SeedResult,
+    seed_database,
+)
 
 DEFAULT_CLIENT_SCHEMA: Final = Path("frontend/src/lib/api/openapi.json")
 # The database checked before the first deploy is the managed one, not the local admin database.
@@ -79,6 +91,18 @@ payroll_app = typer.Typer(
     pretty_exceptions_show_locals=False,
 )
 app.add_typer(payroll_app, name="payroll")
+knowledge_app = typer.Typer(
+    help="Maintain the policy library's search index.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(knowledge_app, name="knowledge")
+probe_app = typer.Typer(
+    help="Measure the API in one process.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(probe_app, name="probe")
 
 
 @app.command()
@@ -147,8 +171,8 @@ def seed_command(
         typer.Option(
             "--if-empty",
             help="Add only the parts of the demo data the database lacks (time and leave, "
-            "payroll, talent, recruiting or onboarding, for a company seeded by an older version); "
-            "do nothing if it has them all.",
+            "payroll, talent, recruiting, onboarding or knowledge, for a company seeded by an "
+            "older version); do nothing if it has them all.",
         ),
     ] = False,
     reset: Annotated[
@@ -159,7 +183,11 @@ def seed_command(
         ),
     ] = False,
 ) -> None:
-    """Create the synthetic demo company (DATABASE_URL_DIRECT, as the schema owner)."""
+    """Create the synthetic demo company (DATABASE_URL_DIRECT, as the schema owner).
+
+    The policy library's passages are embedded through the AI gateway the settings describe
+    (LLM_MODE and the keys or recordings it needs).
+    """
     if if_empty and reset:
         typer.echo("Pass either --if-empty or --reset, not both.", err=True)
         raise typer.Exit(code=2)
@@ -171,14 +199,7 @@ def seed_command(
     anchor = anchor_date.date() if anchor_date is not None else seed_anchor(settings)
     try:
         result = asyncio.run(
-            seed_database(
-                settings.database_url_direct.get_secret_value(),
-                seed=seed,
-                size=size,
-                anchor=anchor,
-                if_empty=if_empty,
-                reset=reset,
-            )
+            _seed(settings, seed=seed, size=size, anchor=anchor, if_empty=if_empty, reset=reset)
         )
     except DatabaseNotEmptyError as exc:
         typer.echo(str(exc), err=True)
@@ -190,6 +211,32 @@ def seed_command(
     else:
         added = ", ".join(part.value for part in result.parts)
         typer.echo(f"Added {added} for {result.people} people (seed {seed}, anchor date {anchor}).")
+
+
+async def _seed(  # noqa: PLR0913 - keyword-only, one per command-line option
+    settings: MaintenanceSettings,
+    *,
+    seed: int,
+    size: int,
+    anchor: date,
+    if_empty: bool,
+    reset: bool,
+) -> SeedResult:
+    """Seed with a gateway built from the settings, and close it afterwards."""
+    # The seed keeps its usage log in memory and its quotas in this process.
+    gateway = gateway_from_settings(settings, sessions=None, redis=None)
+    try:
+        return await seed_database(
+            settings.database_url_direct.get_secret_value(),
+            seed=seed,
+            size=size,
+            anchor=anchor,
+            if_empty=if_empty,
+            reset=reset,
+            gateway=gateway,
+        )
+    finally:
+        await gateway.aclose()
 
 
 def seed_anchor(settings: MaintenanceSettings) -> date:
@@ -275,6 +322,83 @@ def payroll_check_rules(
     for fy in book.years:
         if (rules := book.get(fy)) is not None:
             typer.echo(f"FY {fy}: OK, rules version {rules.version}")
+
+
+@knowledge_app.command("reindex")
+def knowledge_reindex() -> None:
+    """Clear passage vectors of other embedding models; the embedding job then makes them again.
+
+    Run it after the embedding model changes (DATABASE_URL_DIRECT, as the schema owner).
+    """
+    settings = _load(MaintenanceSettings)
+    configure_logging(settings.app_profile)
+    model, cleared = asyncio.run(_reindex(settings))
+    typer.echo(
+        f"Cleared {cleared} passage vectors of other models; the embedding job makes them again "
+        f"with {model}."
+    )
+
+
+async def _reindex(settings: MaintenanceSettings) -> tuple[str, int]:
+    """Return the embedding model in use, and how many vectors of other models were cleared."""
+    gateway = gateway_from_settings(settings, sessions=None, redis=None)
+    try:
+        model = gateway.embedding_model()
+    finally:
+        await gateway.aclose()
+    clock = clock_from_settings(settings)
+    cleared = await reindex_knowledge(
+        settings.database_url_direct.get_secret_value(),
+        model=model,
+        clock=clock,
+        ids=ids_from_settings(settings, clock, "cli"),
+    )
+    return model, cleared
+
+
+@probe_app.command("memory")
+def probe_memory(
+    document: Annotated[
+        Path,
+        typer.Option(exists=True, dir_okay=False, help="The policy to upload and ingest."),
+    ],
+    questions: Annotated[
+        Path,
+        typer.Option(exists=True, dir_okay=False, help="The questions to ask, as a JSON list."),
+    ],
+    record: Annotated[
+        bool,
+        typer.Option("--record", help="Record the model calls that have no recording yet."),
+    ] = False,
+    report: Annotated[
+        Path | None, typer.Option(help="Also write the report to this file, as JSON.")
+    ] = None,
+) -> None:
+    """Ingest a policy and answer questions in one process, then report its peak memory.
+
+    It prints the report as JSON and fails when a question went unanswered or the process and
+    its largest child held more than 450 MiB together, and without a report when a step (the
+    upload, the ingestion, publishing or a question) failed.
+    """
+    settings = _load(Settings)
+    configure_logging(settings.app_profile)
+    try:
+        result = asyncio.run(
+            run_probe(settings, document=document, questions=questions, record=record)
+        )
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    except ProbeError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    text = json.dumps(result.as_dict(), indent=2, sort_keys=True)
+    typer.echo(text)
+    if report is not None:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(text + "\n", encoding="utf-8")
+    if not result.ok:
+        raise typer.Exit(code=1)
 
 
 @app.command()

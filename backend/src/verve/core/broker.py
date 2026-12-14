@@ -1,10 +1,11 @@
 """Realtime fan-out: tiny events to one user's open streams, in whichever API process holds them.
 
 `publish(user_id, event)` reaches every `subscribe(user_id)` iterator open at that moment. An
-event says only what happened and to which record (`notification`, with its id; or
-`payroll.progress`, with the id of the payroll run whose compute moved on); whoever receives it
-reads the record itself, with its user's own permissions, so nothing private travels through the
-broker.
+event says only what happened and to which record (`notification`, with its id;
+`payroll.progress`, with the id of the payroll run whose compute moved on; or
+`knowledge.progress`, with the id of the document version whose ingestion moved on); whoever
+receives it reads the record itself, with its user's own permissions, so nothing private travels
+through the broker.
 
 - `RedisBroker`: Redis pub/sub, one channel per user. Used when `REDIS_URL` is set.
 - `PostgresBroker`: `NOTIFY verve_user_events` on a direct connection, with the user's id in the
@@ -45,6 +46,8 @@ LISTEN_WAIT_SECONDS: Final = 5.0
 REDIS_CONNECT_TIMEOUT_SECONDS: Final = 2.0
 # A payroll run's compute moved on; the stream passes it to the browser, which fetches the run.
 PAYROLL_PROGRESS_EVENT: Final = "payroll.progress"
+# A document version's ingestion moved on a stage; the browser fetches the version.
+KNOWLEDGE_PROGRESS_EVENT: Final = "knowledge.progress"
 
 log = structlog.get_logger(__name__)
 

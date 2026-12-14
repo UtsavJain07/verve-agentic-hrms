@@ -1,4 +1,4 @@
-"""The seed's resumes: built in code, the same every time, synthetic, and read back as stored."""
+"""The seed's documents: built in code, the same every time, synthetic, and read back as stored."""
 
 import io
 import random
@@ -6,6 +6,7 @@ import re
 import zipfile
 from typing import Final
 
+import pypdfium2 as pdfium  # type: ignore[import-untyped]
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -182,6 +183,47 @@ def test_a_pdf_is_minimal_and_dated_nowhere() -> None:
     for absent in (b"/CreationDate", b"/ModDate", b"/Filter", b"/Image"):
         assert absent not in data
     assert sniff(data, declared_name="resume.pdf") is FileKind.PDF
+
+
+def test_a_pdf_may_name_its_own_title() -> None:
+    data = pdf_document([["Benefits guide"]], title="Benefits guide (2026)")
+
+    assert b"/Title (Benefits guide \\(2026\\))" in data
+    assert b"Synthetic resume" not in data
+
+
+def test_a_pdf_may_set_the_font_size_of_every_line_such_as_larger_headings() -> None:
+    pages = [["Leave policy", "Casual leave is twelve days.", "Sick leave"], ["Holidays"]]
+
+    data = pdf_document(pages, line_sizes=[[18, 10, 14], [14]])
+
+    assert re.findall(rb"/F1 (\d+) Tf", data) == [b"18", b"10", b"14", b"14"]
+    document = pdfium.PdfDocument(data)
+    try:
+        textpage = document[0].get_textpage()
+        first = pdfium.raw.FPDFText_GetFontSize(textpage.raw, 0)
+        last = pdfium.raw.FPDFText_GetFontSize(textpage.raw, textpage.count_chars() - 1)
+        textpage.close()
+    finally:
+        document.close()
+    assert (first, last) == (18.0, 14.0)
+
+
+def test_sizes_for_every_line_give_the_same_file_as_sizes_for_the_first_lines() -> None:
+    lines = resume_lines(SUBJECTS[0], random.Random(3))
+    sizes = [8, 16] + [10] * (len(lines) - 2)
+
+    assert pdf_document([lines], line_sizes=[sizes]) == pdf_document(
+        [lines], first_line_sizes=(8, 16)
+    )
+
+
+@pytest.mark.parametrize("line_sizes", [[[18, 10]], [[18, 10, 14]], [[18, 10, 14], [14]]])
+def test_line_sizes_must_give_one_size_per_line_of_every_page(line_sizes: list[list[int]]) -> None:
+    with pytest.raises(ValueError, match="one font size per line"):
+        pdf_document(
+            [["Leave policy", "Body", "Section"], ["Holidays", "Body"]], line_sizes=line_sizes
+        )
 
 
 def test_a_docx_holds_the_four_parts_stored_with_a_fixed_time() -> None:

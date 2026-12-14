@@ -3,10 +3,10 @@
 Each resume is one page about a fictional person, and its first line says so. Employers and
 schools come from the fixed lists below, all invented; no resume has a phone number, a birth date
 or a photo. PDFs are PDF 1.7 in Helvetica with WinAnsi encoding, one uncompressed content stream
-per page, titled "Synthetic resume" and dated nowhere. A DOCX holds the four parts a Word document
-needs, stored uncompressed with a fixed timestamp, so its bytes do not depend on the zlib build.
-One resume is a scan with no text and one is locked with a password, so the pages show those
-outcomes as well.
+per page, titled "Synthetic resume" (or the title a caller names) and dated nowhere. A DOCX holds
+the four parts a Word document needs, stored uncompressed with a fixed timestamp, so its bytes do
+not depend on the zlib build. One resume is a scan with no text and one is locked with a password,
+so the pages show those outcomes as well.
 
 The seed stores each resume's text as the extractor reads it: lines of printable ASCII with no
 blank line between them, joined by newlines. A test reads a sample with the extractor and
@@ -179,7 +179,6 @@ LINE_GAP: Final = 6
 # The most characters of a line: about what fits the text's width at the body size.
 LINE_MAX: Final = 90
 FONT: Final = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-INFO: Final = b"<< /Title (Synthetic resume) >>"
 # The objects every document starts with; pages and their contents follow.
 CATALOG_ID: Final = 1
 PAGES_ID: Final = 2
@@ -376,12 +375,14 @@ def resume_filename(subject: ResumeSubject, kind: FileKind) -> str:
     return _printable(f"{subject.first_name}_{subject.last_name}_Resume{extension}")
 
 
-def pdf_document(
+def pdf_document(  # noqa: PLR0913 - the layout's keyword options, each with a default
     pages: Sequence[Sequence[str]],
     *,
     first_line_sizes: Sequence[int] = (),
     size: int = BODY_SIZE,
+    line_sizes: Sequence[Sequence[int]] | None = None,
     locked: bool = False,
+    title: str = DOCUMENT_TITLE,
 ) -> bytes:
     """Return a PDF with one page per list of lines, written top down in Helvetica.
 
@@ -389,13 +390,28 @@ def pdf_document(
         pages: Each page's lines, in printable ASCII; they are not wrapped.
         first_line_sizes: Font sizes for the first lines of each page, such as a larger name.
         size: The font size of every other line.
+        line_sizes: The font size of every line, page by page, such as larger headings in a
+            policy; when given, it holds one size per line and `first_line_sizes` and `size`
+            are not used.
         locked: Whether the file gets an `/Encrypt` dictionary that no password opens.
+        title: The title in the file's properties, in printable ASCII.
 
     Returns:
         The PDF's bytes.
+
+    Raises:
+        ValueError: If `line_sizes` does not hold one size per line of every page.
     """
-    contents = [_text_content(lines, first_line_sizes, size) for lines in pages]
-    return _pdf(contents, locked=locked)
+    if line_sizes is None:
+        sizes = [_page_sizes(len(lines), first_line_sizes, size) for lines in pages]
+    else:
+        sizes = [list(page_sizes) for page_sizes in line_sizes]
+        if [len(page) for page in sizes] != [len(lines) for lines in pages]:
+            raise ValueError("line_sizes must hold one font size per line of every page")
+    contents = [
+        _text_content(lines, page_sizes) for lines, page_sizes in zip(pages, sizes, strict=True)
+    ]
+    return _pdf(contents, locked=locked, title=title)
 
 
 def image_only_pdf() -> bytes:
@@ -457,12 +473,18 @@ def zip_archive(parts: Mapping[str, bytes], *, compression: int = zipfile.ZIP_ST
     return buffer.getvalue()
 
 
-def _text_content(lines: Sequence[str], first_line_sizes: Sequence[int], size: int) -> bytes:
+def _page_sizes(count: int, first_line_sizes: Sequence[int], size: int) -> list[int]:
+    """Return the font size of each of a page's `count` lines: the first ones', then `size`."""
+    return [
+        first_line_sizes[index] if index < len(first_line_sizes) else size for index in range(count)
+    ]
+
+
+def _text_content(lines: Sequence[str], sizes: Sequence[int]) -> bytes:
     """Return a content stream that writes each line below the last, from the top margin."""
     commands = []
     baseline = PAGE_HEIGHT - MARGIN
-    for index, line in enumerate(lines):
-        line_size = first_line_sizes[index] if index < len(first_line_sizes) else size
+    for line, line_size in zip(lines, sizes, strict=True):
         baseline -= line_size + LINE_GAP
         commands.append(
             b"BT /F1 %d Tf %d %d Td (%s) Tj ET" % (line_size, MARGIN, baseline, _pdf_string(line))
@@ -470,7 +492,13 @@ def _text_content(lines: Sequence[str], first_line_sizes: Sequence[int], size: i
     return b"\n".join(commands)
 
 
-def _pdf(contents: Sequence[bytes], *, image: bytes | None = None, locked: bool = False) -> bytes:
+def _pdf(
+    contents: Sequence[bytes],
+    *,
+    image: bytes | None = None,
+    locked: bool = False,
+    title: str = DOCUMENT_TITLE,
+) -> bytes:
     """Return a PDF with one page per content stream, the image as `/Im1` on every page."""
     page_ids = [FIRST_PAGE_ID + 2 * index + 1 for index in range(len(contents))]
     extra_id = FIRST_PAGE_ID + 2 * len(contents)
@@ -483,7 +511,7 @@ def _pdf(contents: Sequence[bytes], *, image: bytes | None = None, locked: bool 
         b"<< /Type /Pages /Kids [%s] /Count %d >>"
         % (b" ".join(b"%d 0 R" % page_id for page_id in page_ids), len(page_ids)),
         FONT,
-        INFO,
+        b"<< /Title (%s) >>" % _pdf_string(title),
     ]
     for page_id, content in zip(page_ids, contents, strict=True):
         objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content))

@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from testkit import AppRunner, SettingsMaker, bearer
+from testkit.ai import fake_gateway
 from testkit.databases import (
     Database,
     Roles,
@@ -97,7 +98,9 @@ async def test_the_same_seed_and_anchor_give_the_same_talent_rows(migrated: Migr
     first, second, other = [await asyncio.to_thread(migrated) for _ in range(3)]
 
     for database, seed in ((first, 7), (second, 7), (other, 8)):
-        await seed_database(database.owner_url, seed=seed, size=SIZE, anchor=ANCHOR)
+        await seed_database(
+            database.owner_url, seed=seed, size=SIZE, anchor=ANCHOR, gateway=fake_gateway()
+        )
 
     seeded = digests(first, TALENT_TABLES)
     assert digests(second, TALENT_TABLES) == seeded
@@ -133,7 +136,12 @@ async def test_talent_added_to_an_older_company_leaves_the_earlier_rows_as_they_
         before = digests(database, EARLIER_TABLES)
 
         result = await seed_database(
-            database.owner_url, seed=42, size=150, anchor=ANCHOR, if_empty=True
+            database.owner_url,
+            seed=42,
+            size=150,
+            anchor=ANCHOR,
+            gateway=fake_gateway(),
+            if_empty=True,
         )
 
         assert result == SeedResult(SeedOutcome.SEEDED, 150, (SeedPart.TALENT,))
@@ -298,7 +306,13 @@ async def test_what_the_journeys_rely_on_holds_whatever_the_anchor(
     database = copy_database(admin_url, roles, blank.name)
     try:
         # The smallest company the seed makes still has every persona.
-        await seed_database(database.owner_url, seed=DEFAULT_SEED, size=MIN_SIZE, anchor=anchor)
+        await seed_database(
+            database.owner_url,
+            seed=DEFAULT_SEED,
+            size=MIN_SIZE,
+            anchor=anchor,
+            gateway=fake_gateway(),
+        )
         people = persona_principals(database.owner_url)
         priya_id, arjun_id = (str(people[p].employee_id) for p in (Persona.PRIYA, Persona.ARJUN))
         app = create_app(

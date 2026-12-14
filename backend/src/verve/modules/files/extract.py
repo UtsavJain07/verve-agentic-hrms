@@ -1,28 +1,25 @@
 """Reading a document's text in a separate process, within limits of time, CPU and memory.
 
 The parsers (PDFium for PDF, the standard library for DOCX) run in a child process,
-`python -I -m verve.modules.files.extract_child <kind>`, so a hostile file can crash, hang or
-exhaust only that process. The child gets the bytes on stdin and answers one JSON object on
-stdout, of at most 256 KiB; its stderr is discarded and its environment holds nothing but
-`PATH`. It limits its own CPU time (and, on Linux, its address space) before parsing, and the
-parent kills its whole process group when the wall clock runs out.
+`python -I -m verve.modules.files.extract_child <kind>`, through `child.run_child`, so a hostile
+file can crash, hang or exhaust only that process. The child gets the bytes on stdin and answers
+one JSON object on stdout, of at most 256 KiB; its stderr is discarded and its environment holds
+nothing but `PATH`. It limits its own CPU time (and, on Linux, its address space) before parsing,
+and the parent kills its whole process group when the wall clock runs out.
 
 Whatever happens to the child is a result, never an error: the time limit is `timed_out`, and no
 answer, a signal or a non-zero exit is `unreadable`. Only failing to start the child at all
 raises, so the queue tries the job again later.
 """
 
-import asyncio
-import contextlib
 import json
-import os
 import signal
-import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
 from verve.core.storage import FileKind
+from verve.modules.files.child import run_child
 from verve.modules.files.limits import (
     EXTRACT_CPU_SECONDS,
     EXTRACT_MAX_CHARACTERS,
@@ -32,7 +29,6 @@ from verve.modules.files.limits import (
 )
 
 CHILD_MODULE: Final = "verve.modules.files.extract_child"
-CHILD_ENVIRONMENT: Final = {"PATH": os.defpath}
 # The kinds the child reads.
 READABLE: Final = frozenset({FileKind.PDF, FileKind.DOCX})
 # What a resume row holds: a reason of at most 200 characters, and pages in a smallint.
@@ -88,31 +84,19 @@ async def extract_text(
     Raises:
         OSError: If the child process cannot be started.
     """
-    process = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-I",
-        "-m",
+    outcome = await run_child(
         CHILD_MODULE,
-        kind.value,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
-        env=CHILD_ENVIRONMENT,
-        start_new_session=True,
+        [kind.value],
+        data,
+        wall_seconds=wall_seconds,
+        output_max_bytes=EXTRACT_OUTPUT_MAX_BYTES,
     )
-    try:
-        async with asyncio.timeout(wall_seconds):
-            output = await _exchange(process, data)
-            if output is not None:
-                await process.wait()
-    except TimeoutError:
+    if outcome.timed_out:
         return Extraction(
             ExtractionStatus.TIMED_OUT,
             error=f"Reading the file took longer than {wall_seconds:g} seconds.",
         )
-    finally:
-        await _stop(process)
-    return _outcome(output, process.returncode)
+    return _outcome(outcome.output, outcome.returncode)
 
 
 def bounded(extraction: Extraction) -> Extraction:
@@ -172,44 +156,6 @@ def _outcome(output: bytes | None, returncode: int | None) -> Extraction:
     if answer is None:
         return _unreadable("The reader's answer could not be understood.")
     return bounded(answer)
-
-
-async def _exchange(process: asyncio.subprocess.Process, data: bytes) -> bytes | None:
-    """Send the file on stdin while reading stdout; `None` when the answer is too long."""
-    stdin, stdout = process.stdin, process.stdout
-    if stdin is None or stdout is None:
-        raise RuntimeError("The reader was started without its pipes.")
-    _, output = await asyncio.gather(
-        _send(stdin, data), _read_at_most(stdout, EXTRACT_OUTPUT_MAX_BYTES)
-    )
-    return output
-
-
-async def _send(stdin: asyncio.StreamWriter, data: bytes) -> None:
-    """Write the file to the child and close its stdin; a child that stopped reading is fine."""
-    with contextlib.suppress(BrokenPipeError, ConnectionResetError):
-        stdin.write(data)
-        await stdin.drain()
-    stdin.close()
-
-
-async def _read_at_most(stream: asyncio.StreamReader, limit: int) -> bytes | None:
-    """Read until the end of the stream; `None` as soon as more than `limit` bytes came."""
-    output = bytearray()
-    while chunk := await stream.read(limit + 1 - len(output)):
-        output += chunk
-        if len(output) > limit:
-            return None
-    return bytes(output)
-
-
-async def _stop(process: asyncio.subprocess.Process) -> None:
-    """Kill the child's process group unless it has ended, and wait for it."""
-    if process.returncode is None:
-        # The child leads its own session, so its group id is its pid.
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-    await process.wait()
 
 
 def _unreadable(reason: str) -> Extraction:

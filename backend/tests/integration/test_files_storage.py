@@ -116,7 +116,12 @@ async def test_the_prune_deletes_old_files_no_record_points_to(
 ) -> None:
     old, recent = files.text_pdf("An old orphan."), files.text_pdf("A recent orphan.")
     store = PostgresStorage()
-    referenced = one(company.owner_url, "SELECT count(DISTINCT file_id) FROM app.resumes")
+    referenced = one(
+        company.owner_url,
+        "SELECT count(*) FROM app.files f WHERE EXISTS (SELECT 1 FROM app.resumes r "
+        "WHERE r.file_id = f.id) OR EXISTS (SELECT 1 FROM app.document_versions v "
+        "WHERE v.file_id = f.id)",
+    )
     three_days_ago = FrozenClock(ANCHOR - timedelta(days=3))
     async with (
         sessions_on(company.app_url, three_days_ago) as sessions,

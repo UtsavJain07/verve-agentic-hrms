@@ -1,4 +1,4 @@
-"""The demo company seed and the user commands, against real databases."""
+"""The demo company seed, the user commands and the reindex, against real databases."""
 
 import asyncio
 import hashlib
@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy.exc import DBAPIError
 from typer.testing import CliRunner
 
+from testkit.ai import fake_gateway
 from testkit.cli import plain
 from testkit.databases import (
     Database,
@@ -63,8 +64,9 @@ FILLED_BY_USE: Final = {
     "app.notification_preferences",
     "app.email_outbox",
     "app.domain_events",
+    "ai.llm_calls",
+    "ai.rag_answers",
 }
-# Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
 # Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
 MAY_BE_EMPTY: Final = {"app.payroll_anomalies"}
 # The tables of the parts that came after the company, time and leave.
@@ -101,6 +103,9 @@ LATER_PART_TABLES: Final = frozenset(
         "app.checklist_template_tasks",
         "app.checklists",
         "app.checklist_tasks",
+        "app.documents",
+        "app.document_versions",
+        "app.document_chunks",
     }
 )
 PRIYA: Final = PERSONA_EMAILS[Persona.PRIYA]
@@ -174,7 +179,7 @@ async def store_only(database: Database, parts: tuple[SeedPart, ...], seed: int 
     )
     try:
         async with transaction(sessions, system_context("seed")) as session:
-            await store_parts(session, plan, parts)
+            await store_parts(session, plan, parts, gateway=fake_gateway())
     finally:
         await engine.dispose()
 
@@ -188,7 +193,13 @@ async def seed_company(
     reset: bool = False,
 ) -> SeedResult:
     return await seed_database(
-        database.owner_url, seed=seed, size=size, anchor=ANCHOR, if_empty=if_empty, reset=reset
+        database.owner_url,
+        seed=seed,
+        size=size,
+        anchor=ANCHOR,
+        gateway=fake_gateway(),
+        if_empty=if_empty,
+        reset=reset,
     )
 
 
@@ -463,7 +474,14 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
         before = table_digests(upgraded[0])
 
         results = [
-            await seed_database(database.owner_url, seed=42, size=150, anchor=ANCHOR, if_empty=True)
+            await seed_database(
+                database.owner_url,
+                seed=42,
+                size=150,
+                anchor=ANCHOR,
+                gateway=fake_gateway(),
+                if_empty=True,
+            )
             for database in upgraded
         ]
 
@@ -477,7 +495,12 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
             "SELECT after -> 'parts' FROM audit.audit_log ORDER BY seq",
         ) == [(ALL_PART_NAMES,), (["time-and-leave"],)]
         again = await seed_database(
-            upgraded[0].owner_url, seed=42, size=150, anchor=ANCHOR, if_empty=True
+            upgraded[0].owner_url,
+            seed=42,
+            size=150,
+            anchor=ANCHOR,
+            gateway=fake_gateway(),
+            if_empty=True,
         )
         assert again == SeedResult(SeedOutcome.SKIPPED, 0)
     finally:
@@ -541,7 +564,7 @@ async def test_if_empty_never_adds_demo_data_to_people_the_seed_did_not_create(
 
 async def test_a_size_out_of_range_is_refused_before_connecting() -> None:
     with pytest.raises(ValueError, match="size"):
-        await seed_database(UNREACHABLE, seed=1, size=5, anchor=ANCHOR)
+        await seed_database(UNREACHABLE, seed=1, size=5, anchor=ANCHOR, gateway=fake_gateway())
 
 
 # The command line, as the compose `migrate` service runs it.
@@ -620,6 +643,16 @@ def test_the_cli_fails_for_an_unknown_email_and_changes_nothing(migrated: Migrat
     assert code == 1
     assert "No user has the email nobody@example.com." in stderr
     assert table_digests(database) == before
+
+
+def test_the_cli_reindexes_the_policy_library_as_the_schema_owner(migrated: Migrated) -> None:
+    database = migrated()
+
+    code, stdout, stderr = run(database, "knowledge", "reindex")
+
+    assert code == 0, stderr
+    assert "Cleared 0 passage vectors of other models" in stdout
+    assert database.owner_url not in stdout + stderr
 
 
 def test_the_cli_refuses_a_short_password_before_connecting() -> None:

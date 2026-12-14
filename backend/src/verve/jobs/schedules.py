@@ -14,6 +14,7 @@ from typing import Final
 from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from verve.ai.llm.ledger import LlmCallRow
 from verve.core.clock import COMPANY_TZ
 from verve.core.context import system_context
 from verve.core.db import rows_changed, transaction
@@ -23,6 +24,8 @@ from verve.modules.approvals.service import remind_approvals
 from verve.modules.comms.service import publish_due
 from verve.modules.events.service import PUBLISHED_EVENTS_KEPT, prune_published
 from verve.modules.files.storage import PostgresStorage
+from verve.modules.knowledge import ingest
+from verve.modules.knowledge.versions import apply_effective
 from verve.modules.leave.periodic import accrue_month, close_year
 from verve.modules.onboarding.reminders import remind_overdue
 from verve.modules.org.service import apply_exits
@@ -33,6 +36,8 @@ SUCCEEDED_JOBS_KEPT: Final = timedelta(days=7)
 # A file is uploaded and attached to its record in one transaction, so a file nothing points to
 # a day later never will be.
 ORPHAN_FILES_KEPT: Final = timedelta(days=1)
+# The model-call log feeds the AI usage view and cost questions; three months is plenty.
+LLM_CALLS_KEPT: Final = timedelta(days=90)
 _DELETE_OLD_JOBS: Final = text(
     "DELETE FROM procrastinate.procrastinate_jobs job "
     "WHERE job.status = 'succeeded' "
@@ -51,12 +56,14 @@ class Pruned:
         events: Events published more than a week ago.
         jobs: Jobs that succeeded more than a week ago.
         files: Uploaded files older than a day that no record points to.
+        llm_calls: Model calls logged more than 90 days ago.
     """
 
     idempotency_keys: int
     events: int
     jobs: int
     files: int
+    llm_calls: int
 
 
 def local_date(when: datetime) -> date:
@@ -106,8 +113,19 @@ async def publish_announcements(deps: JobDeps, when: datetime) -> int:
         return await publish_due(session, when)
 
 
+async def embed_knowledge(deps: JobDeps, when: datetime) -> int:
+    """Embed the passages still without a vector; the job opens its own transactions."""
+    return await ingest.embed_pending(deps, when)
+
+
+async def supersede_knowledge(deps: JobDeps, when: datetime) -> int:
+    """Supersede the policy versions that a version in effect by the day of `when` replaces."""
+    async with _system(deps, "knowledge_supersede") as session:
+        return await apply_effective(session, local_date(when))
+
+
 async def prune(deps: JobDeps, when: datetime) -> Pruned:
-    """Delete old idempotency keys, events and jobs finished over a week ago, and orphan files."""
+    """Delete old idempotency keys, events, finished jobs, orphan files and model-call rows."""
     async with _system(deps, "prune") as session:
         keys = await session.execute(
             delete(IdempotencyRecord).where(IdempotencyRecord.created_at < when - IDEMPOTENCY_TTL),
@@ -116,11 +134,16 @@ async def prune(deps: JobDeps, when: datetime) -> Pruned:
         events = await prune_published(session, when - PUBLISHED_EVENTS_KEPT)
         jobs = await session.execute(_DELETE_OLD_JOBS, {"cutoff": when - SUCCEEDED_JOBS_KEPT})
         files = await PostgresStorage().prune_orphans(session, before=when - ORPHAN_FILES_KEPT)
+        calls = await session.execute(
+            delete(LlmCallRow).where(LlmCallRow.created_at < when - LLM_CALLS_KEPT),
+            execution_options={"synchronize_session": False},
+        )
         return Pruned(
             idempotency_keys=rows_changed(keys),
             events=events,
             jobs=rows_changed(jobs),
             files=files,
+            llm_calls=rows_changed(calls),
         )
 
 

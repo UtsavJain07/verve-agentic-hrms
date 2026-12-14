@@ -12,6 +12,7 @@ from typing import Final
 
 import pytest
 
+from testkit.ai import fake_gateway
 from testkit.databases import Database, Roles, copy_database, create_database, drop_database
 from testkit.databases import fetch_all as rows_of
 from testkit.rls import persona_principals
@@ -296,10 +297,19 @@ def test_every_application_has_a_resume_and_each_candidate_one_file(company: Dat
             "SELECT parse_status, count(DISTINCT file_id) FROM app.resumes GROUP BY 1",
         )
     )
+    # The resumes' files: the seeded policies' files are stored beside them.
     kinds = dict(
-        rows_of(company.owner_url, "SELECT content_type, count(*) FROM app.files GROUP BY 1")
+        rows_of(
+            company.owner_url,
+            "SELECT content_type, count(*) FROM app.files f "
+            "WHERE EXISTS (SELECT 1 FROM app.resumes r WHERE r.file_id = f.id) GROUP BY 1",
+        )
     )
-    files = one(company.owner_url, "SELECT count(*) FROM app.files")
+    files = one(
+        company.owner_url,
+        "SELECT count(*) FROM app.files f "
+        "WHERE EXISTS (SELECT 1 FROM app.resumes r WHERE r.file_id = f.id)",
+    )
     candidates = one(company.owner_url, "SELECT count(*) FROM app.candidates")
     shared = one(
         company.owner_url,
@@ -354,7 +364,13 @@ async def test_what_the_demo_relies_on_holds_whatever_the_anchor(
     database = copy_database(admin_url, roles, blank.name)
     try:
         # The smallest company the seed makes still has every persona.
-        await seed_database(database.owner_url, seed=DEFAULT_SEED, size=MIN_SIZE, anchor=anchor)
+        await seed_database(
+            database.owner_url,
+            seed=DEFAULT_SEED,
+            size=MIN_SIZE,
+            anchor=anchor,
+            gateway=fake_gateway(),
+        )
         url, now = database.owner_url, start_of(anchor)
         people = persona_principals(url)
         arjun, priya = people[Persona.ARJUN].employee_id, people[Persona.PRIYA].employee_id

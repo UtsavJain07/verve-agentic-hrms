@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from testkit.cli import plain
 from verve import cli
+from verve.ai.llm import Gateway
 from verve.core import payroll_rules
 from verve.core.clock import FrozenClock
 from verve.core.ids import IdFactory
@@ -24,11 +25,15 @@ from verve.seed.store import DatabaseNotEmptyError, SeedOutcome, SeedPart, SeedR
 
 CLIENT_COMPONENTS = {
     "Absence",
+    "AbstainReason",
+    "AbstentionCheck",
     "AccrualKind",
     "Address",
     "Adjustment",
     "AdminUser",
     "AdminUserUpdate",
+    "AiInfo",
+    "AiUsage",
     "AllowedMove",
     "Announcement",
     "AnnouncementCreate",
@@ -40,6 +45,13 @@ CLIENT_COMPONENTS = {
     "AnomalyRule",
     "AnomalySeverity",
     "AnomalyStatus",
+    "Answer",
+    "AnswerCompletedEvent",
+    "AnswerDeltaEvent",
+    "AnswerFeedback",
+    "AnswerSentence",
+    "AnswerSource",
+    "AnswerWithheldEvent",
     "AppProfile",
     "Application",
     "ApplicationCard",
@@ -52,11 +64,16 @@ CLIENT_COMPONENTS = {
     "ApprovalKind",
     "ApprovalStatus",
     "ApproverRule",
+    "AskEvent",
+    "AskRequest",
+    "AskTurn",
     "AttendanceDay",
     "AttendanceMonth",
     "AttendanceSource",
     "AttendanceStatus",
+    "Audience",
     "AudienceKind",
+    "AudienceRef",
     "AuditActor",
     "AuditEvent",
     "AuditVerifyResult",
@@ -67,9 +84,13 @@ CLIENT_COMPONENTS = {
     "BankChangeRequest",
     "BankChangeStatus",
     "BankChangeSubject",
+    "BlockKind",
     "Body_add_application",
     "Body_apply_for_job",
+    "Body_create_document",
+    "Body_upload_document_version",
     "Body_upload_resume",
+    "BreakerState",
     "BulkAnomalyAccept",
     "BulkAnomalyItem",
     "BulkAnomalyItemResult",
@@ -94,6 +115,8 @@ CLIENT_COMPONENTS = {
     "ChecklistTemplate",
     "ChecklistTemplateCreate",
     "ChecklistTemplateUpdate",
+    "ChunkView",
+    "CitationEvent",
     "ClockAction",
     "ClockInfo",
     "ClockRequest",
@@ -103,6 +126,7 @@ CLIENT_COMPONENTS = {
     "Competency",
     "CompetencyRatings",
     "ComponentTotal",
+    "ContentBlock",
     "CycleKind",
     "CycleStatus",
     "DashboardSummary",
@@ -110,12 +134,19 @@ CLIENT_COMPONENTS = {
     "Decision",
     "DecisionRequest",
     "DeclineReason",
+    "Degradation",
     "Department",
     "DepartmentCreate",
     "DepartmentHeadcount",
     "DepartmentPay",
     "DepartmentRef",
     "DepartmentUpdate",
+    "Document",
+    "DocumentCard",
+    "DocumentCategory",
+    "DocumentOwner",
+    "DocumentUpdate",
+    "DocumentVersion",
     "Email",
     "EmergencyContact",
     "Employee",
@@ -127,18 +158,22 @@ CLIENT_COMPONENTS = {
     "EmploymentType",
     "EntryType",
     "ExitRequest",
+    "FeedbackReason",
     "Goal",
     "GoalCreate",
     "GoalStatus",
     "GoalUpdate",
     "Grade",
     "Half",
+    "Highlight",
     "HirePreview",
     "HireRequest",
     "HireResult",
     "Holiday",
     "ImpactBrief",
     "ImpactFlag",
+    "IngestCounts",
+    "IngestStatus",
     "Interview",
     "InterviewCancel",
     "InterviewCreate",
@@ -174,7 +209,10 @@ CLIENT_COMPONENTS = {
     "Me",
     "MetaResponse",
     "MigrationCheckResult",
+    "MinuteWindow",
+    "ModelUsage",
     "MoveRequest",
+    "NeuronUsage",
     "NineBox",
     "NineBoxCandidate",
     "NineBoxPlace",
@@ -197,6 +235,7 @@ CLIENT_COMPONENTS = {
     "Page_Approval_",
     "Page_AuditEvent_",
     "Page_ChecklistCard_",
+    "Page_DocumentCard_",
     "Page_Email_",
     "Page_EmployeeCard_",
     "Page_Goal_",
@@ -247,6 +286,7 @@ CLIENT_COMPONENTS = {
     "ReadyResponse",
     "ReadyStatus",
     "Recommendation",
+    "RecordSource",
     "RefreshRequest",
     "Regularisation",
     "RegularisationCreate",
@@ -263,6 +303,8 @@ CLIENT_COMPONENTS = {
     "RequisitionSubject",
     "RequisitionUpdate",
     "Resume",
+    "RetrievalEvent",
+    "RetrievalMode",
     "Review",
     "ReviewCycle",
     "ReviewCycleCreate",
@@ -278,8 +320,11 @@ CLIENT_COMPONENTS = {
     "ScorecardAggregate",
     "ScorecardCreate",
     "ScorecardSummary",
+    "SearchExplain",
     "SelfReviewSubmit",
+    "SentenceCitation",
     "StageCounts",
+    "StageHit",
     "StructureRef",
     "SubjectType",
     "TaskAction",
@@ -293,16 +338,22 @@ CLIENT_COMPONENTS = {
     "TemplateTask",
     "TemplateTaskCreate",
     "TemplateTaskUpdate",
+    "ThresholdSource",
     "TimelineEntry",
     "TokenPair",
     "Topic",
     "Transfer",
     "UserRef",
+    "VersionContent",
+    "VersionStatus",
+    "VersionSummary",
     "WithdrawalReason",
+    "WithheldReason",
     "WorkMode",
 }
 # (method, path) -> operation id: the web client's function names.
 CLIENT_OPERATIONS = {
+    ("get", "/admin/ai-usage"): "get_ai_usage",
     ("get", "/admin/emails"): "list_admin_emails",
     ("get", "/admin/jobs"): "list_admin_jobs",
     ("post", "/admin/jobs/{job_id}/retry"): "retry_admin_job",
@@ -349,6 +400,22 @@ CLIENT_OPERATIONS = {
     ("get", "/health/live"): "health_live",
     ("get", "/health/ready"): "health_ready",
     ("get", "/holidays"): "list_holidays",
+    ("get", "/knowledge/answers/{answer_id}"): "get_answer",
+    ("post", "/knowledge/answers/{answer_id}/feedback"): "give_answer_feedback",
+    ("post", "/knowledge/ask"): "ask_policies",
+    ("get", "/knowledge/documents"): "list_documents",
+    ("post", "/knowledge/documents"): "create_document",
+    ("get", "/knowledge/documents/{document_id}"): "get_document",
+    ("patch", "/knowledge/documents/{document_id}"): "update_document",
+    ("post", "/knowledge/documents/{document_id}/archive"): "archive_document",
+    ("post", "/knowledge/documents/{document_id}/versions"): "upload_document_version",
+    ("get", "/knowledge/search"): "search_policies",
+    ("delete", "/knowledge/versions/{version_id}"): "discard_document_version",
+    ("get", "/knowledge/versions/{version_id}"): "get_document_version",
+    ("get", "/knowledge/versions/{version_id}/chunks"): "list_version_chunks",
+    ("get", "/knowledge/versions/{version_id}/content"): "get_version_content",
+    ("get", "/knowledge/versions/{version_id}/file"): "download_version_file",
+    ("post", "/knowledge/versions/{version_id}/publish"): "publish_document_version",
     ("post", "/leave/adjustments"): "adjust_leave_balance",
     ("get", "/leave/balances"): "get_leave_balances",
     ("get", "/leave/calendar"): "get_leave_calendar",
@@ -713,7 +780,7 @@ def test_migrate_upgrades_the_owners_database(
 
     assert result.exit_code == 0, result.output
     assert run_migrations.calls == [((url,), {})]
-    assert "The database is at the latest migration, 0018." in plain(result.stdout)
+    assert "The database is at the latest migration, 0022." in plain(result.stdout)
 
 
 def test_migrate_needs_the_owner_url(runner: CliRunner) -> None:
@@ -957,7 +1024,10 @@ def test_seed_writes_the_company_as_the_schema_owner(
         "if_empty": False,
         "reset": False,
     }
-    assert seed_database.calls == [((url,), expected)]
+    ((args, kwargs),) = seed_database.calls
+    assert args == (url,)
+    assert isinstance(kwargs.pop("gateway"), Gateway)
+    assert kwargs == expected
     assert "Seeded 150 people (seed 42, anchor date 2026-06-01)." in plain(result.stdout)
     assert url not in plain(result.output)
 
@@ -969,6 +1039,7 @@ def test_seed_takes_its_options(runner: CliRunner, seed_database: AsyncRecorder)
 
     assert result.exit_code == 0, result.output
     ((_, kwargs),) = seed_database.calls
+    assert isinstance(kwargs.pop("gateway"), Gateway)
     assert kwargs == {
         "seed": 7,
         "size": 20,

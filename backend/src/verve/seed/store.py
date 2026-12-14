@@ -2,9 +2,10 @@
 
 The demo data comes in parts: the company itself (people, teams, pay, sign-ins), then time and
 leave, then payroll, then talent (grades, reviews, goals and announcements), then recruiting (jobs,
-candidates, interviews and offers), then onboarding (joiners' and leavers' checklists). The seed
-runs in one transaction with an explicit `system` context, a frozen clock at the anchor date and
-seeded id factories, so the same seed and anchor give byte-identical rows. It writes one audit
+candidates, interviews and offers), then onboarding (joiners' and leavers' checklists), then
+knowledge (the policy library, embedded through the gateway the seed is given). The seed runs in
+one transaction with an explicit `system` context, a frozen clock at the anchor date and seeded id
+factories, so the same seed, anchor and gateway give byte-identical rows. It writes one audit
 event describing the run.
 
 A database that already has data is refused, emptied first (`reset`), or given only the parts
@@ -22,6 +23,7 @@ from typing import Final
 from sqlalchemy import TextClause, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from verve.ai.llm import Gateway
 from verve.core.clock import FrozenClock
 from verve.core.context import system_context
 from verve.core.db import make_engine, make_session_factory, session_ids, transaction
@@ -48,6 +50,7 @@ from verve.seed.company import (
     PersonPlan,
     plan_company,
 )
+from verve.seed.knowledge import store_knowledge
 from verve.seed.onboarding import store_onboarding
 from verve.seed.payroll import store_payroll
 from verve.seed.recruiting import store_recruiting
@@ -59,6 +62,11 @@ SEED_STATEMENT_TIMEOUT_MS: Final = 120_000
 # A new table that refers to one of them belongs here too; until it is added, the reset fails
 # instead of quietly emptying it.
 SEEDED_TABLES: Final = (
+    "ai.rag_answers",
+    "ai.llm_calls",
+    "app.document_chunks",
+    "app.document_versions",
+    "app.documents",
     "app.checklist_tasks",
     "app.checklists",
     "app.checklist_template_tasks",
@@ -126,6 +134,7 @@ class SeedPart(StrEnum):
     TALENT = "talent"
     RECRUITING = "recruiting"
     ONBOARDING = "onboarding"
+    KNOWLEDGE = "knowledge"
 
 
 def _seeded(part: SeedPart) -> TextClause:
@@ -137,9 +146,9 @@ def _seeded(part: SeedPart) -> TextClause:
 
 
 # A part is present when any of the tables only it (or HR) fills has rows. Attendance is not one
-# of them: anyone can clock in. Payroll, talent, recruiting and onboarding are present when a seed
-# run wrote them: their tables come with later migrations, and people fill them as soon as they use
-# those features.
+# of them: anyone can clock in. Payroll, talent, recruiting, onboarding and knowledge are present
+# when a seed run wrote them: their tables come with later migrations, and people fill them as soon
+# as they use those features.
 _PRESENT: Final = {
     SeedPart.COMPANY: text(
         "SELECT EXISTS (SELECT 1 FROM app.employees) OR EXISTS (SELECT 1 FROM app.users) "
@@ -153,6 +162,7 @@ _PRESENT: Final = {
     SeedPart.TALENT: _seeded(SeedPart.TALENT),
     SeedPart.RECRUITING: _seeded(SeedPart.RECRUITING),
     SeedPart.ONBOARDING: _seeded(SeedPart.ONBOARDING),
+    SeedPart.KNOWLEDGE: _seeded(SeedPart.KNOWLEDGE),
 }
 # Whether the people in the database came from the seed; only then may parts be added to them.
 _SEEDED_BEFORE: Final = text(
@@ -190,7 +200,14 @@ class DatabaseNotEmptyError(RuntimeError):
 
 
 async def seed_database(  # noqa: PLR0913 - keyword-only, one per command-line option
-    url: str, *, seed: int, size: int, anchor: date, if_empty: bool = False, reset: bool = False
+    url: str,
+    *,
+    seed: int,
+    size: int,
+    anchor: date,
+    gateway: Gateway,
+    if_empty: bool = False,
+    reset: bool = False,
 ) -> SeedResult:
     """Generate the demo company and write it.
 
@@ -199,6 +216,7 @@ async def seed_database(  # noqa: PLR0913 - keyword-only, one per command-line o
         seed: The random seed.
         size: How many people.
         anchor: The anchor date of the history.
+        gateway: The gateway that embeds the policy library's passages.
         if_empty: Write only the parts the database lacks; skip it, without error, when it has
             them all.
         reset: Empty the seeded tables (people, users, sessions, time and leave, events, audit
@@ -232,7 +250,7 @@ async def seed_database(  # noqa: PLR0913 - keyword-only, one per command-line o
                 parts = await _missing_parts(session, if_empty=if_empty)
                 if not parts:
                     return SeedResult(SeedOutcome.SKIPPED, 0)
-            people = await store_parts(session, plan, parts)
+            people = await store_parts(session, plan, parts, gateway=gateway)
     finally:
         await engine.dispose()
     return SeedResult(SeedOutcome.SEEDED, people, parts)
@@ -257,13 +275,16 @@ async def _missing_parts(session: AsyncSession, *, if_empty: bool) -> tuple[Seed
     return missing
 
 
-async def store_parts(session: AsyncSession, plan: CompanyPlan, parts: tuple[SeedPart, ...]) -> int:
+async def store_parts(
+    session: AsyncSession, plan: CompanyPlan, parts: tuple[SeedPart, ...], *, gateway: Gateway
+) -> int:
     """Write the given parts of the planned company and audit the run.
 
     Args:
         session: A session of the schema owner, in a `system` context.
         plan: The company; its people are written only with the company part.
         parts: The parts to write, in `SeedPart` order.
+        gateway: The gateway that embeds the policy library's passages.
 
     Returns:
         How many people the written parts cover.
@@ -284,6 +305,8 @@ async def store_parts(session: AsyncSession, plan: CompanyPlan, parts: tuple[See
         await store_recruiting(session, seed=plan.seed, anchor=plan.anchor)
     if SeedPart.ONBOARDING in parts:
         await store_onboarding(session, seed=plan.seed, anchor=plan.anchor)
+    if SeedPart.KNOWLEDGE in parts:
+        await store_knowledge(session, seed=plan.seed, anchor=plan.anchor, gateway=gateway)
     await audit.record(
         session,
         action="seed.generated",

@@ -23,6 +23,7 @@ import psycopg
 import pytest
 from sqlalchemy import select
 
+from testkit.ai import fake_gateway
 from testkit.databases import (
     Database,
     Roles,
@@ -497,6 +498,7 @@ async def seed_earlier_parts(database: Database) -> None:
         seed=DEFAULT_SEED,
         size=DEFAULT_SIZE,
         anchor=SEEDED_ANCHOR,
+        gateway=fake_gateway(),
         if_empty=True,
     )
     assert result.parts == (SeedPart.COMPANY, SeedPart.TIME_AND_LEAVE)
@@ -967,7 +969,13 @@ def small_company_at(admin_url: str, roles: Roles, anchor: date) -> Iterator[Dat
     try:
         run_migrations(database.owner_url)
         result = asyncio.run(
-            seed_database(database.owner_url, seed=SMALL_SEED, size=SMALL_SIZE, anchor=anchor)
+            seed_database(
+                database.owner_url,
+                seed=SMALL_SEED,
+                size=SMALL_SIZE,
+                anchor=anchor,
+                gateway=fake_gateway(),
+            )
         )
         assert result.parts == tuple(SeedPart)
         yield database
