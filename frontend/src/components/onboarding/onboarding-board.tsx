@@ -16,7 +16,7 @@ import { checklistsOf, checklistsOptions, myTasksOptions } from "@/lib/onboardin
 import { BoardFiltersBar } from "./board-filters";
 import { ChecklistBoard } from "./checklist-board";
 import { MyTasks } from "./my-tasks";
-import { BoardSkeleton, ChecklistTilesSkeleton, MyTasksSkeleton } from "./onboarding-skeletons";
+import { BoardSkeleton, ChecklistTilesSkeleton } from "./onboarding-skeletons";
 
 /** The onboarding board: the viewer's open tasks first, then a tile per checklist they may see. */
 export function OnboardingBoard() {
@@ -33,11 +33,16 @@ function BoardFor({ today }: { today: string }) {
   const myTasks = useQuery(myTasksOptions());
   const checklists = useInfiniteQuery(checklistsOptions(filters));
 
+  // The checklists sit below the viewer's tasks, and nobody knows how many tasks there are until
+  // they arrive. Drawn earlier, the whole section would jump when the list settled, so the board
+  // keeps its skeleton until then (both reads are already on their way).
+  if (myTasks.isPending) {
+    return <BoardSkeleton />;
+  }
+
   return (
     <div className="flex flex-col gap-10">
-      {myTasks.isPending ? (
-        <MyTasksSkeleton />
-      ) : myTasks.isError ? (
+      {myTasks.isError ? (
         <InlineProblem error={myTasks.error} onRetry={() => void myTasks.refetch()} />
       ) : (
         <MyTasks tasks={myTasks.data} today={today} />

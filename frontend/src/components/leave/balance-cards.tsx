@@ -1,4 +1,3 @@
-import { Skeleton } from "@/components/ui/skeleton";
 import { RingGauge, type RingTone } from "@/components/verve/ring-gauge";
 import { Tile } from "@/components/verve/tile";
 import type { Balance } from "@/lib/api/types";
@@ -19,19 +18,7 @@ function split(balances: readonly Balance[]): { rings: Balance[]; others: Balanc
  * against the quota, and the numbers say the same in words, with what is
  * waiting for a decision and what is free to ask for.
  */
-export function BalanceCards({ balances }: { balances: readonly Balance[] | null }) {
-  if (balances === null) {
-    return (
-      <>
-        <div className="grid gap-grout sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-44 rounded-card" />
-          ))}
-        </div>
-        <Skeleton className="h-16 rounded-card" />
-      </>
-    );
-  }
+export function BalanceCards({ balances }: { balances: readonly Balance[] }) {
   const { rings, others } = split(balances);
   return (
     <>

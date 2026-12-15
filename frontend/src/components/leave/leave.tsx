@@ -2,13 +2,13 @@
 
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { usePrefetchInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { CalendarPlus } from "lucide-react";
 
 import { InlineProblem } from "@/components/feedback/inline-problem";
 import { Button } from "@/components/ui/button";
 import type { Holiday } from "@/lib/api/types";
-import { balancesOptions } from "@/lib/leave/queries";
+import { balancesOptions, myRequestsOptions } from "@/lib/leave/queries";
 import { yearOf } from "@/lib/time/calendar";
 import { holidaysOptions, useApiClock, type ApiClock } from "@/lib/time/queries";
 
@@ -46,9 +46,18 @@ function useHolidays(today: string): Map<string, Holiday> {
 
 function LeaveFor({ clock }: { clock: ApiClock }) {
   const balances = useQuery(balancesOptions());
+  // The requests are read alongside the balances, not after them.
+  usePrefetchInfiniteQuery(myRequestsOptions());
   const holidays = useHolidays(clock.today);
   const [applying, setApplying] = useState(false);
   const applyButton = useRef<HTMLButtonElement>(null);
+
+  // How tall the balances are (and whether the other kinds of leave get a row of their own) is
+  // known only once they arrive. Drawn earlier, "Your requests" below them would jump when they
+  // settled, so the page keeps its skeleton until then.
+  if (balances.isPending) {
+    return <LeaveSkeleton />;
+  }
 
   return (
     <div className="flex flex-col gap-10">
@@ -74,7 +83,7 @@ function LeaveFor({ clock }: { clock: ApiClock }) {
         {balances.isError ? (
           <InlineProblem error={balances.error} onRetry={() => void balances.refetch()} />
         ) : (
-          <BalanceCards balances={balances.data?.items ?? null} />
+          <BalanceCards balances={balances.data.items} />
         )}
       </section>
 
