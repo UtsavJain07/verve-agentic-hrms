@@ -273,7 +273,7 @@ async def test_applying_reserves_the_days_and_asks_the_manager(
     assert (request["status"], Decimal(request["days"]), request["code"]) == (
         "pending",
         Decimal(2),
-        "LV-0155",
+        "LV-0157",
     )
     assert request["employee"]["id"] == str(people[Persona.PRIYA].employee_id)
     assert (replayed.status_code, replayed.json()) == (201, request)

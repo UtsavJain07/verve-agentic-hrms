@@ -21,7 +21,8 @@ FROZEN_STACK = APP_ANCHOR_DATE=$(ANCHOR_DATE) VERVE_SEED_ANCHOR_DATE=$(ANCHOR_DA
 LLM_RECORD_SOURCE ?= fake
 # The same for `make cassettes` and `make eval-record`.
 SOURCE ?= fake
-# What `make eval` runs: the suite, its split and how the models are reached.
+# What `make eval` and `make eval-record` run: the suite (rag or agent), its split and how the
+# models are reached.
 SUITE ?= rag
 SPLIT ?= dev
 MODE ?= replay
@@ -99,12 +100,12 @@ memory-probe: env ## Measure the API's memory under 512 MiB: one upload, ingesti
 	  --document evals/memory/policy.md --questions evals/memory/questions.json $(PROBE_ARGS)
 
 # Records every suite in the order replay reads them, each from an empty database: the seed's
-# chunk embeddings into corpus, the dev split into rag-dev, the whole browser suite into e2e (in
-# file order, as replay runs it) and the memory probe into memory, merging each suite's spool files
-# once its writers have stopped. Between the dev split and the browser suite, the abstention
-# thresholds are calibrated on the dev split's recordings (and on the fake provider), since they
-# decide which questions reach a chat model. What is recorded already is replayed, so an
-# interrupted run resumes. SOURCE=live reads the keys in .env. It deletes the local database, like
+# chunk embeddings into corpus, the RAG dev split into rag-dev, the agent dev tasks into agent-dev,
+# the whole browser suite into e2e (in file order, as replay runs it) and the memory probe into
+# memory, merging each suite's spool files once its writers have stopped. Between the RAG dev split
+# and the agent tasks, the abstention thresholds are calibrated on the dev split's recordings (and
+# on the fake provider), since they decide which questions reach a chat model. What is recorded
+# already is replayed, so an interrupted run resumes. SOURCE=live reads the keys in .env. It deletes the local database, like
 # `make destroy`.
 cassettes: env ## Record what every suite's recordings lack, then tidy them: make cassettes SOURCE=fake|live
 	@$(check_anchor)
@@ -116,9 +117,10 @@ cassettes: env ## Record what every suite's recordings lack, then tidy them: mak
 	$(FROZEN_STACK) LLM_MODE=replay_or_record LLM_RECORD_SOURCE=$(SOURCE) LLM_CASSETTE_SUITE=corpus \
 	  VERVE_CASSETTE_MOUNT=rw $(COMPOSE_CASSETTES) run --build --rm -T migrate
 	uv run verve-eval cassettes tidy --suite corpus
-	$(MAKE) eval-record SOURCE=$(SOURCE)
+	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=rag
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" uv run verve-eval calibrate --mode replay
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" uv run verve-eval calibrate --mode fake
+	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=agent
 	$(COMPOSE) down --volumes
 	$(MAKE) up-record LLM_RECORD_SOURCE=$(SOURCE)
 	$(MAKE) e2e
@@ -133,13 +135,15 @@ eval: env ## Run an eval suite on the anchor date, in a database of its own: mak
 	$(COMPOSE) up --detach --wait db
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" uv run verve-eval run --suite $(SUITE) --split $(SPLIT) --mode $(MODE)
 
-eval-record: env ## Record what replaying the dev split lacks, resuming a stopped run: make eval-record SOURCE=fake|live
+# The dev split of SUITE (rag or agent) is recorded into its own recordings, rag-dev or agent-dev.
+eval-record: env ## Record what replaying a suite's dev split lacks, resuming a stopped run: make eval-record SUITE=rag|agent SOURCE=fake|live
 	@$(check_anchor)
 	@case "$(SOURCE)" in fake|live) ;; *) echo "SOURCE must be fake or live." >&2; exit 1;; esac
+	@case "$(SUITE)" in rag|agent) ;; *) echo "SUITE must be rag or agent." >&2; exit 1;; esac
 	mkdir -p evals/cassettes
 	$(COMPOSE) up --detach --wait db
-	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" LLM_RECORD_SOURCE=$(SOURCE) uv run verve-eval record --split dev
-	uv run verve-eval cassettes tidy --suite rag-dev
+	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" LLM_RECORD_SOURCE=$(SOURCE) uv run verve-eval record --suite $(SUITE) --split dev
+	uv run verve-eval cassettes tidy --suite $(SUITE)-dev
 
 anchor-date: ## Print the frozen clock's anchor date, from evals/anchor.yaml
 	@$(check_anchor)

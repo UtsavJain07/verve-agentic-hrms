@@ -66,6 +66,16 @@ FILLED_BY_USE: Final = {
     "app.domain_events",
     "ai.llm_calls",
     "ai.rag_answers",
+    # The assistant's conversations, runs, proposals and graph checkpoints.
+    "ai.agent_threads",
+    "ai.agent_runs",
+    "ai.agent_messages",
+    "ai.agent_events",
+    "ai.agent_actions",
+    "ai.agent_feedback",
+    "langgraph.checkpoints",
+    "langgraph.checkpoint_blobs",
+    "langgraph.checkpoint_writes",
 }
 # Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
 MAY_BE_EMPTY: Final = {"app.payroll_anomalies"}
@@ -469,8 +479,10 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
     upgraded = [copy_database(admin_url, roles, company_template.name) for _ in range(2)]
     try:
         for database in upgraded:
-            # A company seeded before time and leave existed.
-            execute(database.owner_url, f"TRUNCATE {', '.join(TIME_AND_LEAVE_TABLES)}")
+            # A company seeded before time and leave existed. The assistant's proposals refer to
+            # approvals, so they are emptied with them (there are none in a seeded company).
+            tables = (*TIME_AND_LEAVE_TABLES, "ai.agent_actions")
+            execute(database.owner_url, f"TRUNCATE {', '.join(tables)}")
         before = table_digests(upgraded[0])
 
         results = [
@@ -531,12 +543,17 @@ async def test_if_empty_adds_the_later_parts_to_a_company_seeded_before_them(
         if table != "audit.audit_log"
     }
     # ... and leave the earlier parts alone, except the approvals they add (payroll runs, the
-    # pending bank-account change and the job opening waiting for approval) and the bank account
-    # that change clears.
+    # pending bank-account change and the job opening waiting for approval), the bank account
+    # that change clears, and the two approved absences the assistant's part adds to Arjun's team
+    # (their requests, approvals, availability, ledger and attendance rows).
     earlier = set(after) - LATER_PART_TABLES
     assert {table for table in earlier if after[table] != before[table]} == {
         "app.approvals",
+        "app.attendance",
+        "app.availability",
         "app.employee_private",
+        "app.leave_ledger",
+        "app.leave_requests",
         "audit.audit_log",
     }
     assert fetch_all(

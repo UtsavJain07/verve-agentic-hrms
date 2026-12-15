@@ -1,12 +1,17 @@
 """The `verve-eval` command line."""
 
+from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
 
 from testkit.cli import plain
+from verve_eval.agent.runner import AgentRunOptions, AgentRunResult
 from verve_eval.cli import DEFAULT_ANCHOR, app
+from verve_eval.rag.runner import EvalSettings, RunMode
+from verve_eval.reports import RunHeader
 
 TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -29,6 +34,7 @@ def test_info_shows_the_anchor_date_and_the_suites(runner: CliRunner) -> None:
         "Anchor date: 2026-10-26\n"
         "Eval suites:\n"
         "  rag: questions on the policy library (splits dev and test)\n"
+        "  agent: conversations with the assistant, with their approvals (split dev)\n"
     )
 
 
@@ -120,3 +126,85 @@ def test_the_cassettes_commands_are_listed(runner: CliRunner) -> None:
 
     assert result.exit_code == 0, result.output
     assert "tidy" in plain(result.stdout)
+
+
+# The agent suite
+
+
+@pytest.mark.usefixtures("known_tree")
+def test_an_agent_run_needs_a_server_too(runner: CliRunner) -> None:
+    result = runner.invoke(app, ["run", "--suite", "agent", "--split", "dev", "--mode", "fake"])
+
+    assert result.exit_code == 2
+    assert "Set VERVE_EVAL_ADMIN_URL" in plain(result.stderr)
+
+
+@pytest.mark.usefixtures("known_tree")
+def test_an_agent_recording_needs_a_server_too(runner: CliRunner) -> None:
+    result = runner.invoke(app, ["record", "--suite", "agent"])
+
+    assert result.exit_code == 2
+    assert "Set VERVE_EVAL_ADMIN_URL" in plain(result.stderr)
+
+
+@pytest.mark.usefixtures("known_tree")
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["--suite", "agent", "--split", "test", "--mode", "fake"], "dev split only"),
+        (["--suite", "agent", "--split", "dev", "--mode", "replay", "--trials", "3"], "one trial"),
+        (["--suite", "agent", "--split", "dev", "--mode", "fake", "--ablations"], "rag suite"),
+        (["--suite", "rag", "--split", "dev", "--mode", "fake", "--trials", "2"], "agent suite"),
+        (["--split", "dev", "--mode", "fake", "--only", "rag-dev-001"], "agent suite"),
+    ],
+)
+def test_options_of_one_suite_are_refused_for_the_other(
+    runner: CliRunner, arguments: list[str], message: str
+) -> None:
+    result = runner.invoke(app, ["run", *arguments])
+
+    assert result.exit_code == 2
+    assert message in plain(result.stderr)
+
+
+@pytest.mark.usefixtures("known_tree")
+def test_an_agent_run_dispatches_with_its_trials_and_tasks(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[AgentRunOptions] = []
+
+    def run_agent_suite(settings: EvalSettings, options: AgentRunOptions) -> AgentRunResult:
+        del settings
+        seen.append(options)
+        header = RunHeader(
+            suite="agent",
+            split="dev",
+            dataset_version=1,
+            split_sha256="ab" * 32,
+            items={"lookup": 1},
+            mode=options.mode.value,
+            day=date(2026, 12, 13),
+            code_tree=TREE,
+            anchor=options.anchor,
+            sources={"live": 2},
+        )
+        results: list[Any] = []
+        return AgentRunResult(header=header, summary={}, folder=tmp_path, results=results)
+
+    monkeypatch.setattr("verve_eval.cli.run_agent_suite", run_agent_suite)
+    arguments = ["--suite", "agent", "--split", "dev", "--mode", "live", "--trials", "3"]
+
+    result = runner.invoke(app, ["run", *arguments, "--only", "agent-dev-002, agent-dev-001"])
+    recorded = runner.invoke(app, ["record", "--suite", "agent"])
+
+    assert result.exit_code == 0, result.output
+    assert recorded.exit_code == 0, recorded.output
+    first, second = seen
+    assert (first.mode, first.trials, first.only) == (
+        RunMode.LIVE,
+        3,
+        ("agent-dev-002", "agent-dev-001"),
+    )
+    assert (first.code_tree, first.anchor) == (TREE, date(2026, 10, 26))
+    assert (second.mode, second.trials, second.only) == (RunMode.RECORD, 1, ())
+    assert f"report in {tmp_path}" in plain(result.stdout)

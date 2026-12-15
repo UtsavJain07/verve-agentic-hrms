@@ -13,7 +13,7 @@ Every team that runs a production service keeps an on-call rotation with two rol
 
 Software engineers, site reliability engineers and data engineers from grade L3 upwards join the rotation of their team. Engineers join only after their first three months and after shadowing a full on-call week with an experienced primary. Interns and associates at grade L2 shadow but never hold the pager alone.
 
-Nobody is on call for more than one week in four, as primary or secondary, unless they volunteer for more. A rotation needs at least five people; a smaller team shares a rotation with a neighbouring team.
+Nobody is on call for more than one week in four, as primary or secondary, unless they volunteer for more. A rotation needs at least five people: if so many people are out in any week that fewer than five are left, that breaks this policy, and the manager arranges cover before approving more leave. A smaller team shares a rotation with a neighbouring team.
 
 ## 2. The on-call week
 

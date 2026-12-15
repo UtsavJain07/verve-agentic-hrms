@@ -11,6 +11,7 @@ import typer
 
 from verve.ai.llm.errors import CassetteMiss
 from verve.core.clock import load_anchor_date
+from verve_eval.agent.runner import AgentRunOptions, run_agent_suite
 from verve_eval.cassettes_cli import app as cassettes_app
 from verve_eval.datasets.schema import Split
 from verve_eval.provenance import code_tree, repository_root
@@ -20,13 +21,17 @@ from verve_eval.reports import FAKE_NOTICE, RunHeader
 
 # The package is installed from its source tree, so the anchor file sits next to src/.
 DEFAULT_ANCHOR: Final = Path(__file__).resolve().parents[2] / "anchor.yaml"
-SUITES: Final = {"rag": "questions on the policy library (splits dev and test)"}
+SUITES: Final = {
+    "rag": "questions on the policy library (splits dev and test)",
+    "agent": "conversations with the assistant, with their approvals (split dev)",
+}
 
 
 class Suite(StrEnum):
     """The registered eval suites."""
 
     RAG = "rag"
+    AGENT = "agent"
 
 
 class CalibrationMode(StrEnum):
@@ -82,15 +87,29 @@ def run(  # noqa: PLR0913, PLR0917 - Typer passes the command's options
     split: Annotated[Split, typer.Option(help="The split to run.")],
     mode: Annotated[RunMode, typer.Option(help="How the models are reached.")],
     suite: Annotated[Suite, typer.Option(help="The suite to run.")] = Suite.RAG,
-    ablations: Annotated[bool, typer.Option(help="Measure the ablation rows too.")] = False,
-    retrieval_only: Annotated[
-        bool, typer.Option(help="Skip the answers; abstain as the thresholds say.")
+    ablations: Annotated[
+        bool, typer.Option(help="Measure the ablation rows too (rag only).")
     ] = False,
+    retrieval_only: Annotated[
+        bool, typer.Option(help="Skip the answers; abstain as the thresholds say (rag only).")
+    ] = False,
+    trials: Annotated[
+        int, typer.Option(min=1, help="Trials per task (agent only; live runs, for pass^k).")
+    ] = 1,
+    only: Annotated[
+        str | None, typer.Option(help="Run only these tasks, comma-separated (agent only).")
+    ] = None,
     out: OutOption = None,
     anchor: AnchorOption = DEFAULT_ANCHOR,
 ) -> None:
     """Run a suite in a database of its own on VERVE_EVAL_ADMIN_URL, and write its report."""
-    del suite  # The RAG suite is the only one.
+    if suite is Suite.AGENT:
+        if ablations or retrieval_only:
+            _refuse("--ablations and --retrieval-only are options of the rag suite.")
+        _run_agent(split, mode, trials=trials, only=only, out=out, anchor=anchor)
+        return
+    if trials != 1 or only is not None:
+        _refuse("--trials and --only are options of the agent suite.")
     options = RunOptions(
         split=split,
         mode=mode,
@@ -113,10 +132,13 @@ def record(
 ) -> None:
     """Record what a replayed run, its ablations and the calibration need, resuming if stopped.
 
-    The same as `run --mode record --ablations`: what is recorded already is replayed, the rest is
-    recorded into the split's suite (`rag-dev`), from the source LLM_RECORD_SOURCE names.
+    The same as `run --mode record --ablations` (the agent suite: `run --mode record`): what is
+    recorded already is replayed, the rest is recorded into the split's suite (`rag-dev`,
+    `agent-dev`), from the source LLM_RECORD_SOURCE names.
     """
-    del suite  # The RAG suite is the only one.
+    if suite is Suite.AGENT:
+        _run_agent(split, RunMode.RECORD, trials=1, only=None, out=out, anchor=anchor)
+        return
     options = RunOptions(
         split=split,
         mode=RunMode.RECORD,
@@ -159,6 +181,35 @@ def calibrate(
         typer.echo(f"{name}: {shown} ({tuned.points} items)")
     typer.echo(f"Thresholds written to {result.path} with source {result.source.value}.")
     _report_written(result.header, result.folder)
+
+
+def _run_agent(  # noqa: PLR0913 - keyword-only after the split and the mode
+    split: Split,
+    mode: RunMode,
+    *,
+    trials: int,
+    only: str | None,
+    out: Path | None,
+    anchor: Path,
+) -> None:
+    if split is not Split.DEV:
+        _refuse("The agent suite has the dev split only.")
+    options = AgentRunOptions(
+        mode=mode,
+        anchor=_anchor_date(anchor),
+        code_tree=_code_tree(),
+        trials=trials,
+        only=tuple(part.strip() for part in (only or "").split(",") if part.strip()),
+        reports=out,
+    )
+    settings = EvalSettings(app_anchor_date=options.anchor)
+    result = _guarded(lambda: run_agent_suite(settings, options))
+    _report_written(result.header, result.folder)
+
+
+def _refuse(message: str) -> None:
+    typer.echo(message, err=True)
+    raise typer.Exit(code=2)
 
 
 def _settings(options: RunOptions) -> EvalSettings:

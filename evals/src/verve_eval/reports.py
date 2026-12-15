@@ -92,8 +92,13 @@ def write_report(
     events: Sequence[Mapping[str, Any]],
     *,
     root: Path | None = None,
+    sections: Sequence[str] = (),
 ) -> Path:
-    """Write a run's report into `<root>/<run_id>/` and return that folder (see `report_root`)."""
+    """Write a run's report into `<root>/<run_id>/` and return that folder (see `report_root`).
+
+    `sections` are Markdown a suite adds to `report.md` after the metrics, such as a table per
+    kind of task or the failures with their events.
+    """
     folder = report_root(header, root) / header.run_id
     folder.mkdir(parents=True, exist_ok=True)
     document: dict[str, Any] = {"header": header.as_dict(), "metrics": dict(summary)}
@@ -102,7 +107,7 @@ def write_report(
     (folder / "summary.json").write_text(
         json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    (folder / "report.md").write_text(render_markdown(header, summary), encoding="utf-8")
+    (folder / "report.md").write_text(render_markdown(header, summary, sections), encoding="utf-8")
     (folder / "events.jsonl").write_text(
         "".join(
             json.dumps(event, sort_keys=True, ensure_ascii=False, default=str) + "\n"
@@ -126,8 +131,10 @@ def report_root(header: RunHeader, chosen: Path | None) -> Path:
     return REPORTS_DIR
 
 
-def render_markdown(header: RunHeader, summary: Mapping[str, Any]) -> str:
-    """Return the report as Markdown: the notice of a fake run first, then header and metrics."""
+def render_markdown(
+    header: RunHeader, summary: Mapping[str, Any], sections: Sequence[str] = ()
+) -> str:
+    """Return the report as Markdown: a fake run's notice, the header, the metrics, the sections."""
     lines: list[str] = []
     if header.fake:
         lines += [FAKE_NOTICE, ""]
@@ -137,6 +144,8 @@ def render_markdown(header: RunHeader, summary: Mapping[str, Any]) -> str:
             lines.append(f"| {name} | {_cell(value)} |")
     lines += ["", "## Metrics", ""]
     lines += _metric_lines(summary, depth=0)
+    for section in sections:
+        lines += ["", section.rstrip("\n")]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

@@ -62,8 +62,8 @@ def test_anything_else_is_refused(content: object, tmp_path: Path) -> None:
         load_questions(path)
 
 
-def test_the_report_passes_only_with_every_answer_within_the_limit() -> None:
-    def made(answered: int, peak: float) -> MemoryReport:
+def test_the_report_passes_only_with_every_answer_and_the_action_within_the_limit() -> None:
+    def made(answered: int, peak: float, outcome: str | None = "executed") -> MemoryReport:
         return MemoryReport(
             peak_rss_mib=peak,
             children_peak_rss_mib=50.0,
@@ -72,12 +72,17 @@ def test_the_report_passes_only_with_every_answer_within_the_limit() -> None:
             answers_completed=answered,
             answers_abstained=0,
             chunks=4,
+            copilot_outcome=outcome,
         )
 
     assert made(5, MEMORY_LIMIT_MIB - 50.0).ok
     assert not made(5, MEMORY_LIMIT_MIB - 49.9).ok
     assert not made(4, 100.0).ok
+    # The assistant's turn must end with its action carried out.
+    assert not made(5, 100.0, "rejected").ok
+    assert not made(5, 100.0, None).ok
     assert made(5, 100.0).as_dict()["ok"] is True
+    assert made(5, 100.0).as_dict()["copilot_outcome"] == "executed"
 
 
 def test_an_answers_stream_is_read_event_by_event_and_its_pings_are_skipped() -> None:

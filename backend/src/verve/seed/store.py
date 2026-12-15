@@ -3,7 +3,8 @@
 The demo data comes in parts: the company itself (people, teams, pay, sign-ins), then time and
 leave, then payroll, then talent (grades, reviews, goals and announcements), then recruiting (jobs,
 candidates, interviews and offers), then onboarding (joiners' and leavers' checklists), then
-knowledge (the policy library, embedded through the gateway the seed is given). The seed runs in
+knowledge (the policy library, embedded through the gateway the seed is given), then the
+assistant's part (absences for it to notice). The seed runs in
 one transaction with an explicit `system` context, a frozen clock at the anchor date and seeded id
 factories, so the same seed, anchor and gateway give byte-identical rows. It writes one audit
 event describing the run.
@@ -41,6 +42,7 @@ from verve.modules.org.models import (
     Location,
 )
 from verve.modules.org.tiles import tile_color
+from verve.seed.agent import store_agent
 from verve.seed.company import (
     CURRENCY,
     DEPARTMENTS,
@@ -62,6 +64,15 @@ SEED_STATEMENT_TIMEOUT_MS: Final = 120_000
 # A new table that refers to one of them belongs here too; until it is added, the reset fails
 # instead of quietly emptying it.
 SEEDED_TABLES: Final = (
+    "langgraph.checkpoint_writes",
+    "langgraph.checkpoint_blobs",
+    "langgraph.checkpoints",
+    "ai.agent_feedback",
+    "ai.agent_actions",
+    "ai.agent_events",
+    "ai.agent_messages",
+    "ai.agent_runs",
+    "ai.agent_threads",
     "ai.rag_answers",
     "ai.llm_calls",
     "app.document_chunks",
@@ -135,6 +146,7 @@ class SeedPart(StrEnum):
     RECRUITING = "recruiting"
     ONBOARDING = "onboarding"
     KNOWLEDGE = "knowledge"
+    AGENT = "agent"
 
 
 def _seeded(part: SeedPart) -> TextClause:
@@ -146,9 +158,9 @@ def _seeded(part: SeedPart) -> TextClause:
 
 
 # A part is present when any of the tables only it (or HR) fills has rows. Attendance is not one
-# of them: anyone can clock in. Payroll, talent, recruiting, onboarding and knowledge are present
-# when a seed run wrote them: their tables come with later migrations, and people fill them as soon
-# as they use those features.
+# of them: anyone can clock in. Payroll, talent, recruiting, onboarding, knowledge and the
+# assistant's part are present when a seed run wrote them: their tables come with later migrations,
+# and people fill them as soon as they use those features.
 _PRESENT: Final = {
     SeedPart.COMPANY: text(
         "SELECT EXISTS (SELECT 1 FROM app.employees) OR EXISTS (SELECT 1 FROM app.users) "
@@ -163,6 +175,7 @@ _PRESENT: Final = {
     SeedPart.RECRUITING: _seeded(SeedPart.RECRUITING),
     SeedPart.ONBOARDING: _seeded(SeedPart.ONBOARDING),
     SeedPart.KNOWLEDGE: _seeded(SeedPart.KNOWLEDGE),
+    SeedPart.AGENT: _seeded(SeedPart.AGENT),
 }
 # Whether the people in the database came from the seed; only then may parts be added to them.
 _SEEDED_BEFORE: Final = text(
@@ -307,6 +320,8 @@ async def store_parts(
         await store_onboarding(session, seed=plan.seed, anchor=plan.anchor)
     if SeedPart.KNOWLEDGE in parts:
         await store_knowledge(session, seed=plan.seed, anchor=plan.anchor, gateway=gateway)
+    if SeedPart.AGENT in parts:
+        await store_agent(session, seed=plan.seed, anchor=plan.anchor)
     await audit.record(
         session,
         action="seed.generated",
