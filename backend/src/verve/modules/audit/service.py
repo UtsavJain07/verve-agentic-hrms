@@ -149,6 +149,9 @@ async def record(  # noqa: PLR0913 - keyword-only, one per audit column
 ) -> None:
     """Record one change in the audit log, in the session's current transaction.
 
+    The context gives the actor, the channel, the request id and, for the assistant's work, the
+    run's id.
+
     Args:
         session: The session that made the change.
         action: What happened, such as `employee.transferred`.
@@ -177,6 +180,8 @@ async def record(  # noqa: PLR0913 - keyword-only, one per audit column
             before=jsonable(before),
             after=jsonable(after),
             request_id=context.request_id,
+            # Set for the assistant's work: the run that made the change.
+            run_id=context.run_id,
         )
     )
 

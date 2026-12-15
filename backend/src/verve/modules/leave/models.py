@@ -151,6 +151,8 @@ class LeaveRequest(Entity, Base):
         reason: Why, for the approver.
         status: Where it stands.
         decided_at: When it was approved or rejected.
+        agent_action_ref: `<run id>:<action id>` when the assistant created it after the person
+            approved its proposal; unique, so the same action never creates a second request.
     """
 
     __tablename__ = "leave_requests"
@@ -168,6 +170,7 @@ class LeaveRequest(Entity, Base):
     reason: Mapped[str]
     status: Mapped[RequestStatus] = mapped_column(TextEnum(RequestStatus))
     decided_at: Mapped[datetime | None]
+    agent_action_ref: Mapped[str | None] = mapped_column(default=None)
 
 
 class Availability(Base):

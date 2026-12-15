@@ -4,7 +4,9 @@ Every transaction carries a `RequestContext`. Row-level security reads it (see `
 and the audit log records it. A request with a valid bearer token acts for that user. Work that
 no user does directly, such as checking a password before anyone is signed in, running the seed
 or a background job, uses an explicit `system_context(reason)`, which the database lets see and
-change every row; the code that uses one audits what it did.
+change every row; the code that uses one audits what it did. What the assistant reads and changes
+for someone runs in `agent_context(principal, run_id)`: as that person, on the `agent` channel,
+with the run's id, which the audit log records beside every change.
 """
 
 import uuid
@@ -56,6 +58,7 @@ class RequestContext:
         request_id: The request id, recorded in the audit log.
         client_ip: The caller's IP address, when known.
         system_reason: Why system work runs; set only by `system_context`.
+        run_id: The assistant's run the work belongs to, recorded in the audit log.
     """
 
     principal: Principal | None
@@ -63,6 +66,7 @@ class RequestContext:
     request_id: str | None = None
     client_ip: str | None = None
     system_reason: str | None = None
+    run_id: uuid.UUID | None = None
 
     @property
     def is_system(self) -> bool:
@@ -111,6 +115,27 @@ def system_context(
         request_id=request_id,
         client_ip=client_ip,
         system_reason=reason,
+    )
+
+
+def agent_context(
+    principal: Principal, run_id: uuid.UUID, request_id: str | None = None
+) -> RequestContext:
+    """Return the context of the assistant's work for a person: their reads and their changes.
+
+    Row-level security sees the person, never the system, so the assistant reads and changes
+    exactly what that person may.
+
+    Args:
+        principal: The person the run works for.
+        run_id: The run, recorded in the audit log with every change it makes.
+        request_id: The request id, when the work serves a request.
+
+    Returns:
+        A context on the `agent` channel for `principal`.
+    """
+    return RequestContext(
+        principal=principal, channel=Channel.AGENT, request_id=request_id, run_id=run_id
     )
 
 

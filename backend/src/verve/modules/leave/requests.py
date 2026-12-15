@@ -89,6 +89,8 @@ from verve.modules.time.service import (
 
 CODE_PREFIX: Final = "LV-"
 OVERLAP_CONSTRAINT: Final = "ex_leave_requests_overlap"
+# The unique index on the assistant's reference: one request per approved action.
+AGENT_REF_INDEX: Final = "uq_leave_requests_agent_action_ref"
 # Leave may be asked for after the fact (a sick day, say), up to two months back, and planned up
 # to a year ahead.
 BACKDATE_LIMIT: Final = timedelta(days=60)
@@ -285,9 +287,21 @@ def _slots_of(row: LeaveRequestRow) -> tuple[int, int]:
 
 
 async def request_leave(
-    session: AsyncSession, principal: Principal, body: LeaveApplication
+    session: AsyncSession,
+    principal: Principal,
+    body: LeaveApplication,
+    *,
+    agent_action_ref: str | None = None,
 ) -> LeaveRequest:
     """Apply for leave: the request, its public availability, its approval and an event.
+
+    Args:
+        session: The applicant's session.
+        principal: The applicant.
+        body: The request.
+        agent_action_ref: The assistant's action that asks for it (`<run id>:<action id>`),
+            stored on the request; its unique index makes a second insert of the same action
+            fail with an `IntegrityError` on `AGENT_REF_INDEX`.
 
     Raises:
         Forbidden: If the caller may not apply for that person.
@@ -312,6 +326,7 @@ async def request_leave(
         reason=body.reason,
         status=RequestStatus.PENDING,
         decided_at=None,
+        agent_action_ref=agent_action_ref,
     )
     await _insert_request(session, request)
     async with system_role(session):
@@ -431,6 +446,19 @@ def _payload(
         "end_date": request.end_date,
         "days": request.days,
     }
+
+
+async def request_by_agent_ref(session: AsyncSession, ref: str) -> LeaveRequestRow | None:
+    """Return the request the assistant's action `ref` created, if it created one.
+
+    Read as the system: the reference is unique across everyone's requests, so the answer must
+    not depend on what the caller may see.
+    """
+    async with system_role(session):
+        found: LeaveRequestRow | None = await session.scalar(
+            select(LeaveRequestRow).where(LeaveRequestRow.agent_action_ref == ref)
+        )
+    return found
 
 
 # Reading

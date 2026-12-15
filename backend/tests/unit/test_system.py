@@ -111,7 +111,7 @@ async def test_ready_without_a_database_is_not_ready(client: httpx.AsyncClient) 
                 "latency_ms": None,
                 "detail": "database unavailable",
                 "current": None,
-                "head": "0022",
+                "head": "0026",
             },
             "redis": {"status": "disabled", "latency_ms": None, "detail": "not configured"},
             "jobs": {

@@ -11,6 +11,7 @@ A day worked for under four hours is a half day. A punch left open at midnight b
 
 import uuid
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final
 from zoneinfo import ZoneInfo
@@ -20,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verve.core.db import session_clock, violated_constraint
-from verve.core.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from verve.core.errors import Conflict, DomainError, Forbidden, NotFound, ValidationFailed
 from verve.core.rls import system_role
 from verve.core.security import Principal
 from verve.core.workdays import WorkingDays, dates_between, is_weekend
@@ -62,6 +63,8 @@ HALF_DAY_LEAVE_NOTE: Final = "Half-day leave"
 AUTO_CLOSED_NOTE: Final = "Closed at midnight: no clock-out"
 LEAVE_NOTES: Final = frozenset({ON_LEAVE_NOTE, HALF_DAY_LEAVE_NOTE})
 OPEN_STATUSES: Final = (AttendanceStatus.PRESENT, AttendanceStatus.WFH, AttendanceStatus.HALF_DAY)
+# The unique index on the assistant's reference: one correction per approved action.
+AGENT_REF_INDEX: Final = "uq_regularisations_agent_action_ref"
 
 
 class AlreadyClockedIn(Conflict):
@@ -550,32 +553,150 @@ async def auto_close(session: AsyncSession, day: date) -> int:
     return len(rows)
 
 
-async def request_regularisation(
+@dataclass(frozen=True, slots=True)
+class CorrectionPreview:
+    """What a correction of a day would change, worked out without writing anything.
+
+    Attributes:
+        work_date: The day.
+        status_before: The day's status now; `None` for a day nothing can be said about yet.
+        check_in_before: The local clock-in time recorded now, `HH:MM`, if any.
+        check_out_before: The local clock-out time recorded now, `HH:MM`, if any.
+        status_after: The status the day would get once the correction is approved.
+        minutes_after: The minutes worked the correction records.
+        mode: Where the person worked.
+        problem: Why the correction cannot be asked for, if it cannot; `None` when it can.
+    """
+
+    work_date: date
+    status_before: AttendanceStatus | None
+    check_in_before: str | None
+    check_out_before: str | None
+    status_after: AttendanceStatus
+    minutes_after: int
+    mode: WorkMode
+    problem: str | None
+
+
+async def preview_regularisation(
     session: AsyncSession, principal: Principal, body: RegularisationCreate
+) -> CorrectionPreview:
+    """Work out what a correction of one of your days would change; nothing is written.
+
+    The checks are those `request_regularisation` makes, so a preview without a problem is a
+    correction that can be asked for (unless another one of that day arrives first).
+
+    Raises:
+        Forbidden: If the user is not linked to a person who still works here.
+    """
+    employee = await own_employee(session, principal)
+    zone = await office_zone(session, employee)
+    today = session_clock(session).now().astimezone(zone).date()
+    row = await session.scalar(
+        select(Attendance).where(
+            Attendance.employee_id == employee.id, Attendance.work_date == body.work_date
+        )
+    )
+    holidays = await holidays_between(session, employee.location_id, body.work_date, body.work_date)
+    before = _day(employee, body.work_date, row, holidays.get(body.work_date), today)
+    minutes = _minutes_between(body.check_in, body.check_out)
+    half_day_leave = row is not None and row.note == HALF_DAY_LEAVE_NOTE
+    return CorrectionPreview(
+        work_date=body.work_date,
+        status_before=before.status,
+        check_in_before=_local_time(before.check_in, zone),
+        check_out_before=_local_time(before.check_out, zone),
+        status_after=worked_status(minutes, body.mode, half_day_leave=half_day_leave),
+        minutes_after=minutes,
+        mode=body.mode,
+        problem=await _problem(session, employee, body, today),
+    )
+
+
+async def _problem(
+    session: AsyncSession, employee: Employee, body: RegularisationCreate, today: date
+) -> str | None:
+    refusal = await _correction_refusal(session, employee, body, today)
+    if refusal is not None:
+        return refusal.detail
+    return await _pending_correction(session, employee.id, body.work_date)
+
+
+def _minutes_between(check_in: str, check_out: str) -> int:
+    start_hours, start_minutes = (int(part) for part in check_in.split(":"))
+    end_hours, end_minutes = (int(part) for part in check_out.split(":"))
+    return (end_hours * 60 + end_minutes) - (start_hours * 60 + start_minutes)
+
+
+def _local_time(instant: datetime | None, zone: ZoneInfo) -> str | None:
+    return None if instant is None else instant.astimezone(zone).strftime("%H:%M")
+
+
+async def _correction_refusal(
+    session: AsyncSession, employee: Employee, body: RegularisationCreate, today: date
+) -> DomainError | None:
+    """Return the problem that stops a correction of `body.work_date`; `None` if none does."""
+    pointer = "/body/work_date"
+    if body.work_date > today:
+        return ValidationFailed.for_field(pointer, "Only days that have begun can be corrected.")
+    if body.work_date < max(employee.join_date, today - CORRECTION_WINDOW):
+        return ValidationFailed.for_field(
+            pointer, "Corrections go back at most 60 days, and not before you joined."
+        )
+    if await _on_full_day_leave(session, employee.id, body.work_date):
+        return Conflict("You were on leave that day. Cancel the leave to record work on it.")
+    return None
+
+
+async def _pending_correction(
+    session: AsyncSession, employee_id: uuid.UUID, day: date
+) -> str | None:
+    waiting = await session.scalar(
+        select(Regularisation.id).where(
+            Regularisation.employee_id == employee_id,
+            Regularisation.work_date == day,
+            Regularisation.status == RegularisationStatus.PENDING,
+        )
+    )
+    if waiting is None:
+        return None
+    return "A correction of that day is already waiting for a decision."
+
+
+async def request_regularisation(
+    session: AsyncSession,
+    principal: Principal,
+    body: RegularisationCreate,
+    *,
+    agent_action_ref: str | None = None,
 ) -> RegularisationOut:
     """Ask for a correction of one of your days; it opens an approval.
+
+    Args:
+        session: The person's session.
+        principal: The person.
+        body: The correction.
+        agent_action_ref: The assistant's action that asks for it (`<run id>:<action id>`),
+            stored on the correction; its unique index makes a second insert of the same action
+            fail with an `IntegrityError` on `AGENT_REF_INDEX`.
 
     Raises:
         ValidationFailed: If the day is in the future, too long ago, or before you joined.
         Conflict: If a correction of that day is already waiting for a decision.
     """
     employee = await own_employee(session, principal)
-    today = await office_today(session, employee)
-    pointer = "/body/work_date"
-    if body.work_date > today:
-        raise ValidationFailed.for_field(pointer, "Only days that have begun can be corrected.")
-    if body.work_date < max(employee.join_date, today - CORRECTION_WINDOW):
-        raise ValidationFailed.for_field(
-            pointer, "Corrections go back at most 60 days, and not before you joined."
-        )
-    if await _on_full_day_leave(session, employee.id, body.work_date):
-        raise Conflict("You were on leave that day. Cancel the leave to record work on it.")
+    refusal = await _correction_refusal(
+        session, employee, body, await office_today(session, employee)
+    )
+    if refusal is not None:
+        raise refusal
     regularisation = Regularisation(
         employee_id=employee.id,
         work_date=body.work_date,
         requested={"check_in": body.check_in, "check_out": body.check_out, "mode": body.mode},
         reason=body.reason,
         status=RegularisationStatus.PENDING,
+        agent_action_ref=agent_action_ref,
     )
     try:
         async with session.begin_nested():
@@ -612,6 +733,19 @@ async def request_regularisation(
         },
     )
     return to_regularisation(regularisation, approval.id)
+
+
+async def regularisation_by_agent_ref(session: AsyncSession, ref: str) -> Regularisation | None:
+    """Return the correction the assistant's action `ref` created, if it created one.
+
+    Read as the system: the reference is unique across everyone's corrections, so the answer
+    must not depend on what the caller may see.
+    """
+    async with system_role(session):
+        found: Regularisation | None = await session.scalar(
+            select(Regularisation).where(Regularisation.agent_action_ref == ref)
+        )
+    return found
 
 
 async def _on_full_day_leave(session: AsyncSession, employee_id: uuid.UUID, day: date) -> bool:

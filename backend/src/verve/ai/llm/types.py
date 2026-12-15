@@ -28,6 +28,13 @@ class Purpose(StrEnum):
     INGEST = "ingest"
     RETRIEVE = "retrieve"
     GROUND = "ground"
+    # The assistant's graph: routing a question, planning tasks, a specialist's tool rounds,
+    # writing the answer, and checking it.
+    ROUTE = "route"
+    PLAN = "plan"
+    SPECIALIST = "specialist"
+    SYNTHESIZE = "synthesize"
+    VERIFY = "verify"
 
 
 class Tier(StrEnum):
@@ -265,11 +272,13 @@ class Structured[ModelT: BaseModel]:
         value: The answer as the schema's model.
         response: The response it came in (the repair's, when one was needed).
         repaired: Whether a repair call was needed.
+        cached: Whether the answer came from the gateway's route cache, with no call made.
     """
 
     value: ModelT
     response: LLMResponse
     repaired: bool
+    cached: bool = False
 
 
 class EmbedResult(_Value):

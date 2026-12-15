@@ -107,6 +107,8 @@ class Regularisation(Entity, Base):
         requested: The corrected times and mode, as local `HH:MM` strings.
         reason: Why the record is wrong.
         status: Where the request stands.
+        agent_action_ref: `<run id>:<action id>` when the assistant created it after the person
+            approved its proposal; unique, so the same action never creates a second request.
     """
 
     __tablename__ = "regularisations"
@@ -117,3 +119,4 @@ class Regularisation(Entity, Base):
     requested: Mapped[dict[str, Any]] = mapped_column(JSONB)
     reason: Mapped[str]
     status: Mapped[RegularisationStatus] = mapped_column(TextEnum(RegularisationStatus))
+    agent_action_ref: Mapped[str | None] = mapped_column(default=None)

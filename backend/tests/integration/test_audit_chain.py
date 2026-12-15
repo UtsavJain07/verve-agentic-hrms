@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from testkit.databases import Database, fetch_all
 from testkit.rls import sessions_on
 from verve.core.clock import FrozenClock
-from verve.core.context import Channel, RequestContext, system_context
+from verve.core.context import Channel, RequestContext, agent_context, system_context
 from verve.core.db import libpq_url, make_session_factory, sqlalchemy_url, transaction
 from verve.core.ids import IdFactory
 from verve.core.pagination import InvalidCursor
@@ -312,3 +312,30 @@ async def test_a_change_without_a_request_context_is_never_recorded(
             await audit.record(
                 session, action="employee.updated", entity_type="employee", entity_id=None
             )
+
+
+async def test_the_assistants_changes_carry_their_run(
+    company: Database, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    run_id, entity_id = uuid.uuid4(), uuid.uuid4()
+    assert HR.principal is not None
+
+    async with transaction(sessions, agent_context(HR.principal, run_id)) as session:
+        await audit.record(
+            session, action="leave.approved", entity_type="leave_request", entity_id=entity_id
+        )
+    async with transaction(sessions, HR) as session:
+        await audit.record(
+            session, action="leave.rejected", entity_type="leave_request", entity_id=entity_id
+        )
+
+    rows = fetch_all(
+        company.owner_url,
+        "SELECT action, channel, actor_user_id, run_id FROM audit.audit_log "
+        "WHERE entity_id = %s ORDER BY seq",
+        (entity_id,),
+    )
+    assert rows == [
+        ("leave.approved", "agent", HR.user_id, run_id),
+        ("leave.rejected", "ui", HR.user_id, None),
+    ]

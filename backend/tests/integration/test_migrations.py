@@ -30,7 +30,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0022",)]
+HEAD: Final = [("0026",)]
 # The lists that tables of several revisions share: (constraint, or the column with a default).
 SHARED_LISTS: Final = (
     "ck_domain_events_topic",
@@ -112,6 +112,11 @@ TOPICS_AT: Final = {
     "0020": ONBOARDED_TOPICS,
     "0021": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
     "0022": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
+    # The assistant's tables add no topic.
+    "0023": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
+    "0024": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
+    "0025": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
+    "0026": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
 }
 REVISIONS: Final = tuple(TOPICS_AT)
 # A probe row of each kind: one the first of these revisions knows, then one of each later one.
@@ -141,8 +146,14 @@ PROBE_APPROVALS: Final = {
     "payroll_run": uuid.uuid4(),
     "bank_change": uuid.uuid4(),
     "requisition": uuid.uuid4(),
+    "agent_action": uuid.uuid4(),
 }
-SUBJECT_ADDED_IN: Final = {"payroll_run": "0011", "bank_change": "0011", "requisition": "0015"}
+SUBJECT_ADDED_IN: Final = {
+    "payroll_run": "0011",
+    "bank_change": "0011",
+    "requisition": "0015",
+    "agent_action": "0024",
+}
 PROBE_JOB_CHANGE: Final = uuid.uuid4()
 # Priya turned two kinds off; Arjun chose only the kinds there were before payroll.
 PRIYA_OFF: Final = ("leave.decided", "payslip.released")
@@ -229,6 +240,18 @@ def add_probes(url: str) -> None:
             (priya, kind),
         )
     for subject, approval_id in PROBE_APPROVALS.items():
+        if subject == "agent_action":
+            # A proposal is of its own kind and waits for its asker alone.
+            run(
+                url,
+                "INSERT INTO app.approvals (id, subject_type, subject_id, kind, requested_by, "
+                "approver_rule, approver_id, status, due_at, created_at, updated_at, version) "
+                "SELECT %s, %s, uuidv7(), 'agent_action', requested_by, 'requester', "
+                "requested_by, 'pending', due_at, created_at, updated_at, 1 "
+                "FROM app.approvals LIMIT 1",
+                (approval_id, subject),
+            )
+            continue
         run(
             url,
             "INSERT INTO app.approvals (id, subject_type, subject_id, kind, requested_by, "
@@ -419,5 +442,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0022." in plain(result.stdout)
+    assert "The database is at the latest migration, 0026." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD
