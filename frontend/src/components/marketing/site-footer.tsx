@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { BrandLink } from "@/components/verve/brand-link";
+import { Copyright } from "@/components/verve/copyright";
 import { RELEASE_NAME } from "@/lib/app-version";
 
 // Careers is here as well as in the header, which hides it on narrow phones.
@@ -30,9 +31,12 @@ export function SiteFooter({ version }: { version: string }) {
             ))}
           </ul>
         </nav>
-        <p className="text-sm text-fg-muted">
-          {RELEASE_NAME} release <span className="font-mono text-fg">v{version}</span>
-        </p>
+        <div className="flex flex-col gap-2 md:items-end">
+          <p className="text-sm text-fg-muted">
+            {RELEASE_NAME} release <span className="font-mono text-fg">v{version}</span>
+          </p>
+          <Copyright />
+        </div>
       </div>
     </footer>
   );
