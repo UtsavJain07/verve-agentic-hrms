@@ -1,9 +1,9 @@
 """Checks of an answer's sentence against the sources it cites, and where it is in them.
 
 - `citations` reads a sentence's `[n]`, `[n, m]` and `[n][m]` markers.
-- `numbers_found` checks that every number of the sentence (digits with an optional ₹, Indian or
-  Western grouping, decimals, `%`) appears in the cited sources once grouping commas are removed:
-  an answer never states an amount, a count or a date its sources do not.
+- `numbers_found` checks that every number of the sentence appears in the cited sources, read by
+  the shared normaliser (`verve.ai.guardrails.numbers`: rupee signs, Indian or Western grouping,
+  lakh and crore, `%`): an answer never states an amount, a count or a date its sources do not.
 - `lexical_support` is the share of the sentence's content words the cited passages hold: the
   support score when no reranker can give one.
 - `cited_sentence` finds the source's sentence that shares the most words with the answer's, as
@@ -11,8 +11,10 @@
 """
 
 import re
+from decimal import Decimal
 from typing import Final
 
+from verve.ai.guardrails.numbers import NumberKind, NumberMention, normalise_number, numbers_in
 from verve.ai.rag.retrieval import Candidate
 from verve.ai.rag.schemas import QUOTE_MAX, SNIPPET_MAX, Highlight, SentenceCitation
 from verve.ai.rag.words import clip, share, stems
@@ -43,8 +45,15 @@ def numbers(text: str) -> list[str]:
     "₹1,00,000" and "100,000" both give "100000"; "12.5 %" gives "12.5%".
     """
     found: list[str] = []
-    for whole, decimals, percent in NUMBER.findall(text):
-        number = whole.replace(",", "") + (f".{decimals}" if decimals else "")
+    for written in NUMBER.finditer(text):
+        whole, decimals, percent = written.groups()
+        value = normalise_number(written.group())
+        # A grouping the normaliser does not read ("12,345,67") keeps its digits as written.
+        number = (
+            str(abs(value))
+            if value is not None
+            else whole.replace(",", "") + (f".{decimals}" if decimals else "")
+        )
         found.append(number + ("%" if percent else ""))
     return found
 
@@ -52,15 +61,26 @@ def numbers(text: str) -> list[str]:
 def numbers_found(sentence: str, passages: list[str]) -> bool:
     """Return whether every number of the sentence appears in the passages.
 
-    A percentage must appear as a percentage; any other number may appear with or without `%`.
+    Numbers compare by value after normalising ("₹1,00,000" is "1 lakh" is "100000", and
+    "1.23 lakh" stands for "₹1,23,456" rounded as written). A percentage must appear as a
+    percentage; any other number, a date's digits included, may appear in any form. A code's
+    digits ("COVID-19", "v2") are part of the code, not numbers.
     """
-    in_passages = {number for passage in passages for number in numbers(passage)}
-    bare = {number.removesuffix("%") for number in in_passages}
+    found = [mention for passage in passages for mention in numbers_in(passage)]
+    percents = {mention.value for mention in found if mention.kind is NumberKind.PERCENT}
+    values = {mention.value for mention in found}
     # The markers' own digits are source numbers, not numbers of the sentence.
+    stated = numbers_in(CITATION.sub("", sentence))
     return all(
-        number in in_passages if number.endswith("%") else number in bare
-        for number in numbers(CITATION.sub("", sentence))
+        _appears(mention, percents if mention.kind is NumberKind.PERCENT else values)
+        for mention in stated
+        if mention.kind is not NumberKind.CODE_PART
     )
+
+
+def _appears(mention: NumberMention, values: set[Decimal]) -> bool:
+    """Whether a stated number is one of the values, exactly or rounded as written."""
+    return mention.value in values or any(mention.stands_for(value) for value in values)
 
 
 def lexical_support(sentence: str, passages: list[str]) -> float:
