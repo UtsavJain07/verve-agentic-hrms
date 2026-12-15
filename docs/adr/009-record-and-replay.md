@@ -80,6 +80,8 @@ is fragile here:
     replayed stack;
   - `rag-dev`: the model calls of the RAG suite's dev split (questions, rewrites, rerank pairs,
     answers and the grounding check's scores);
+  - `agent-dev`: the model calls of the agent suite's dev split (Vera's routing, plans, tool
+    calls and answers);
   - `e2e`: the browser journeys, the uploaded policy's passages included;
   - `memory`: the memory probe's policy and questions.
 - **Who replays and records:**
@@ -91,15 +93,17 @@ is fragile here:
     browser suite is then run in its usual order, so a replay sees the same documents and
     candidates.
   - `make cassettes SOURCE=fake|live` records every suite in the order replay reads them, each from
-    an empty database: the seed into `corpus`, the dev split into `rag-dev` (`make eval-record`),
-    the browser suite into `e2e` and the memory probe into `memory`, then tidies each suite. What
+    an empty database: the seed into `corpus`, the RAG dev split into `rag-dev`
+    (`make eval-record SUITE=rag`), the agent dev split into `agent-dev`
+    (`make eval-record SUITE=agent`), the browser suite into `e2e` and the memory probe into
+    `memory`, then tidies each suite. What
     is recorded already is replayed, so it resumes; with `SOURCE=live`, a fake recording counts as
     missing and is recorded again.
   - CI: `e2e.yml` runs `make up-replay` and the browser journeys; the `memory-512m` job runs
-    `make memory-probe` on the `memory` suite; the backend tests replay a few `rag-dev` items
-    strictly, so a prompt or corpus change that was not recorded again fails the build. Every other
-    test runs on the fake provider.
-  - The eval runner replays `rag-dev`.
+    `make memory-probe` on the `memory` suite; the backend tests replay five `rag-dev` items and
+    five `agent-dev` tasks strictly, so a prompt, corpus or graph change that was not recorded again
+    fails the build. Every other test runs on the fake provider.
+  - The eval runner replays `rag-dev` and `agent-dev`.
 - **The committed recordings come from the fake provider until a maintainer records them live.**
   With free Workers AI and Groq accounts, the same suites are recorded again on the frozen clock.
   The digests are the same, so live recordings replace fake ones entry by entry, and a recording

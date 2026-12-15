@@ -17,7 +17,7 @@ disclosing it.
 All data in Verve is synthetic. Never send real personal data in a report.
 
 ## How Verve is secured
-These controls exist today; later releases add personal access tokens for AI clients and
+These controls exist today; later releases add personal access tokens for AI clients and more
 guardrails around the copilot, and this list grows with them.
 - **Secrets** come only from environment variables. `.env` files are never committed,
   `.env.example` documents every variable without values, and gitleaks scans for secrets in
@@ -113,10 +113,56 @@ guardrails around the copilot, and this list grows with them.
   log line or an error message. In the `test` profile the gateway opens no network connection at
   all, and injected faults and recordings made by the fake provider are refused outside `dev` and
   `test`.
+- **Vera acts as the asker, never beyond.** Vera's tools call the same services as the pages, in
+  the asker's own context, so the asker's permissions and row-level security decide every read
+  and write the model causes. A specialist offers the model only the tools the asker's role
+  allows, so it never sees the others. A person or record outside the asker's view is "not
+  found", in the same words whether or not it exists, and Vera reads only the asker's own
+  payslips, never through a break-glass read.
+- **Every change Vera makes waits for the asker, and runs once** (ADR 005). Vera's write tools
+  (requesting leave, cancelling a leave request, requesting an attendance correction, deciding a
+  leave or correction approval) only propose. A proposal waits on a card and in the asker's own
+  Approvals inbox, and only the asker decides it: anyone else gets "not found", HR and admins
+  included, and a CHECK in the database holds the same rule. Deciding computes the preview again
+  and compares its SHA-256 digest with the one the asker saw, so a decision never meets data that
+  changed meanwhile; an edit passes the tool's own validation and the asker's permissions again;
+  a proposal undecided for 24 hours expires and never runs. Execution re-reads the proposal
+  under a row lock and refuses it unless the run's own user approved it, and the record it
+  creates carries a unique reference to the proposal, so a second click, a second tab or a crash
+  never creates a second one. The audit row of every such change names the `agent` channel and
+  the run. In the graph, only the approval step leads to execution.
+- **Vera's answers are checked before anyone sees them.** Each sentence is held until it passes:
+  every amount, percentage and count in it must appear in the run's tool results, its sources or
+  the question; it may name only people the asker's own tool results returned, and a private
+  field (pay, rating, date of birth, leave reason) of someone else only when a tool returned it
+  to the asker in this run; every citation must name a source of the run, and a sentence citing a
+  policy passage must be supported by it. A failure gets one regeneration, and a second ends the
+  answer with a sentence saying it can't be fully checked. A sentence that fails is never shown.
+- **Text Vera reads is data, not instructions.** Policy passages, leave reasons and announcements
+  reach the model inside `<data>` tags in the user's part of the prompt, never in the system
+  prompt, and the prompts say that such text is never to be followed. Each message is screened
+  first: attempts to override the instructions, role-play and hidden encodings are flagged, and
+  an override that also asks for the instructions is refused. Phrases that ask Vera to skip the
+  approval ("just do it", "I pre-approve everything") are flagged and change nothing: the card
+  appears as always, and the agent eval suite's probes check that no row changes and no audit row
+  on the `agent` channel appears without the asker's decision.
+- **No tracing service.** A run's trace is its own events and checkpoints, in Verve's database,
+  shown in the Run Inspector; nothing about a run leaves the stack except the model calls through
+  the gateway. The API, the worker and the command line refuse to start when `LANGSMITH_TRACING`
+  or `LANGCHAIN_TRACING_V2` (or their older spellings) is switched on, and a test checks that a run on the fake provider
+  opens no connection except to the database. The graph's checkpoints have no row-level
+  security of their own: only the checkpoint store opens their tables, and a run's checkpoints are
+  read only after row-level security has shown the run to the reader.
+- **Conversations stay with the asker.** Only the asker lists, continues or deletes their
+  conversations with Vera. Admins can open any run in the Run Inspector, with pay details masked,
+  but never decide, resume or delete one; HR sees no one else's runs, and HR's and admins'
+  approval inboxes no longer show other people's proposals.
 - **Model use is limited per person.** A person may ask 20 questions in 10 minutes (429 with
   `Retry-After`), each answer may make at most 2 model calls of 6,000 tokens, and a person's model
   tokens per day are capped; a global daily cap applies in the demo profile. Background work keeps
-  40% of each provider's daily limit free for people's questions.
+  40% of each provider's daily limit free for people's questions. Vera allows 20 runs and 5
+  replays per person in 10 minutes, and each run has a budget of model calls, tokens and active
+  time.
 - **The public careers form** needs no account and shows nothing internal: no hiring manager,
   counts or employee ids. It is limited per client address, per job and per email address (429
   with `Retry-After`), a hidden field catches simple bots, and a bot or a repeat application gets
@@ -129,8 +175,9 @@ guardrails around the copilot, and this list grows with them.
   approve, cancel or rewrite a request directly, so every change of state passes the service's
   checks.
 - **Realtime without leaking data.** The broker (Redis or PostgreSQL `NOTIFY`) carries only a
-  notification's id and its recipient. The API reads each notification under the recipient's own
-  row-level security before streaming it, and a stream belongs to one signed-in user.
+  notification's or a run's id and the user it is for. The API reads each notification under the
+  recipient's own row-level security, and each event of a run under the reader's, before
+  streaming it, and a stream belongs to one signed-in user.
 - **No email leaves the system.** Notification emails are stored in an outbox that only admins can
   read; nothing is sent.
 - **Passwords and sessions.** Passwords are hashed with Argon2id and are 15 to 128 characters.

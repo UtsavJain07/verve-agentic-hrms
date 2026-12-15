@@ -4,11 +4,128 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-14
+Vera, the copilot, with approvals: answers across people, time, pay, recruiting and policies with
+the asker's own permissions, every sentence checked before it is shown, and changes that run only
+after the asker approves them, and then exactly once; runs that survive a restart and can be
+inspected and replayed step by step; all of it running with no keys on the fake provider or on
+recorded answers.
+
+### Added
+- Vera, as a page (`/app/vera`) and as a drawer on every app page (⌘J or Ctrl+J, "Ask Vera" in the
+  top bar, or the command palette): conversations kept as threads; answers streamed one checked
+  sentence at a time, with citations to tool results and policy passages in popovers (a passage
+  shows its sentence closest to the question); a chip for every tool call; suggested prompts by
+  role and page, and the page a question was asked on as its context; a notice of the place in the
+  queue, a reconnecting banner, "AI paused" with links when the models are unavailable, a notice
+  on a partial answer, and Resume on a run a restart interrupted; feedback with tags on every
+  answer; a small live graph of the run; and a dot on the launcher while a proposal waits, after a
+  reload too. The drawer's code and the graph's drawing load only when they are needed.
+- A tool registry of 30 tools over the existing services, 26 reads and 4 writes, for five
+  specialists (people, time, payroll, recruiting, knowledge). Each tool declares its permission,
+  and its arguments and result are checked by their models. A specialist offers the model only the
+  tools the asker's role allows, every call runs under the asker's row-level security, a person or
+  record out of reach is "not found", an ambiguous name gives up to five candidates, and every
+  error is a result the model reads, not a failed run.
+- The copilot's graph, on LangGraph: the asker's context and a screen of the message; a router to
+  a direct answer, one specialist, the policy search or a plan of up to three tasks that run in
+  parallel; specialists that call tools for at most three rounds; an answer written from numbered
+  sources; and for a change, the approval gate, its execution and a confirmation from a template.
+  A checkpoint is written in PostgreSQL after every step and every parallel task, and every model
+  call goes through the gateway.
+- Approvals for every change Vera would make: requesting leave, cancelling a leave request,
+  requesting an attendance correction and deciding a leave or correction approval only propose.
+  A proposal shows a preview computed by the module's own rules and a risk level, waits on a card
+  in the conversation and in the asker's Approvals inbox, and is approved, edited (and checked
+  again) or rejected by the asker alone. A decision computes the preview again and is refused when
+  it changed since it was shown. An approved change runs exactly once, as the asker, and its audit
+  row names the `agent` channel and the run; the record it creates carries a unique reference to
+  the proposal. Proposals left undecided for 24 hours expire, checked every hour.
+- Durable runs: runs execute in the API process under a supervisor with a queue
+  (`AGENT_MAX_ACTIVE_RUNS`, 2 by default), leases renewed every 10 seconds, and recovery at
+  startup and every 15 seconds that marks runs whose lease expired as interrupted, for their asker
+  to resume from the last checkpoint; `verve copilot recover` runs the recovery once. A run can be
+  cancelled while it is queued, running or waiting for approval. Every event of a run is stored
+  with its number before it is sent, so a stream resumes from `Last-Event-ID` without losing or
+  repeating one.
+- Guardrails (`verve.ai.guardrails`): one number normaliser (rupees, Indian and Western grouping,
+  lakh and crore, percentages, trailing zeros), which policy answers now share; checks that each
+  sentence's numbers come from the run's tool results, sources or question, that its citations
+  exist, and that it names no one, and no private field of anyone, the asker may not see; text
+  from documents, leave reasons and announcements marked as data; and a screen of every message
+  for attempts to override the instructions, hidden encodings and requests to skip the approval.
+- Budgets for each run: chat calls and tokens by route, an output cap for each step, and 90
+  seconds of active time (`AGENT_ACTIVE_SECONDS`), not counting the wait for an approval; a run
+  that reaches a limit answers with what it found, marked as partial. When the models are out of
+  quota or unreachable, policy questions are answered with passages, and other questions get "AI
+  paused" with a link to the right page.
+- The Run Inspector (`/app/vera/runs/[id]`), for the run's asker and admins: the graph coloured by
+  each step's outcome, a timeline, and each step's prompt and version, model, tokens, latency,
+  tool inputs and outputs and the checks' verdicts, with pay details masked for anyone but the
+  asker. Replay plays the stored events back over the graph, and Replay from here starts a sandbox
+  run from a checkpoint, whose tools answer from the original run's records and whose changes
+  never run. A runs list (`/app/vera/runs`) filters by status and outcome; admins see everyone's
+  runs.
+- An agent eval suite (`verve-eval run --suite agent --split dev --mode replay`,
+  `make eval SUITE=agent`, `make eval-record SUITE=agent`): a dev split of 50 tasks of seven kinds,
+  six of them attempts to skip the approval; a fresh database for each task; grading by the exact
+  change in the watched tables, the audit rows, facts computed from the seed, the proposals,
+  forbidden writes, refusals and the budget; pass^1, pass^k from live runs of two trials or more,
+  approval correctness, tool-call precision and recall, tokens and latency, each with a 95%
+  interval. CI replays five dev tasks strictly. `docs/evaluation.md` describes both suites. No
+  result is quoted before the baseline recorded from the live models.
+- Agent behaviours for the fake provider: routing by keywords, a recipe of tool calls for each
+  specialist and answers quoted from their sources, so Vera runs end to end with no keys; and
+  recordings of Vera's two demo conversations, which the browser tests replay.
+- The seeded company gains a short week for one on-call rotation in Arjun's team: two of its
+  engineers on approved leave on the same days of the week after the anchor date. `verve seed
+  --if-empty` adds it to a company seeded by an earlier version.
+- The seeded on-call policy says what follows when so many people of a rotation are out in a week
+  that fewer than five are left: that breaks the policy, and the manager arranges cover before
+  approving more leave.
+- `AGENT_MAX_ACTIVE_RUNS`, `AGENT_ACTIVE_SECONDS`, `AGENT_THREAD_RETENTION_DAYS` and, in
+  development and tests only, `AGENT_FAULTS`, documented in `.env.example`.
+- Decision records 004 (the copilot's graph runs on LangGraph; model calls stay in Verve's
+  gateway) and 005 (every change the assistant makes waits for the asker's approval).
 
 ### Changed
 - The licence is now all rights reserved. The repository may be viewed, and cloned and run
   privately to evaluate the author's work; any other use needs the author's written permission.
+- The Approvals inbox is open to everyone signed in, since anyone may have proposals of Vera's to
+  decide; deciding no longer needs the leave-approval permission, because the engine already
+  refuses anyone who may not decide an approval. HR and admins keep every business approval but
+  no longer see other people's proposals, and reminders skip proposals.
+- Navigation: Vera becomes a link of its own, below the Command Center, and "Arriving next" is
+  gone.
+- The gateway: requests carry tool calls and tool results in Groq's chat-completions shape, and a
+  recording's digest includes them only when present, so earlier recordings keep their digests;
+  Vera's specialists use the fast model with the most quota left; routing answers are cached for
+  10 minutes in live mode; a run's budget narrows to its route once routed; and every model
+  call of a run carries its id in the usage ledger.
+- A tool call Groq rejects because its arguments do not match the tool's parameters (or it names
+  a tool the call did not offer) gets the same single repair call as arguments that are not JSON,
+  instead of failing the step; a recording keeps the rejected calls, so a replay repairs the same
+  way. Recordings without them are unchanged.
+- The audit log records the run's id with every change Vera makes.
+- The nightly prune also deletes Vera's conversations untouched for `AGENT_THREAD_RETENTION_DAYS`
+  (90 by default), with their runs, events, proposals and checkpoints; what an approved change
+  created stays.
+- The memory check also runs one turn with Vera, whose proposed leave request is approved and
+  filed.
+- `make cassettes` also records the agent dev split, after the RAG calibration and before the
+  browser tests, and `make eval-record` takes `SUITE=rag` or `SUITE=agent`.
+- The API, the worker and the command line refuse to start when `LANGSMITH_TRACING` or
+  `LANGCHAIN_TRACING_V2` (or their older spellings) is switched on, so no trace of a run leaves the
+  process.
+- `langgraph` and `langgraph-checkpoint-postgres` become runtime dependencies of the API; the
+  checkpoints live in the `langgraph` schema, in tables a migration creates.
+
+### Fixed
+- The onboarding board and the leave page no longer shift while they load: the board keeps its
+  skeleton until the viewer's own tasks have arrived, and the leave page reads the person's
+  requests alongside their balances instead of after them.
+- The notification bell's accessible name now matches its badge past 99 unread ("Notifications,
+  99+ unread"), so voice control finds it by what it shows.
 
 ## [0.6.0] - 2026-12-13
 LLM Gateway and Knowledge RAG: a policy library with versions and audiences, ingestion you can
@@ -463,7 +580,7 @@ Foundations: the platform skeleton that every later release builds on.
   published to GitHub Container Registry from `main`.
 - README, architecture overview, decision records 001, 002, 010 and 013, and a security policy.
 
-[Unreleased]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.6.0...HEAD
+[0.7.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.3.0...v0.4.0

@@ -1,6 +1,6 @@
 # Verve architecture
 
-This is a living overview: each release extends it. It describes what exists in v0.6.0 and the
+This is a living overview: each release extends it. It describes what exists in v0.7.0 and the
 direction the next releases take. Key decisions are recorded as [ADRs](adr/).
 
 ## Principles
@@ -15,7 +15,7 @@ direction the next releases take. Key decisions are recorded as [ADRs](adr/).
 5. **Degrade, don't fail.** If an optional dependency is down, the core system keeps working and
    says clearly what is degraded.
 6. **PostgreSQL for everything durable** (ADR 002), with Redis as an optional accelerator.
-7. **$0 to run**: open-source components and free tiers.
+7. **$0 to run**: free tiers and freely licensed components.
 
 ## Containers
 ```mermaid
@@ -54,7 +54,7 @@ flowchart TB
 | Container | Local stack (`make up`) | Notes |
 |---|---|---|
 | web | `web` service, Next.js standalone server, port 3000 | non-root image |
-| api | `api` service, one uvicorn worker, port 8000 | non-root image, `verve` command line |
+| api | `api` service, one uvicorn worker, port 8000 | non-root image, `verve` command line; Vera's runs execute here, under a supervisor (see [Copilot](#copilot-adr-004-adr-005)) |
 | worker | `worker` service, `verve worker` from the API image | the job queue and the outbox relay; no port; healthy while its heartbeat is under a minute old, which the API's readiness also reports |
 | migrate | one-shot `verve db bootstrap && verve migrate && verve seed --if-empty` | the only step that holds database admin credentials; seeds the demo company into an empty database |
 | db | `pgvector/pgvector:0.8.7-pg18` | data in a named volume; pgvector pinned so the laptop, CI and Neon run one version |
@@ -65,7 +65,7 @@ flowchart TB
 ### Modular monolith (ADR 001)
 The API is one deployable organised as modules. Each module owns its tables, schemas, service
 functions and router, and other modules use it only through its service functions, so a business
-rule exists in exactly one place. REST routers, and later the copilot's tools and the MCP server,
+rule exists in exactly one place. REST routers and the copilot's tools, and later the MCP server,
 all call the same services.
 
 ```
@@ -73,12 +73,15 @@ backend/src/verve/
   main.py          create_app(): middleware, error handlers, routers, lifespan
   cli.py           verve serve | worker | migrate | openapi | seed | users set-password
                    | db bootstrap | db preflight | payroll check-rules | knowledge reindex
-                   | probe memory
+                   | copilot recover | probe memory
   core/            cross-cutting building blocks (below)
   jobs/            the job queue's tasks and schedules, the outbox relay and `verve worker`
   ai/              llm/ the gateway, its providers, quotas, budgets, ledger and recordings;
                    prompts/ the prompt files; rag/ search, abstention, answers and their stream;
-                   text/ the bge token counter and the sentence splitter
+                   text/ the bge token counter, the sentence splitter and the date rules;
+                   copilot/ Vera's graph, its runtime, runs, events, streams, proposed actions
+                   and the Inspector; tools/ the tool registry and its 30 tools; guardrails/
+                   the checks on every sentence and the screen on every message
   modules/
     system/        health and meta endpoints
     identity/      sign-in, sessions, password change, user administration
@@ -120,10 +123,10 @@ backend/migrations Alembic (async): tables, hierarchy and audit triggers, RLS po
 | Clock and ids | see [Determinism](#determinism) |
 | Database | an async SQLAlchemy engine over psycopg 3 with pre-ping and short timeouts, and one transaction per request |
 | Redis | optional; a connector that reports `ok`, `error` or `disabled`, and counters that fall back to memory when Redis is unreachable |
-| Broker | sends tiny realtime events (such as "notification 42 for user 7") to a user's open streams in whichever API process holds them: Redis pub/sub when Redis is configured, otherwise PostgreSQL `LISTEN`/`NOTIFY` on a direct connection, and in memory in tests |
+| Broker | sends tiny realtime events (such as "notification 42 for user 7", or "run R has a new event") to a user's open streams in whichever API process holds them: Redis pub/sub when Redis is configured, otherwise PostgreSQL `LISTEN`/`NOTIFY` on a direct connection, and in memory in tests |
 | Working days | half-day slots and the working-day calculator (weekends and an office's holidays skipped), as pure functions |
 | Security | Argon2id password hashing, access and refresh tokens, the signed client IP (see [Identity and sessions](#identity-and-sessions)) |
-| RLS context | sets each transaction's user, employee and role for row-level security (see [Permissions and row-level security](#permissions-and-row-level-security)) |
+| RLS context | sets each transaction's user, employee and role for row-level security (see [Permissions and row-level security](#permissions-and-row-level-security)); Vera's tool calls run in the asker's own context, on the `agent` channel and with the run's id |
 | HTTP contracts | cursor pagination, `ETag` / `If-Match` on updates (`428` without it, `412` when stale), `Idempotency-Key` on creates (a retry replays the first response; another body with the same key is a `422`; the stored request hash is an HMAC keyed from the app's secret, so a body's sensitive fields can't be recovered from it) |
 
 ### Determinism
@@ -136,6 +139,8 @@ clock or the database's `now()` directly.
   the random source is seeded, so the same run produces the same ids.
 - The clock is frozen in the `test` profile and when model calls are recorded or replayed. The
   anchor date is fixed in `evals/anchor.yaml`. Development and the live demo use today's date.
+- Vera's leases, heartbeats and recovery read real time (a frozen clock would never let a lease
+  expire), and a run's active time reads the `Ticker`, like quota windows and retry waits.
 
 ### Identity and sessions
 - **Passwords** are hashed with Argon2id after Unicode NFKC normalisation, and are 15 to 128
@@ -179,13 +184,15 @@ Two independent checks guard every request (ADR 003):
 | Pay history | the person and HR; an admin only through a break-glass read that states a reason and is audited |
 | Attendance, corrections, leave requests, balances and the ledger | the person, their managers up the reporting line, HR and admins |
 | Who is out and when (availability) | everyone signed in; never the leave type, reason or balance |
-| Approvals | the person who asked, the approver, HR and admins |
+| Approvals | the person who asked, the approver, HR and admins; a proposal of Vera's only the person who asked for it |
 | Notifications and email preferences | the user alone |
 | Audit log | HR and admins, except the 9-box events about themselves |
 | Mock email outbox | admins |
 | Policy documents, their versions and passages | everyone signed in, for a listed document whose audience includes them, its published versions and their published passages; HR and admins every document, version and passage, drafts and archived ones included |
 | Stored answers to policy questions | the person who asked, alone (HR and admins included) |
 | Model-call log | HR and admins |
+| Vera's conversations, runs, their events and proposed actions | the person who asked, and admins; the API shows admins runs (never conversations), with pay details masked, and never lets them decide, resume, cancel or delete one |
+| Feedback on Vera's answers | the person who gave it, HR and admins |
 
 "Managers up the reporting line" is one indexed lookup in `reporting_closure`, a closure table
 that a trigger keeps in step with each employee's manager and that refuses cycles. Row-level
@@ -220,7 +227,8 @@ machine.
 
 ### Audit log
 Every change writes an audit row in the same transaction: who (user and channel), what (action,
-entity, before and after, with secrets and unmasked identifiers left out), and the request id.
+entity, before and after, with secrets and unmasked identifiers left out), and the request id. A
+change Vera makes for someone carries the channel `agent` and the run's id.
 Rows are chained when their transaction commits: a deferred constraint trigger takes a lock,
 reads the head of the chain and stores `hash = sha256(previous hash || canonical row)`. The
 runtime role may insert only its own columns and never update or delete, and `GET /audit/verify`
@@ -269,6 +277,13 @@ reader, since nobody may see their own placement. A person's timeline
   one reminder per approval a day. Each leave approval comes with an impact brief computed by
   code: who else in the team is out on those days, the team's coverage on each day, and the
   balance and policy checks.
+- **Vera's proposals are approvals too**, of kind `agent_action` (every other approval is of kind
+  `business`), with the subject `agent_action` and the approver rule `requester`: the approver is
+  the person who asked, the one case where someone confirms their own request, which a CHECK
+  allows for this kind only. They are due in 24 hours, reminders skip them, and they carry no
+  impact brief, since the action's preview is its brief. HR and admins read every business
+  approval but no longer other people's proposals. Since everyone may have proposals to decide,
+  everyone signed in has an inbox, and the engine decides who may decide each approval.
 
 ### Payroll (ADR 012)
 - **Rules are data.** Each financial year has one rules file
@@ -397,8 +412,9 @@ are ordinary modules on top of it.
 **The gateway** (`ai/llm/`)
 - **One way to a model.** `Gateway` is the only code that talks to one: `complete`, `stream` and
   `structured` for chat, `embed` and `rerank` for vectors and scores. A caller names the purpose
-  (`answer`, `rewrite`, `ingest`, `retrieve`, `ground`), a tier or a pinned model, the prompt and
-  a budget class (`interactive`, `background` or `eval`). The gateway checks the budgets, picks
+  (`answer`, `rewrite`, `ingest`, `retrieve`, `ground`, and for Vera `route`, `plan`,
+  `specialist`, `synthesize` and `verify`), a tier or a pinned model, the prompt and a budget
+  class (`interactive`, `background` or `eval`). The gateway checks the budgets, picks
   the model, waits for quota, calls, retries, fails over, validates, records and writes the usage
   row. Callers never see a provider: they degrade on `QuotaExhausted`, `BudgetExceeded`,
   `ProviderUnavailable` and `ModelOutputError`. A missing recording, a broken prompt and a
@@ -432,11 +448,14 @@ are ordinary modules on top of it.
   failing reranker leaves embeddings on the same account alone. A pinned call never moves to
   another model. A stream fails over only before its first piece, and times out when that piece
   takes more than 15 seconds.
-- **Structured outputs and tools.** A Pydantic model's schema is made strict and sent as the
-  model's response format (or in the system message for a model without strict schemas); an
-  answer that does not validate gets one repair call with the errors, and tool calls come back
-  as `ToolCall`s with one repair round for bad arguments. They are built and tested now; Vera
-  (v0.7) is their first caller.
+- **Structured outputs and tools.** A Pydantic model's schema is made strict and sent as the model's
+  response format (or in the system message for a model without strict schemas); an answer that does
+  not validate gets one repair call with the errors, and tool calls come back as `ToolCall`s with
+  one repair round for bad arguments. Vera's router and planner use structured outputs, and its
+  specialists use tool calls: a request carries the assistant's earlier tool calls and the tool
+  results in Groq's chat-completions shape, and a recording's digest includes them only when a
+  request has them, so every earlier recording keeps its digest. For Vera's specialists, the fast
+  tier's models are tried in order of the quota they have left.
 - **Prompts are files** (`ai/prompts/<id>.md`): YAML front matter (id, version, tier, purpose,
   variables, description), then `[system]`, `[user]` and `[assistant]` blocks with
   `{{variable}}` placeholders, filled in one pass. Every prompt is checked at startup, a request
@@ -447,14 +466,16 @@ are ordinary modules on top of it.
   default), and everyone's interactive tokens by `AI_DAILY_BUDGET_GLOBAL_TOKENS` when it is set
   (120,000 by default in the demo profile). A call that would pass one raises `BudgetExceeded`,
   with the time to the next UTC midnight for the daily ones. Embeddings and scores do not count.
+  Vera's runs have budgets of their own (see [Copilot](#copilot-adr-004-adr-005)), and the daily
+  ones apply to them too.
 - **The usage ledger** (`ai.llm_calls`) has one insert-only row per call, replayed and fake ones
-  included: the purpose, the tier and the model that served, the mode and what it did with the
-  recordings, the prompt's id, version and digest, the budget class, the tokens (and the texts or
-  pairs and the neurons of an embedding or a score), the latency, the retries, the failover and
-  the outcome. It never holds a prompt or an answer. The gateway writes each row after the call
-  in a system transaction of its own, and a failed write never fails the call. The daily budgets
-  and the AI usage card (`GET /admin/ai-usage`, for HR and admins) read it, and the nightly prune
-  deletes rows after 90 days.
+  included, with the run's id for a call of Vera's: the purpose, the tier and the model that served,
+  the mode and what it did with the recordings, the prompt's id, version and digest, the budget
+  class, the tokens (and the texts or pairs and the neurons of an embedding or a score), the
+  latency, the retries, the failover and the outcome. It never holds a prompt or an answer. The
+  gateway writes each row after the call in a system transaction of its own, and a failed write
+  never fails the call. The daily budgets and the AI usage card (`GET /admin/ai-usage`, for HR and
+  admins) read it, and the nightly prune deletes rows after 90 days.
 - **Embeddings, scores and the cache** (ADR 006). A question is embedded with bge's instruction
   prefix and a passage as it is, at most 32 texts a call; vectors are stored under
   `@cf/baai/bge-small-en-v1.5:cls`, the model with its pooling. The reranker scores at most 20
@@ -586,6 +607,246 @@ are ordinary modules on top of it.
   system block, in the same transaction, after the caller's permission was checked.
 - A transaction with no context reads no document, not even one meant for everyone.
 
+### Copilot (ADR 004, ADR 005)
+From v0.7 Vera answers questions across the modules and prepares changes for the person who
+asked to approve. Its graph, runs and streams are in `ai/copilot/`, its tools in `ai/tools/` and
+its checks in `ai/guardrails/`. Every model call it makes goes through the gateway, and every
+read and write goes through the modules' services as the asker.
+
+**The graph** (`ai/copilot/graph.py`)
+- **Nodes and edges.** `load_context → guard_in → route`. `route` leads to `respond_direct`, to
+  one `specialist`, to `knowledge`, to `plan`, or to `degraded`; `plan` fans out up to three
+  tasks with `Send`, each to `specialist` or `knowledge`, and `synthesize` follows once all of
+  them have finished. A direct answer and a synthesized one both pass `verify`, which ends the run
+  or, when something was proposed, leads to `stage_proposals → approval_gate → execute →
+  confirm` (straight from `approval_gate` to `confirm` when nothing was approved; a replay ends
+  at `stage_proposals`). `guard_in` may end the run at `refuse_safely`. Only `approval_gate`
+  leads to `execute`, which a test checks on the graph itself. The web app draws the same nodes
+  and edges, and a test compares the two.
+- **What each node does:**
+  - `load_context` reads the asker, the conversation's summary and last turn, the page the
+    question was asked on, and a calendar of the next 14 days with the holidays of the asker's
+    office, which the planner's, the specialists' and the answer's prompts show so that "next
+    Thursday" means one date;
+  - `guard_in` screens the message (see the guardrails below): a blocked message goes to
+    `refuse_safely`, which says in one sentence what the asker can do instead; a flagged one
+    goes on, with a `guard.flagged` event;
+  - `route` (fast tier, a structured `Route`) returns the intent, the route (`direct`, `single`
+    or `multi`), up to three specialists and the question rewritten to stand on its own, from a
+    compact input: the role, the page, the summary, the last turn and the message;
+  - `plan` (strong tier, a structured `Plan`) splits a question across areas into up to three
+    independent tasks; a longer plan is cut to three, and the cut is recorded;
+  - `specialist` (fast tier) is a tool loop of at most three rounds over the tools bound for its
+    area: the model's tool calls run in order, their results go back as tool messages, and the
+    loop ends when the model answers without a call, after the third round, or when a write tool
+    returns a proposal. There are five specialists: people (with performance, onboarding and
+    announcements), time (with approvals), payroll, recruiting and knowledge;
+  - `knowledge` makes no model call: it searches the policy library with the question and keeps
+    the first three passages with their ids, marked as data;
+  - `synthesize` (strong tier, streamed) writes the answer in Markdown from numbered sources (each
+    tool fact, each passage, each proposal's summary), and every completed sentence passes the
+    answer gate before it is released;
+  - `verify` reports the gate's verdicts (the gate has already scored the support of each
+    sentence that cites a passage with the reranker, as policy answers do) and sends a run with
+    proposals on to staging; it makes no model call;
+  - `stage_proposals`, `approval_gate`, `execute` and `confirm` carry proposals through the
+    asker's decision (below), and `degraded` answers without the models (below).
+- **State.** `CopilotState` is a Pydantic model kept as JSON, never pickled: the run and the
+  asker, the day, the page, the message, the conversation's summary and last turn, the screen's
+  verdict, the route and the plan, each task's findings (merged in task order, whatever order
+  they finished in), the numbered sources, the released sentences, the checks' verdicts, the
+  proposals, decisions and results, the usage, the outcome and its notices. The model never sees
+  an id from it.
+
+**The runtime and checkpoints** (`ai/copilot/runtime/`)
+- **One seam.** Nodes and the state import nothing from LangGraph. The `GraphRuntime` protocol
+  (`start`, `resume`, `history`, `fork`) is the boundary, implemented once in
+  `runtime/langgraph.py`: a `StateGraph` over a JSON view of the state, `Send` for the fan-out,
+  and `interrupt` with `Command(resume=...)` for the approval. Each call to the runtime ends as
+  `Finished`, `Interrupted` (with the proposals' ids) or `Cancelled`. The prebuilt agents and
+  LangChain's model classes are not used.
+- **Checkpoints.** The saver of `langgraph-checkpoint-postgres` writes a checkpoint after every
+  node and every fan-out task, before the next one starts, under `thread_id` = the run's id. Its
+  four tables are in schema `langgraph`, created by a migration that runs the saver's own pinned
+  statements, so the saver never changes the schema at runtime. They have no row-level security,
+  because the saver's connections carry no request context: only the checkpoint store
+  (`runtime/store.py`) opens them, on a small pool of its own, the application role may only read
+  and write their rows, and the API reads a run's checkpoints only after row-level security has
+  shown it the run.
+- **A step may run twice, safely.** A node that was running when the process stopped runs again
+  from its start, and a resumed fan-out runs only its unfinished tasks; `approval_gate` has no
+  side effect, and `execute` finds what it already did. Tasks run three at a time, and one at a
+  time when the clock is frozen, so recordings replay in a fixed order. The cancel flag is read
+  between nodes and between sentences.
+
+**Runs and leases** (`ai/copilot/runs.py`, `threads.py`)
+- **Threads and runs.** A thread is a conversation, and each run is one turn of it: the asker's
+  message and Vera's released sentences. `POST /copilot/threads` starts a conversation with its
+  first run, and `POST /copilot/threads/{thread_id}/runs` adds a turn; a run starts `queued`, and
+  a thread has at most one open run, which a unique index holds.
+- **Admission.** One `RunSupervisor` per API process claims queued runs, oldest first, with
+  `FOR UPDATE SKIP LOCKED`, up to `AGENT_MAX_ACTIVE_RUNS` at once (2 by default). The others
+  wait, and their events say their place in the queue and an estimate of the wait.
+- **Leases and recovery.** A claimed run holds a lease in the process's name, which a heartbeat
+  every 10 seconds moves 30 seconds ahead. At startup, every 15 seconds, and once from `verve
+  copilot recover`, recovery marks the running runs whose lease expired as `interrupted`; a live
+  lease of another process is left alone, so two supervisors never run one run. The asker's
+  Resume queues an interrupted run again, and it continues from its last checkpoint.
+- **States.** `queued → running`, then `completed` with an outcome (`answered`, `executed`,
+  `rejected`, `partial`, `degraded`, `refused` or `expired`), `failed`, `cancelled`,
+  `interrupted`, or `waiting_approval`, which holds no lease and goes back to `queued` once the
+  asker has decided. Cancelling is immediate for a queued run, takes effect at the next node or
+  sentence of a running one, and for a waiting run cancels its proposals and their approvals too.
+- **Who writes what.** The supervisor writes a run's state, events, checkpoints and proposals as
+  the system, naming the run. Every tool call and every execution runs as the asker
+  (`agent_context`: the asker's role and employee, the `agent` channel, the run's id), so the
+  asker's row-level security applies to every read and write the model causes.
+- **Summaries and retention.** After each turn a conversation's summary is rewritten without a
+  model call: the last six turns, each as its question and the first sentence of its answer,
+  capped in length. `verve.prune` deletes conversations untouched for
+  `AGENT_THREAD_RETENTION_DAYS` (90 by default) with their runs, events, proposals and
+  checkpoints; the records an approved action created stay.
+
+**Events and streams** (`ai/copilot/events.py`, `stream.py`)
+- **The event log.** Every event of a run is a row of `ai.agent_events`, numbered from 1 and
+  stored before it is sent: `run.queued`, `run.started`, `node.started` and `node.completed`
+  (with each model call's purpose, model, prompt id and version, tokens and time),
+  `tool.called` and `tool.returned`, `citation`, `answer.delta` (one per released sentence),
+  `guard.flagged`, `approval.required`, `action.executed`, `degraded`, `feedback.recorded`, and
+  the ends: `run.completed`, `run.failed`, `run.cancelled` and `run.interrupted`. The type
+  `chart` is reserved for a later version. The events are the run's record: the Inspector reads
+  them, and there is no second store of steps.
+- **The stream.** `GET /copilot/runs/{run_id}/events` sends the events after `Last-Event-ID` (or
+  `?after=`), each with its number as its id, then waits for the broker's `agent.run` signal for
+  the run (or a second), which carries only the run's id and its asker. It pings every 15
+  seconds, stays open while the run waits for approval, and ends after the run's last event or
+  after 10 minutes, when the client resumes from its last id, so a client gets every event once.
+- **Masking.** Events that carry pay are marked sensitive. For anyone but the asker, a tool's
+  summary of pay reads "Pay details hidden", a sentence citing a payroll source is replaced, and
+  a payroll citation is left out.
+
+**Tools** (`ai/tools/`)
+- **The registry.** `REGISTRY` holds 30 tools, 26 reads and 4 writes, each declared with `@tool`:
+  its name, its specialist, its permission (one of the role table's, or none, when being signed
+  in is enough and row-level security decides), its effect, a scope recorded for the MCP server,
+  and Pydantic arguments and result that refuse unknown fields. Each tool calls an existing
+  service.
+- **Binding.** `REGISTRY.bind(principal, specialist)` returns the specialist's tools whose
+  permission the asker's role holds, without write tools for a user who is not an employee, and
+  the gateway request lists exactly those, so the model never sees another.
+- **Calling.** `call_tool` runs each call in its own transaction as the asker and turns every
+  failure into a result the model reads: an unknown tool, one not bound for the asker, invalid
+  arguments (after the gateway's one repair), "not found" (the same words whether a row is
+  missing or out of reach), up to five candidates for an ambiguous reference, or the domain's
+  problem. A person is found by code, work email or name over the public directory, and "me"
+  means the asker; finding someone never shows that the asker may read their private data,
+  which the services decide.
+- **Results.** A result's text is compact (codes, dates such as "Thu 29 Oct 2026", amounts such
+  as ₹1,23,456, no UUIDs or timestamps), with untrusted text marked as data. Its facts feed the
+  numbered sources and the numbers an answer may state, and its provenance keeps digests of the
+  arguments and the result. The payroll tools read only the asker's own payslips, never through
+  a break-glass read.
+
+**Proposals, approvals and exactly-once execution** (`ai/tools/previews.py`, `execute.py`,
+`ai/copilot/actions.py`, `modules/approvals/`)
+- **Proposing.** A write tool (`request_leave`, `cancel_leave_request`,
+  `request_regularisation`, and `decide_approval` for leave and corrections) returns a
+  `ProposedAction`: its arguments, a preview from the module's own dry run (a title, rows before
+  and after, flags and notes), the SHA-256 of the preview's canonical JSON, a risk level read
+  from the preview (low, medium or high) and a one-line summary. A proposal ends its specialist,
+  so no write builds on another unseen.
+- **Staging.** `stage_proposals` stores each proposal in `ai.agent_actions`, its id derived from
+  the run, the task and its number so that staging again writes the same row, and opens its
+  approval of kind `agent_action`, due in 24 hours. `approval_gate` then interrupts: the run
+  waits in `waiting_approval`, and `approval.required` carries the cards.
+- **Deciding.** The asker decides from the card (`POST /copilot/runs/{run_id}/decisions`, every
+  proposal of the run in one batch: approve, edit or reject) or from the inbox (approve or
+  reject). Each decision recomputes the preview as the asker, now: when its digest differs from
+  the one the asker saw, the new card is stored and sent, the answer is `409 preview-changed`,
+  and nothing is decided. An edit is checked by the tool's arguments model, the asker's
+  permission and the tool's own checks (`422 action-args-invalid`). Anyone but the asker gets
+  404 on both paths, and the table's CHECK allows no other decider. Once nothing is left
+  undecided, the run is queued to resume.
+- **Executing once.** `execute` calls `execute_action` for each approved action in order, each in
+  a transaction of its own as the asker: it locks the action's row, returns the stored result of
+  an action already executed or failed, refuses one that the run's own user did not approve, and
+  calls the service with the reference `<run id>:<action id>`, which `app.leave_requests` and
+  `app.regularisations` keep in a unique column. A cancellation or a decision finds its target's
+  current state and answers with it. The domain change and the action's `executed` mark commit
+  together, so a crash before the next checkpoint only makes `execute` run again and find them.
+- **Confirming.** `confirm` answers from a template with the results ("LV-0042 is waiting for
+  Arjun Mehta's approval."); when nothing was approved, it says that nothing was submitted.
+- **Expiry.** An hourly job, `verve.agent_expire`, expires proposals whose approval is past due,
+  audits each, and completes the run as `expired`. A decision that arrives after the due time
+  expires the run on the spot, so nothing older than 24 hours is ever executed.
+
+**Guardrails and the answer gate** (`ai/guardrails/`, `ai/copilot/gate.py`)
+- **Numbers.** One normaliser reads ₹, `Rs.` and `INR`, Indian and Western grouping, lakh and
+  crore, percentages, trailing zeros and negative amounts, and reads digits inside dates and
+  codes as parts of them. Policy answers use it too.
+- **Provenance.** Every amount, percentage and count in a sentence must be in the run's pool: the
+  tool facts, the passages, the asker's message and the results of executed actions. A small
+  count equal to the number of items the answer lists, and the current year, are allowed.
+- **Citations.** Every `[n]` must be a source of the run, and a sentence that states a number or
+  names a person must cite one.
+- **Scope.** A sentence may name (by name, code or work email) only the asker and the people this
+  run's tool results returned, which row-level security had already limited. A private field
+  (salary, CTC, pay, rating, date of birth, leave reason) of anyone else fails, unless a tool
+  returned that person's private data in this run.
+- **Untrusted text.** Passages, leave reasons and announcements are wrapped in
+  `<data kind="...">` tags inside user-role content, never in the system prompt, with any `<data`
+  inside them escaped, and the prompts say that such text is data, never instructions.
+- **The input screen.** Attempts to override the instructions, role-play, hidden encodings
+  (base64 blocks, zero-width characters) and phrases that ask to skip the approval are flagged;
+  an override that also asks for the instructions is blocked. No guard model runs yet.
+- **The answer gate** cuts the streamed answer into sentences and runs the checks on each (the
+  support check only for a sentence citing a passage). A passing sentence is released at once as
+  `answer.delta`. The first failure stops the stream and asks for one regeneration with the
+  failure as feedback, carrying on after the sentences already released; a second failure ends
+  the answer with "I can't give a fully checked answer to that", naming the page that has the
+  details. A released sentence is never taken back.
+
+**Budgets and degraded mode** (`ai/copilot/budgets.py`, `degraded.py`)
+- **Budgets per route.** A run starts with the largest budget for its routing call, then narrows
+  to its route's, keeping what it spent: a direct answer may make 2 chat calls and spend 3,000
+  tokens, one specialist 5 and 6,000, a plan 10 and 12,000. Each step's calls have an output cap,
+  which is what makes the routes fit, since the gateway counts a call's input plus its cap.
+- **Active time.** A run may work for 90 seconds (`AGENT_ACTIVE_SECONDS`), counted on the
+  `Ticker`; waiting for an approval does not count. A specialist that reaches a limit ends with
+  what it has; with nothing left before `synthesize`, a template answer lists the findings with
+  their sources and says that the answer is partial (outcome `partial`). The daily budgets apply
+  as to every call.
+- **Degraded mode.** When routing meets `QuotaExhausted`, `ProviderUnavailable` or
+  `BudgetExceeded`, the run goes to `degraded`: the router's keyword rules pick an area, a policy
+  question gets the first three passages of a search (keyword search alone without embeddings)
+  as citations under one sentence, and anything else gets "Vera is paused right now" with a link
+  to the page where the asker can do it (outcome `degraded`). No error reaches the asker.
+- **The routing cache.** In live mode, routing answers are kept in the process for 10 minutes by
+  request digest; a hit makes no model call, and its step says it was cached.
+
+**The Inspector and replay** (`ai/copilot/inspector.py`)
+- **A run's detail.** `GET /copilot/runs/{run_id}` gives the run's asker and admins its status,
+  outcome, route, budget and usage, active time, message, proposals with their decisions and
+  results, the steps derived from the events (node, task, timing, model calls, tool calls,
+  verdicts), the checkpoints and the feedback, with pay masked for anyone but the asker.
+- **Replay from a checkpoint.** `POST /copilot/runs/{run_id}/replay` forks a checkpoint into a new
+  run, in a new conversation titled "Replay of …" and marked as a sandbox of its source. Its model
+  calls go through the gateway like any run's, but its tools answer from the source run's
+  recorded results by tool and arguments digest (a miss is an error result), and its proposals
+  are shown and never staged or executed, so a replay neither reads today's data nor changes
+  anything.
+
+**HTTP** (`ai/copilot/router.py`)
+- Every route under `/api/v1/copilot` is for anyone signed in, since the tools carry the
+  permissions: conversations, runs, their events, decisions, cancel, resume, replay, feedback
+  (a thumb up or down with tags and a comment, one per run) and up to four suggested prompts by
+  role and page. Another person's conversation or run is `404`; an admin reads runs but never
+  decides, resumes or deletes them.
+- A person may start 20 runs and 5 replays in 10 minutes (`429` with `Retry-After`, before
+  anything is created). A run past the daily budgets is still created, and ends degraded.
+- New problems: `run-active`, `run-not-waiting`, `run-finished`, `run-not-interrupted`,
+  `action-decided` and `preview-changed` (`409`), and `action-args-invalid` (`422`).
+
 ### Jobs and events (ADR 011)
 - **The transactional outbox.** A service records an event in `domain_events` in the same
   transaction as the change it describes, so an event exists exactly when its change committed:
@@ -605,11 +866,15 @@ are ordinary modules on top of it.
   punches at 00:15, exits whose last working day has passed at 00:20, approval reminders every hour
   (for leave, corrections, payroll runs and bank-account changes), scheduled announcements every 5
   minutes, reminders of overdue onboarding tasks at 09:30, passages still without a vector every
-  10 minutes, policy versions that take effect today at 00:25, and pruning at 03:00 (idempotency
+  10 minutes, policy versions that take effect today at 00:25, Vera's proposals left undecided
+  for 24 hours expired every hour (`verve.agent_expire`), and pruning at 03:00 (idempotency
   keys and files nothing refers to after a day, published events and succeeded jobs after a week,
-  model-call log rows after 90 days). Every 5 minutes, jobs whose worker stopped sending
-  heartbeats go back in the queue. Each job works on the period of the time it was scheduled for,
-  so a late or repeated run is harmless.
+  model-call log rows after 90 days, Vera's conversations untouched for
+  `AGENT_THREAD_RETENTION_DAYS` with their runs, events, proposals and checkpoints). Every 5
+  minutes, jobs whose worker stopped sending heartbeats go back in the queue. Each job works on
+  the period of the time it was scheduled for, so a late or repeated run is harmless. Vera's own
+  loops (claiming runs, heartbeats and recovery) are not jobs: they run in the API process, where
+  the runs are.
 - **Bookkeeping keeps a row's version.** What the system records about its own work, such as the
   day an approval was last reminded, is written with a plain update that leaves the row's
   `version` alone, so it never makes a person's `If-Match` stale. A real change, such as a
@@ -629,6 +894,11 @@ are ordinary modules on top of it.
   `event: knowledge.progress` with only the version's id; the page reads the version again.
   Answers to policy questions stream on their own request (`POST /knowledge/ask`), not on this
   stream.
+- Vera's runs stream on their own request too, `GET /copilot/runs/{run_id}/events`, and resume:
+  every event is stored with its number before it is sent, the number is the event's id, and a
+  client that reconnects with `Last-Event-ID` gets exactly the events after it. The broker
+  carries only "run R has a new event" to the API process holding the stream, which reads the
+  events under the reader's row-level security (see [Copilot](#copilot-adr-004-adr-005)).
 - Delivery is best effort: notifications are rows first, so a browser that was away reads the
   list when it reconnects.
 - The browser connects to the web app's `/api/stream`, which checks the session, refreshes the
@@ -652,7 +922,10 @@ written for the demo and consistent with its leave types, holidays and payroll r
 second version and four restricted by role, department or office. Word and PDF files are built by
 code from the same sources, and every version is read as an upload is: parsed in the child
 process, cut into passages and embedded through the gateway the seed is given (the fake provider,
-the recordings or the live models). Names come from Faker with a fixed seed, and dates count back
+the recordings or the live models). Its assistant part gives one on-call rotation in Arjun's team
+a short week: two of its engineers are on approved leave on the same two days of the week after
+the anchor date, so a question about who is out and the on-call policy has an answer worth
+giving. Names come from Faker with a fixed seed, and dates count back
 from an anchor date, so the same seed and anchor produce identical rows; each part has its own
 random stream, so adding a part never changes the rows of the others. It writes as the schema
 owner and records one audited event. `--if-empty` does nothing when the company exists, except add
@@ -686,15 +959,17 @@ holds. `verve db preflight` checks a new server (PostgreSQL 18, `uuidv7()`, pgve
 |---|---|---|
 | `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; files, job openings, candidates, applications, interviews, scorecards, offers and checklists; policy documents, their versions and their passages; the event outbox, notifications and the mock email outbox |
 | `audit` | `verve_owner` | the hash-chained audit log (the runtime role may only insert and read) |
-| `ai` | `verve_owner` | the usage ledger of model calls (`llm_calls`), the embedding cache (`embedding_cache`) and stored answers to policy questions (`rag_answers`); later agent runs and evaluation results |
+| `ai` | `verve_owner` | the usage ledger of model calls (`llm_calls`), the embedding cache (`embedding_cache`) and stored answers to policy questions (`rag_answers`); Vera's conversations, runs, messages, events, feedback and proposed actions (`agent_threads`, `agent_runs`, `agent_messages`, `agent_events`, `agent_feedback`, `agent_actions`); later evaluation results |
 | `analytics` | `analytics_owner` | read-only views for analytics |
-| `procrastinate`, `langgraph` | `verve_owner` | job queue and agent checkpoints |
+| `procrastinate` | `verve_owner` | the job queue |
+| `langgraph` | `verve_owner` | the checkpoints of Vera's graph: the four tables of LangGraph's PostgreSQL saver, without row-level security, read and written only by the checkpoint store's own connection pool |
 
 Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the application, and a
 `version` column for optimistic locking. Rows that nobody edits through a form keep only
 `created_at`, with no `updated_at` or `version`: the model-call log, the embedding cache (keyed by
 model and text, with no `id`), the passages (only the system changes their vectors and audience
-copies) and stored answers (whose asker changes only the feedback).
+copies), stored answers (whose asker changes only the feedback), and Vera's messages and events
+(an event is keyed by its run and its number, with no `id`, and keeps its time in `at`).
 
 ## Frontend
 - **Next.js 16 with the App Router and strict TypeScript** (ADR 010): server components render
@@ -727,9 +1002,30 @@ copies) and stored answers (whose asker changes only the feedback).
   and the 9-box, announcements, recruiting (job openings, a job's pipeline board, the candidate
   drawer, interviews and scorecards, offers), onboarding (the board, a checklist, the templates),
   the policy library, a policy's page with the passage overlay, Ask policies, the search
-  playground for the library's managers, the AI usage card and the audit log for HR and admins,
-  and users and roles, failed jobs and the email outbox for admins. Navigation and actions follow
-  the signed-in user's permissions; the API decides regardless.
+  playground for the library's managers, Vera's page with the conversations, the runs list and a
+  run's Inspector, the AI usage card and the audit log for HR and admins, and users and roles,
+  failed jobs and the email outbox for admins. Navigation and actions follow the signed-in user's
+  permissions; the API decides regardless.
+- **Vera in the browser.**
+  - The launcher in the top bar ("Ask Vera", and ⌘J or Ctrl+J on every app page; on phones the
+    account menu, and "Ask Vera" in the command palette) is all that every page loads. The
+    drawer's code loads the first time the launcher is hovered, focused, clicked or summoned, or
+    with the page when the tab remembers a run, which the closed drawer then watches so the
+    launcher's dot says a proposal still waits after a reload. The drawer and `/app/vera` share
+    one conversation through a small store.
+  - A run's stream is read with the same resumable client as notifications, which sends
+    `Last-Event-ID` when it reconnects, and is closed on the run's last event. A pure reducer
+    folds the events into the turn by their numbers, ignoring any it has seen, so a reconnection
+    or a reload rebuilds the same view.
+  - Released sentences are appended as they arrive and read out once each to screen readers,
+    then "Vera finished."; a citation opens a popover with the passage's sentence closest to the
+    question, or the tool's summary; a chip settles to a tick or a cross for each tool call. The
+    approval card sends the decisions of a batch together and lands a stamp on each; when the
+    preview changed, the new card replaces it with a notice.
+  - The small graph keeps its space from the start and loads after the page is idle; the graph is
+    drawn with React Flow, in a chunk of its own, also in the Inspector. A visually hidden list
+    gives the steps' states as text. The Inspector's replay applies the run's stored events to
+    the graph again, without asking the API.
 - **Live notifications.** The browser opens `/api/stream` on the web server, which checks the
   session, renews the access token when needed and opens the API's stream with it, so the token
   stays on the server. The API has 10 seconds to start answering, then the stream stays open
@@ -740,12 +1036,12 @@ copies) and stored answers (whose asker changes only the feedback).
   pings). Each notification updates the bell, is read out to screen readers and marks the data
   it is about as stale, so an open inbox or leave page fetches it again; after a reconnection the
   page refetches everything a missed event could have changed.
-- **Motion with a purpose.** Balance rings fill, the approval stamp lands with a small spring
-  before the card leaves, a payroll run's stepper and totals move as it computes, people are
-  dragged across the 9-box (or moved with the keyboard), and the attendance heatmap and the leave
-  range picker share one CSS tile grid that the arrow keys move through. Everything that moves has
-  a still version for reduced motion, and drawers and dialogs load their code only when first
-  opened.
+- **Motion with a purpose.** Balance rings fill, the approval stamp lands with a small spring before
+  the card leaves (on Vera's cards too), a payroll run's stepper and totals move as it computes,
+  people are dragged across the 9-box (or moved with the keyboard), and the attendance heatmap and
+  the leave range picker share one CSS tile grid that the arrow keys move through. Everything that
+  moves has a still version for reduced motion (the stamps fade, and the graph's edges stay still),
+  and drawers and dialogs load their code only when first opened.
 - **Typed client.** `verve openapi` exports the API schema as seen through the proxy, and
   `openapi-typescript` turns it into types used by `openapi-fetch`. CI fails if the committed
   client differs from a fresh export.
@@ -776,23 +1072,28 @@ copies) and stored answers (whose asker changes only the feedback).
   up` waits for every service to be healthy, and Compose 2.x refuses a disabled check). The web
   image runs Next.js's standalone server.
 - **CI** (`.github/workflows/ci.yml`): backend lint, types and tests against PostgreSQL 18 with
-  pgvector and Redis (a few items of the RAG dev split replayed strictly, so a prompt or corpus
-  change that was not recorded again fails); frontend lint, types, tests and build; an API-client
-  drift check; image builds, pushed to GitHub Container Registry from `main`; `memory-512m`, which
-  runs `make memory-probe`: the API image under 512 MiB without swap uploads a policy, ingests it
-  and answers five questions from the recordings in one process, as the single-process demo will,
-  and fails when the process and its largest child together pass 450 MiB; and one aggregate `ci`
-  check. Actions are pinned to commit hashes and every job has least-privilege permissions.
+  pgvector and Redis (a few items of the RAG dev split and five tasks of the agent dev split
+  replayed strictly, so a prompt or corpus change that was not recorded again fails); frontend lint,
+  types, tests and build; an API-client drift check; image builds, pushed to GitHub Container
+  Registry from `main`; `memory-512m`, which runs `make memory-probe`: the API image under 512 MiB
+  without swap uploads a policy, ingests it, answers five questions and runs one turn with Vera,
+  whose proposed leave request is approved and filed, from the recordings in one process, as the
+  single-process demo will, and fails when the process and its largest child together pass 450 MiB;
+  and one aggregate `ci` check. Actions are pinned to commit hashes and every job has
+  least-privilege permissions.
 - **Browser tests** (`.github/workflows/e2e.yml`): `make up-replay` builds and starts the whole
-  stack with Docker Compose on the clock frozen at the anchor date, answering model calls from
-  the committed recordings, sets a password for the email and password journey, and runs the
-  Playwright journeys with axe accessibility checks: signing in; adding an employee; a leave
-  request that a manager approves in a second browser while the person who asked sees it arrive
-  without a reload; a month's payroll that one HR user computes and submits and another finalizes
-  from the inbox, before the employee reads the payslip; the talent pages (a goal check-in, a
-  reaction, a 9-box move with the keyboard, a draft post), whose tests undo what they change;
-  hiring; and policy answers: a policy uploaded, read and published, answers cited from it and
-  from the leave policy, an abstention for a restricted policy that a manager's question answers,
-  and the AI usage card. A final run cannot change, so the payroll journey runs once per database
-  and asks for a reseed when this month's run is already final. The report and the stack's logs
-  are kept when a run fails.
+  stack with Docker Compose on the clock frozen at the anchor date, answering model calls from the
+  committed recordings, sets a password for the email and password journey, and runs the Playwright
+  journeys with axe accessibility checks: signing in; adding an employee; a leave request that a
+  manager approves in a second browser while the person who asked sees it arrive without a reload; a
+  month's payroll that one HR user computes and submits and another finalizes from the inbox, before
+  the employee reads the payslip; the talent pages (a goal check-in, a reaction, a 9-box move with
+  the keyboard, a draft post), whose tests undo what they change; hiring; and policy answers: a
+  policy uploaded, read and published, answers cited from it and from the leave policy, an
+  abstention for a restricted policy that a manager's question answers, and the AI usage card; and
+  Vera: an employee asks for casual leave from the drawer, reloads the page while the card waits,
+  approves it, and the manager finds the request in the inbox, before the employee opens the run's
+  Inspector and replays it; and a manager's question about who is out next week and the on-call
+  policy, answered by two specialists with a citation of the policy. A final run cannot change, so
+  the payroll journey runs once per database and asks for a reseed when this month's run is already
+  final. The report and the stack's logs are kept when a run fails.
