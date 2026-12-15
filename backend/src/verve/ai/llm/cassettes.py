@@ -19,9 +19,9 @@ never change what is looked up.
 A suite of recordings is a folder (`<root>/<suite>/`) holding:
 
 - `chat/<request_sha256>.json`: one file per chat call, its canonical request pretty-printed for
-  review, the response (text, streamed pieces, tool calls, finish reason, usage), who served it
-  (provider, model, and whether the live providers or the fake one answered) and the day it was
-  recorded;
+  review, the response (text, streamed pieces, tool calls, finish reason, usage and, only when
+  there were any, the tool calls that could not be used), who served it (provider, model, and
+  whether the live providers or the fake one answered) and the day it was recorded;
 - `embed.jsonl` and `rerank.jsonl`: one line per text or pair, sorted by digest, holding digests,
   the vector (384 little-endian float32 values in base64) or the raw score (as `repr` writes it,
   so a replay is exact) and the source; never the text itself;
@@ -86,6 +86,9 @@ CHAT_FIELDS: Final = frozenset(
     {"format", "request_sha256", "operation", "request", "response", "served_by", "recorded_on"}
 )
 RESPONSE_FIELDS: Final = frozenset({"text", "deltas", "tool_calls", "finish_reason", "usage"})
+# A response field written only when it holds something, so recordings without it stay as they are.
+BAD_TOOL_CALLS: Final = "bad_tool_calls"
+OPTIONAL_RESPONSE_FIELDS: Final = frozenset({BAD_TOOL_CALLS})
 USAGE_FIELDS: Final = frozenset({"input_tokens", "output_tokens"})
 SERVED_BY_FIELDS: Final = frozenset({"provider", "model", "source"})
 TOOL_CALL_FIELDS: Final = frozenset({"id", "name", "args"})
@@ -118,6 +121,8 @@ class ChatRecording:
         provider: The provider that answered.
         model: The model that answered.
         source: Whether the live providers or the fake one answered.
+        bad_tool_calls: What was wrong with each tool call that could not be used, as the
+            provider's reply said; a replay repairs them as the recording run did.
     """
 
     text: str
@@ -128,6 +133,7 @@ class ChatRecording:
     provider: str
     model: str
     source: RecordSource
+    bad_tool_calls: tuple[str, ...] = ()
 
 
 # The lines of embed.jsonl and rerank.jsonl.
@@ -446,14 +452,28 @@ def chat_request(
             "version": request.prompt.version,
             "sha256": prompt_sha256,
         },
-        "messages": [
-            {"role": message.role.value, "content": message.content} for message in messages
-        ],
+        "messages": [canonical_message(message) for message in messages],
         "tools": [tool.model_dump(mode="json") for tool in request.tools],
         "response_schema": None if response_schema is None else dict(response_schema),
         "temperature": request.temperature,
         "max_output_tokens": request.max_output_tokens,
     }
+
+
+def canonical_message(message: Message) -> dict[str, Any]:
+    """Return a message's canonical form.
+
+    The tool calls an assistant asked for and the call a tool's message answers appear only when
+    present, so a conversation without tools keeps the digest it was recorded under.
+    """
+    canonical: dict[str, Any] = {"role": message.role.value, "content": message.content}
+    if message.tool_calls:
+        canonical["tool_calls"] = [
+            {"id": call.id, "name": call.name, "args": call.args} for call in message.tool_calls
+        ]
+    if message.tool_call_id is not None:
+        canonical["tool_call_id"] = message.tool_call_id
+    return canonical
 
 
 def chat_request_sha256(
@@ -995,19 +1015,26 @@ def own_spool(folder: Path, operation: str) -> Path:
 def chat_document(
     request: Mapping[str, Any], recording: ChatRecording, *, recorded_on: str
 ) -> dict[str, Any]:
-    """Return the JSON object of a chat recording file."""
+    """Return the JSON object of a chat recording file.
+
+    The bad tool calls are written only when there were any, so a recording without them reads
+    as it always has.
+    """
+    response: dict[str, Any] = {
+        "text": recording.text,
+        "deltas": list(recording.deltas),
+        "tool_calls": [call.model_dump(mode="json") for call in recording.tool_calls],
+        "finish_reason": recording.finish_reason,
+        "usage": recording.usage.model_dump(mode="json"),
+    }
+    if recording.bad_tool_calls:
+        response[BAD_TOOL_CALLS] = list(recording.bad_tool_calls)
     return {
         "format": CASSETTE_FORMAT,
         "request_sha256": canonical_sha256(request),
         "operation": CHAT,
         "request": dict(request),
-        "response": {
-            "text": recording.text,
-            "deltas": list(recording.deltas),
-            "tool_calls": [call.model_dump(mode="json") for call in recording.tool_calls],
-            "finish_reason": recording.finish_reason,
-            "usage": recording.usage.model_dump(mode="json"),
-        },
+        "response": response,
         "served_by": {
             "provider": recording.provider,
             "model": recording.model,
@@ -1202,7 +1229,9 @@ def _merged[LineT: RecordedLine](
 def _recording(response: object, served_by: object, name: str) -> ChatRecording:
     if not isinstance(response, dict) or not isinstance(served_by, dict):
         raise CassetteFormatError(f"{name} has no response or no served_by object.")
-    _expect_fields(response, RESPONSE_FIELDS, f"{name}'s response")
+    _expect_fields(
+        response, RESPONSE_FIELDS, f"{name}'s response", optional=OPTIONAL_RESPONSE_FIELDS
+    )
     _expect_fields(served_by, SERVED_BY_FIELDS, f"{name}'s served_by")
     usage = response["usage"]
     if not isinstance(usage, dict):
@@ -1214,6 +1243,7 @@ def _recording(response: object, served_by: object, name: str) -> ChatRecording:
         raise CassetteFormatError(f"{name}'s deltas are not a list of texts.")
     if not isinstance(calls, list):
         raise CassetteFormatError(f"{name}'s tool calls are not a list.")
+    bad_calls = _bad_tool_calls(response, name)
     try:
         return ChatRecording(
             text=_text(response, "text"),
@@ -1224,9 +1254,28 @@ def _recording(response: object, served_by: object, name: str) -> ChatRecording:
             provider=_text(served_by, "provider"),
             model=_text(served_by, "model"),
             source=_member(RecordSource, served_by, "source"),
+            bad_tool_calls=bad_calls,
         )
     except ValueError as error:
         raise CassetteFormatError(f"{name}: {error}") from error
+
+
+def _bad_tool_calls(response: Mapping[str, Any], name: str) -> tuple[str, ...]:
+    """Return a response's bad tool calls: none when the field is absent, else a list of texts.
+
+    The field is written only when it holds something, so an empty list is refused too: each
+    recording has one form.
+    """
+    if BAD_TOOL_CALLS not in response:
+        return ()
+    problems = response[BAD_TOOL_CALLS]
+    if (
+        not isinstance(problems, list)
+        or not problems
+        or not all(isinstance(problem, str) for problem in problems)
+    ):
+        raise CassetteFormatError(f"{name}'s bad tool calls are not a non-empty list of texts.")
+    return tuple(problems)
 
 
 def _tool_call(value: object, name: str) -> ToolCall:
@@ -1246,10 +1295,17 @@ def _json_object(text: str, name: str) -> dict[str, Any]:
     return value
 
 
-def _expect_fields(value: Mapping[str, Any], fields: frozenset[str], what: str) -> None:
+def _expect_fields(
+    value: Mapping[str, Any],
+    fields: frozenset[str],
+    what: str,
+    *,
+    optional: frozenset[str] = frozenset(),
+) -> None:
+    """Refuse a value that lacks one of `fields` or has a field outside them and `optional`."""
     keys = set(value)
-    if keys != fields:
-        missing, extra = sorted(fields - keys), sorted(keys - fields)
+    missing, extra = sorted(fields - keys), sorted(keys - fields - optional)
+    if missing or extra:
         raise CassetteFormatError(f"{what} lacks {missing} or has unknown fields {extra}.")
 
 

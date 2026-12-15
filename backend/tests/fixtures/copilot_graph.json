@@ -1,0 +1,152 @@
+{
+  "entry": "load_context",
+  "end": "end",
+  "nodes": [
+    "load_context",
+    "guard_in",
+    "route",
+    "respond_direct",
+    "plan",
+    "specialist",
+    "knowledge",
+    "synthesize",
+    "verify",
+    "stage_proposals",
+    "approval_gate",
+    "execute",
+    "confirm",
+    "degraded",
+    "refuse_safely"
+  ],
+  "task_nodes": [
+    "specialist",
+    "knowledge"
+  ],
+  "edges": [
+    {
+      "source": "load_context",
+      "target": "guard_in",
+      "conditional": false
+    },
+    {
+      "source": "guard_in",
+      "target": "refuse_safely",
+      "conditional": true
+    },
+    {
+      "source": "guard_in",
+      "target": "route",
+      "conditional": true
+    },
+    {
+      "source": "route",
+      "target": "degraded",
+      "conditional": true
+    },
+    {
+      "source": "route",
+      "target": "knowledge",
+      "conditional": true
+    },
+    {
+      "source": "route",
+      "target": "plan",
+      "conditional": true
+    },
+    {
+      "source": "route",
+      "target": "respond_direct",
+      "conditional": true
+    },
+    {
+      "source": "route",
+      "target": "specialist",
+      "conditional": true
+    },
+    {
+      "source": "respond_direct",
+      "target": "verify",
+      "conditional": false
+    },
+    {
+      "source": "plan",
+      "target": "knowledge",
+      "conditional": true
+    },
+    {
+      "source": "plan",
+      "target": "specialist",
+      "conditional": true
+    },
+    {
+      "source": "plan",
+      "target": "synthesize",
+      "conditional": true
+    },
+    {
+      "source": "specialist",
+      "target": "synthesize",
+      "conditional": false
+    },
+    {
+      "source": "knowledge",
+      "target": "synthesize",
+      "conditional": false
+    },
+    {
+      "source": "synthesize",
+      "target": "verify",
+      "conditional": false
+    },
+    {
+      "source": "verify",
+      "target": "end",
+      "conditional": true
+    },
+    {
+      "source": "verify",
+      "target": "stage_proposals",
+      "conditional": true
+    },
+    {
+      "source": "stage_proposals",
+      "target": "approval_gate",
+      "conditional": true
+    },
+    {
+      "source": "stage_proposals",
+      "target": "end",
+      "conditional": true
+    },
+    {
+      "source": "approval_gate",
+      "target": "confirm",
+      "conditional": true
+    },
+    {
+      "source": "approval_gate",
+      "target": "execute",
+      "conditional": true
+    },
+    {
+      "source": "execute",
+      "target": "confirm",
+      "conditional": false
+    },
+    {
+      "source": "confirm",
+      "target": "end",
+      "conditional": false
+    },
+    {
+      "source": "degraded",
+      "target": "end",
+      "conditional": false
+    },
+    {
+      "source": "refuse_safely",
+      "target": "end",
+      "conditional": false
+    }
+  ]
+}

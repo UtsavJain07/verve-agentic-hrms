@@ -127,7 +127,26 @@ def test_a_repair_turn_follows_the_request_with_the_answer_and_its_errors() -> N
         "Answer again with the JSON only."
     )
     assert tools.messages[-1].content == (
-        "Your tool call arguments were not a JSON object: search: the arguments are not JSON. "
-        "Call the tools again with a JSON object of arguments."
+        "Your tool calls could not be used: search: the arguments are not JSON. "
+        "Call the tools again, with arguments that match each tool's parameters."
     )
     assert repaired.prompt == request().prompt
+
+
+def test_a_tool_repair_turn_quotes_the_provider_s_message_and_the_raw_output() -> None:
+    message = (
+        "tool call validation failed: parameters for tool list_my_payslips did not match "
+        "schema: errors: [`/fy`: '2026' does not match pattern]"
+    )
+    raw = '{"name": "list_my_payslips", "arguments": {"fy": "2026"}}'
+
+    repaired = tool_repair_request(request(), raw, [message, "y" * 2000])
+
+    answer, problem = repaired.messages[-2:]
+    opening = "Your tool calls could not be used: "
+    closing = ". Call the tools again, with arguments that match each tool's parameters."
+    assert (answer.role, answer.content) == (MessageRole.ASSISTANT, raw)
+    assert problem.role is MessageRole.USER
+    assert problem.content.startswith(f"{opening}{message}; yyy")
+    assert problem.content.endswith(closing)
+    assert len(problem.content) == len(opening) + REPAIR_DETAIL_MAX + len(closing)

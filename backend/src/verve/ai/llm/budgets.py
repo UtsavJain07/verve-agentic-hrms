@@ -67,6 +67,28 @@ class RunBudget:
         self.calls += 1
         self.tokens += tokens
 
+    def narrow(self, max_calls: int, max_tokens: int) -> None:
+        """Lower the limits, keeping what was spent: a run narrows to its route once routed.
+
+        A limit is never raised: narrowing to more than the current limit keeps it.
+
+        Args:
+            max_calls: The most chat calls, those made already included.
+            max_tokens: The most tokens, those used already included.
+
+        Raises:
+            ValueError: If either limit is below one.
+        """
+        if max_calls < 1 or max_tokens < 1:
+            raise ValueError("A run budget allows at least one call and one token.")
+        self.max_calls = min(self.max_calls, max_calls)
+        self.max_tokens = min(self.max_tokens, max_tokens)
+
+    @property
+    def exhausted(self) -> bool:
+        """Whether no further call fits: every call or every token is spent."""
+        return self.calls >= self.max_calls or self.tokens >= self.max_tokens
+
 
 class DailyBudgets:
     """A person's and everyone's chat tokens of a UTC day, from the usage ledger.

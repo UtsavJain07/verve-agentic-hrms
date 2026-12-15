@@ -10,6 +10,14 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 
 from testkit.databases import Database, fetch_all
+from verve.ai.copilot.models import (
+    AgentActionRow,
+    AgentEventRow,
+    AgentFeedbackRow,
+    AgentMessageRow,
+    AgentRunRow,
+    AgentThreadRow,
+)
 from verve.ai.llm.embedding_cache import EmbeddingCacheRow
 from verve.ai.llm.ledger import LlmCallRow
 from verve.ai.rag.models import RagAnswerRow
@@ -141,6 +149,12 @@ MODELS: Final = (
     DocumentRow,
     DocumentVersionRow,
     DocumentChunkRow,
+    AgentThreadRow,
+    AgentRunRow,
+    AgentMessageRow,
+    AgentEventRow,
+    AgentActionRow,
+    AgentFeedbackRow,
 )
 # How Postgres's format_type() spells each type the models compile to.
 POSTGRES_TYPES: Final = {
@@ -368,6 +382,77 @@ def test_only_the_chain_trigger_runs_as_the_owner(database: Database) -> None:
     )
 
     assert definers == [("audit.chain_row",)]
+
+
+def test_a_proposed_action_changes_only_its_decision_columns(database: Database) -> None:
+    # The proposal itself (tool, arguments as proposed, risk, run) is never rewritten.
+    rows = fetch_all(
+        database.admin_url,
+        "SELECT attname, has_column_privilege('verve_app', 'ai.agent_actions', attname, 'UPDATE') "
+        "FROM pg_attribute WHERE attrelid = 'ai.agent_actions'::regclass AND attnum > 0 "
+        "AND NOT attisdropped",
+    )
+
+    assert {name for name, allowed in rows if allowed} == {
+        "status",
+        "edited_args",
+        "preview",
+        "preview_sha256",
+        "decided_via",
+        "decided_by",
+        "decided_at",
+        "decision_note",
+        "approval_id",
+        "result",
+        "error_code",
+        "executed_at",
+        "updated_at",
+        "version",
+    }
+
+
+@pytest.mark.parametrize("table", ["ai.agent_messages", "ai.agent_events"])
+def test_a_conversations_messages_and_a_runs_events_are_never_rewritten(
+    database: Database, table: str
+) -> None:
+    (row,) = fetch_all(
+        database.admin_url,
+        "SELECT has_table_privilege('verve_app', %s, 'INSERT'), "
+        "has_table_privilege('verve_app', %s, 'UPDATE')",
+        (table, table),
+    )
+
+    assert row == (True, False)
+
+
+def test_the_graph_checkpoints_are_the_savers_four_tables_and_nothing_more(
+    database: Database,
+) -> None:
+    # The saver's tables have no row-level security by design: only the checkpoint store opens
+    # them, after the caller's right to the run was checked. So they stay out of
+    # PROTECTED_SCHEMAS, and this test pins what the schema holds and what the app role may do.
+    tables = fetch_all(
+        database.admin_url,
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'langgraph' AND c.relkind IN ('r', 'p') ORDER BY 1",
+    )
+    privileges = fetch_all(
+        database.admin_url,
+        "SELECT c.relname, p.privilege FROM pg_class c "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', "
+        "'REFERENCES', 'TRIGGER']) AS p(privilege) "
+        "WHERE n.nspname = 'langgraph' AND c.relkind IN ('r', 'p') "
+        "AND has_table_privilege('verve_app', c.oid, p.privilege)",
+    )
+
+    assert [name for (name,) in tables] == [
+        "checkpoint_blobs",
+        "checkpoint_migrations",
+        "checkpoint_writes",
+        "checkpoints",
+    ]
+    assert {privilege for _, privilege in privileges} <= {"SELECT", "INSERT", "UPDATE", "DELETE"}
 
 
 async def test_the_name_of_a_violated_constraint_reaches_the_application(

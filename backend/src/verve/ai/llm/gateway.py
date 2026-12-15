@@ -119,6 +119,7 @@ from verve.ai.llm.registry import (
 )
 from verve.ai.llm.reranking import rerank_pairs
 from verve.ai.llm.retry import RetryPolicy
+from verve.ai.llm.route_cache import RouteCache
 from verve.ai.llm.structured import (
     repair_request,
     strict_schema,
@@ -288,6 +289,7 @@ class Gateway:
             if parts.cassettes is None
             else Recordings.for_mode(parts.cassettes, parts.mode, parts.record_source)
         )
+        self._route_cache = RouteCache(parts.ticker, enabled=parts.mode is LlmMode.LIVE)
 
     @classmethod
     def fake(  # noqa: PLR0913 - keyword-only: the contract's four, then what tests add
@@ -377,9 +379,11 @@ class Gateway:
     async def complete(self, request: LLMRequest) -> LLMResponse:
         """Return the model's whole answer to a request.
 
-        Tool calls whose arguments are not a JSON object get one repair call; if the repaired
+        Tool calls that could not be used (arguments that are not a JSON object, or that the
+        provider found do not match the tool's parameters) get one repair call; if the repaired
         answer still has such calls, it is returned with only its valid calls and the finish
-        reason `tool_args_invalid`.
+        reason `tool_args_invalid`. A replay makes the repair call its recording run made, and
+        that call is answered from its own recording.
         """
         answer = await self._chat_call(request, CallOperation.CHAT)
         if not answer.bad_tool_calls:
@@ -421,10 +425,25 @@ class Gateway:
     ) -> Structured[ModelT]:
         """Return the answer as `schema`'s model, after at most one repair call.
 
+        In live mode a routing call that exactly repeats one of the last 10 minutes is answered
+        from the route cache: no call is made, so the ledger and the budgets see nothing.
+
         Raises:
             StructuredOutputError: If the repaired answer does not match the schema either.
         """
         strict = strict_schema(schema)
+        digest = self._route_digest(request, strict)
+        hit = self._route_cache.get(digest)
+        if hit is not None:
+            value = schema.model_validate_json(hit.text)
+            return Structured(value=value, response=hit, repaired=False, cached=True)
+        answer = await self._structured(request, schema, strict)
+        self._route_cache.put(digest, answer.response)
+        return answer
+
+    async def _structured[ModelT: BaseModel](
+        self, request: LLMRequest, schema: type[ModelT], strict: Mapping[str, Any]
+    ) -> Structured[ModelT]:
         answer = await self._chat_call(request, CallOperation.STRUCTURED, strict)
         try:
             value = schema.model_validate_json(answer.response.text)
@@ -596,6 +615,17 @@ class Gateway:
             deadline=started + self._timeouts.chat if deadline is None else deadline,
         )
 
+    def _route_digest(self, request: LLMRequest, schema: Mapping[str, Any]) -> str | None:
+        """Return the digest the route cache keeps a routing call under; `None` for others."""
+        if not self._route_cache.enabled or request.purpose is not Purpose.ROUTE:
+            return None
+        rendered = self._parts.prompts.render(request.prompt)
+        messages = (*rendered.messages, *request.messages)
+        canonical = chat_request(
+            request, prompt_sha256=rendered.prompt_sha256, messages=messages, response_schema=schema
+        )
+        return canonical_sha256(canonical)
+
     def _chat_models(self, request: LLMRequest) -> tuple[ModelSpec, ...]:
         """Return the models a chat request may go to, in the order they are tried."""
         if request.model is not None:
@@ -607,7 +637,13 @@ class Gateway:
             return (pinned,) if pinned.enabled else ()
         if self._parts.fake_chat:
             return (FAKE_CHAT_MODEL,)
-        return tuple(self._registry.tier_models(cast("Tier", request.tier)))
+        models = tuple(self._registry.tier_models(cast("Tier", request.tier)))
+        quota = self._dispatcher.quota
+        if request.purpose is not Purpose.SPECIALIST or quota is None:
+            return models
+        # A specialist's tool rounds go to the model with the most room left: the most tokens
+        # this minute, then the most requests today; ties keep the tier's order.
+        return tuple(sorted(models, key=lambda model: [-left for left in quota.headroom(model)]))
 
     async def _chat_call(
         self,
@@ -655,7 +691,7 @@ class Gateway:
         recording = self._replayed(prepared)
         if recording is not None:
             trace.cassette, trace.source = CassetteUse.HIT, recording.source
-            return _Answer(self._recorded_response(prepared, recording))
+            return _Answer(self._recorded_response(prepared, recording), recording.bad_tool_calls)
         served: Served[ProviderReply] = await self._dispatch(
             prepared, trace, self._send_chat(prepared)
         )
@@ -695,6 +731,7 @@ class Gateway:
             provider=self._chat.name,
             model=reply.model,
             source=self._parts.record_source,
+            bad_tool_calls=reply.bad_tool_calls,
         )
         store.put_chat(prepared.canonical, recording)
         trace.cassette, trace.source = CassetteUse.RECORDED, self._parts.record_source

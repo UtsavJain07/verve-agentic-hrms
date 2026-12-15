@@ -1,13 +1,15 @@
 """The gateway on the fake provider: requests, answers, streams, vectors, scores and its errors."""
 
+import json
 import math
 import uuid
 from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
+import httpx
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from testkit import LogCapture
 from testkit.ai import ManualTicker, fake_gateway, prompt, prompts_with
@@ -37,11 +39,16 @@ from verve.ai.llm import (
 )
 from verve.ai.llm import gateway as gateway_module
 from verve.ai.llm.budgets import RunBudget
+from verve.ai.llm.cassettes import chat_files, read_chat_file
 from verve.ai.llm.faults import Fault, FaultKind
+from verve.ai.llm.gateway import GatewayParts
 from verve.ai.llm.ledger import CallOperation, CallStatus, CassetteUse, ErrorClass, MemoryUsageSink
 from verve.ai.llm.prompts import PromptRegistry
-from verve.ai.llm.providers.fake_chat import NOT_COVERED
-from verve.ai.llm.types import StreamDelta, StreamEnd
+from verve.ai.llm.providers.fake_chat import NOT_COVERED, FakeChat, ScriptReply
+from verve.ai.llm.providers.fake_vectors import FakeEmbedder, FakeReranker
+from verve.ai.llm.providers.groq import GroqChat
+from verve.ai.llm.registry import FAKE_EMBED_MODEL, FAKE_RERANK_MODEL, load_registry
+from verve.ai.llm.types import StreamDelta, StreamEnd, ToolCall, ToolSpec
 from verve.core.config import AppProfile, LlmMode, RecordSource, Settings
 
 SOURCES: Final = (
@@ -389,8 +396,7 @@ async def test_bad_tool_arguments_are_repaired_once() -> None:
         seen[1]
         .messages[-1]
         .content.startswith(
-            "Your tool call arguments were not a JSON object: "
-            "tool call 1: the arguments are not JSON"
+            "Your tool calls could not be used: tool call 1: the arguments are not JSON"
         )
     )
 
@@ -404,6 +410,148 @@ async def test_tool_arguments_still_bad_after_the_repair_are_an_error_result() -
 
     assert response.finish_reason == "tool_args_invalid"
     assert response.tool_calls == []
+
+
+# Tool calls Groq refused: a 400 `tool_use_failed` is repaired like arguments that are not JSON.
+
+PAYSLIPS_INVALID: Final = (
+    "tool call validation failed: parameters for tool list_my_payslips did not match schema: "
+    "errors: [`/fy`: '2026' does not match pattern '^[0-9]{4}-[0-9]{2}$']"
+)
+RAW_CALL: Final = '{"name": "list_my_payslips", "arguments": {"fy": "2026"}}'
+PAYSLIPS: Final = ToolSpec(
+    name="list_my_payslips",
+    description="The asker's payslips for one financial year.",
+    parameters={
+        "type": "object",
+        "properties": {"fy": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$"}},
+    },
+)
+PAYSLIPS_CALL: Final = ToolCall(id="call_1", name="list_my_payslips", args={"fy": "2026-27"})
+REFUSED: Final = (
+    400,
+    {
+        "error": {
+            "message": PAYSLIPS_INVALID,
+            "type": "invalid_request_error",
+            "code": "tool_use_failed",
+            "failed_generation": RAW_CALL,
+        }
+    },
+)
+CALLED: Final = (
+    200,
+    {
+        "choices": [
+            {
+                "message": {
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "list_my_payslips",
+                                "arguments": '{"fy": "2026-27"}',
+                            },
+                        }
+                    ],
+                },
+                "finish_reason": "tool_calls",
+            }
+        ],
+        "usage": {"prompt_tokens": 90, "completion_tokens": 12},
+    },
+)
+
+
+def groq_gateway(
+    answers: list[tuple[int, dict[str, Any]]], sent: list[dict[str, Any]], sink: MemoryUsageSink
+) -> Gateway:
+    """A live gateway on Groq, which gives each answer in turn through a mock transport."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        status, body = answers[min(len(sent), len(answers)) - 1]
+        return httpx.Response(status, json=body)
+
+    registry = load_registry()
+    chat = GroqChat(
+        base_url="https://groq.test/openai/v1",
+        api_key=SecretStr("not-a-real-key"),
+        transport=httpx.MockTransport(handler),
+    )
+    return Gateway(
+        GatewayParts(
+            mode=LlmMode.LIVE,
+            registry=registry,
+            prompts=PROMPTS,
+            chat=chat,
+            embedder=FakeEmbedder(),
+            reranker=FakeReranker(),
+            ticker=ManualTicker(),
+            sink=sink,
+            embed_model=registry.models[FAKE_EMBED_MODEL.id],
+            rerank_model=registry.models[FAKE_RERANK_MODEL.id],
+            fake_chat=False,
+        )
+    )
+
+
+async def test_tool_calls_groq_refused_get_one_repair_call_with_its_message() -> None:
+    sent: list[dict[str, Any]] = []
+    sink = MemoryUsageSink()
+    groq = groq_gateway([REFUSED, CALLED], sent, sink)
+
+    response = await groq.complete(request_for(Purpose.GROUND, tools=[PAYSLIPS]))
+
+    assert len(sent) == 2
+    raw, problem = sent[1]["messages"][-2:]
+    assert raw == {"role": "assistant", "content": RAW_CALL}
+    assert problem == {
+        "role": "user",
+        "content": f"Your tool calls could not be used: {PAYSLIPS_INVALID}. "
+        "Call the tools again, with arguments that match each tool's parameters.",
+    }
+    assert sent[1]["messages"][:-2] == sent[0]["messages"]
+    assert (response.tool_calls, response.finish_reason) == ([PAYSLIPS_CALL], "tool_calls")
+    assert [(row.status, row.tokens_out) for row in sink.calls] == [
+        (CallStatus.OK, 0),
+        (CallStatus.OK, 12),
+    ]
+
+
+async def test_tool_calls_groq_refuses_again_after_the_repair_are_an_error_result() -> None:
+    sent: list[dict[str, Any]] = []
+    groq = groq_gateway([REFUSED], sent, MemoryUsageSink())
+
+    response = await groq.complete(request_for(Purpose.GROUND, tools=[PAYSLIPS]))
+
+    assert len(sent) == 2
+    assert (response.text, response.tool_calls) == (RAW_CALL, [])
+    assert response.finish_reason == "tool_args_invalid"
+
+
+async def test_scripted_tool_calls_still_bad_after_the_repair_are_an_error_result() -> None:
+    seen: list[LLMRequest] = []
+
+    def answer(request: LLMRequest) -> ScriptReply:
+        seen.append(request)
+        return ScriptReply(text=RAW_CALL, bad_tool_calls=(PAYSLIPS_INVALID,))
+
+    fake = gateway(scripts={Purpose.GROUND: answer})
+
+    response = await fake.complete(request_for(Purpose.GROUND, tools=[PAYSLIPS]))
+
+    assert len(seen) == 2
+    assert (
+        seen[1]
+        .messages[-1]
+        .content.startswith(
+            f"Your tool calls could not be used: {PAYSLIPS_INVALID}. Call the tools again"
+        )
+    )
+    assert (response.finish_reason, response.tool_calls) == ("tool_args_invalid", [])
 
 
 # Budgets.
@@ -616,6 +764,43 @@ async def test_recording_with_the_fake_source_then_replaying_gives_the_same_answ
     assert again.vectors == vectors.vectors
     assert vectors.model == again.model == "@cf/baai/bge-small-en-v1.5:cls"
     assert rescored.scores == scores.scores
+
+
+@pytest.mark.usefixtures("test_prompts")
+async def test_a_call_repaired_while_recording_is_repaired_again_on_replay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = [
+        ScriptReply(text=RAW_CALL, bad_tool_calls=(PAYSLIPS_INVALID,)),
+        ScriptReply(tool_calls=(PAYSLIPS_CALL,)),
+    ]
+    monkeypatch.setattr(gateway_module, "FakeChat", lambda: FakeChat({Purpose.GROUND: answers}))
+    request = request_for(Purpose.GROUND, tools=[PAYSLIPS])
+    recorder = gateway_from_settings(
+        settings_for(tmp_path, LlmMode.RECORD), sessions=None, redis=None
+    )
+    recorded = await recorder.complete(request)
+    await recorder.aclose()
+    sink = MemoryUsageSink()
+    monkeypatch.setattr(gateway_module, "MemoryUsageSink", lambda: sink)
+    player = gateway_from_settings(
+        settings_for(tmp_path, LlmMode.REPLAY), sessions=None, redis=None
+    )
+
+    replayed = await player.complete(request)
+
+    kept = sorted(
+        read_chat_file(path).recording.bad_tool_calls for path in chat_files(tmp_path / "unit")
+    )
+    assert kept == [(), (PAYSLIPS_INVALID,)]
+    assert replayed.tool_calls == recorded.tool_calls == [PAYSLIPS_CALL]
+    assert (replayed.text, replayed.finish_reason, replayed.usage, replayed.cassette) == (
+        recorded.text,
+        recorded.finish_reason,
+        recorded.usage,
+        "hit",
+    )
+    assert [row.cassette for row in sink.calls] == [CassetteUse.HIT, CassetteUse.HIT]
 
 
 @pytest.mark.usefixtures("test_prompts")

@@ -99,7 +99,11 @@ def chat(
     return chat_request(request, prompt_sha256="0" * 64, messages=messages)
 
 
-def recording(text: str = "Twelve days [1].", source: RecordSource = FAKE) -> ChatRecording:
+def recording(
+    text: str = "Twelve days [1].",
+    source: RecordSource = FAKE,
+    bad_tool_calls: tuple[str, ...] = (),
+) -> ChatRecording:
     return ChatRecording(
         text=text,
         deltas=(text,),
@@ -109,6 +113,7 @@ def recording(text: str = "Twelve days [1].", source: RecordSource = FAKE) -> Ch
         provider="fake",
         model="fake/extractive-v1",
         source=source,
+        bad_tool_calls=bad_tool_calls,
     )
 
 
@@ -432,6 +437,97 @@ def test_a_chat_recording_is_a_reviewable_file_named_after_its_request(tmp_path:
     assert store(tmp_path).get_chat(request) == recording()
     assert store(tmp_path).get_chat(chat("Pay day?")) is None
     assert [item.name for item in (tmp_path / SUITE / "chat").iterdir()] == [path.name]
+
+
+BAD_CALL: Final = (
+    "tool call validation failed: parameters for tool search_policies did not match schema"
+)
+
+
+def test_a_chat_recording_keeps_its_bad_tool_calls_only_when_it_has_some(
+    tmp_path: Path,
+) -> None:
+    plain, repaired = chat(), chat("Pay day?")
+    cassettes = store(tmp_path)
+
+    cassettes.put_chat(plain, recording())
+    cassettes.put_chat(repaired, recording(bad_tool_calls=(BAD_CALL,)))
+
+    folder = tmp_path / SUITE / "chat"
+    plain_file = json.loads((folder / f"{canonical_sha256(plain)}.json").read_text())
+    repaired_file = json.loads((folder / f"{canonical_sha256(repaired)}.json").read_text())
+    assert set(plain_file["response"]) == {
+        "text",
+        "deltas",
+        "tool_calls",
+        "finish_reason",
+        "usage",
+    }
+    assert repaired_file["response"]["bad_tool_calls"] == [BAD_CALL]
+    assert store(tmp_path).get_chat(plain) == recording()
+    assert store(tmp_path).get_chat(repaired) == recording(bad_tool_calls=(BAD_CALL,))
+
+
+def test_bad_tool_calls_never_change_the_digest_a_recording_is_found_by(tmp_path: Path) -> None:
+    request = chat()
+    store(tmp_path, "rag-dev").put_chat(request, recording())
+    store(tmp_path, "agent-dev").put_chat(request, recording(bad_tool_calls=(BAD_CALL,)))
+
+    names = {path.name for path in tmp_path.glob("*/chat/*.json")}
+
+    assert names == {f"{canonical_sha256(request)}.json"}
+
+
+def test_a_chat_file_written_before_bad_tool_calls_were_kept_reads_with_none(
+    tmp_path: Path,
+) -> None:
+    request = chat()
+    path = tmp_path / SUITE / "chat" / f"{canonical_sha256(request)}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps(
+            {
+                "format": 1,
+                "request_sha256": canonical_sha256(request),
+                "operation": "chat",
+                "request": request,
+                "response": {
+                    "text": "Twelve days [1].",
+                    "deltas": ["Twelve days [1]."],
+                    "tool_calls": [],
+                    "finish_reason": "stop",
+                    "usage": {"input_tokens": 40, "output_tokens": 6},
+                },
+                "served_by": {"provider": "fake", "model": "fake/extractive-v1", "source": "fake"},
+                "recorded_on": "2026-11-02",
+            }
+        )
+    )
+
+    found = store(tmp_path).get_chat(request)
+
+    assert found is not None
+    assert (found.text, found.bad_tool_calls) == ("Twelve days [1].", ())
+
+
+@pytest.mark.parametrize(
+    "bad_tool_calls",
+    [BAD_CALL, [], [BAD_CALL, 7], None],
+    ids=["a text", "an empty list", "a list with a number", "null"],
+)
+def test_bad_tool_calls_that_are_not_a_list_of_texts_are_refused(
+    tmp_path: Path, bad_tool_calls: object
+) -> None:
+    request = chat()
+    cassettes = store(tmp_path)
+    cassettes.put_chat(request, recording(bad_tool_calls=(BAD_CALL,)))
+    path = tmp_path / SUITE / "chat" / f"{canonical_sha256(request)}.json"
+    document = json.loads(path.read_text())
+    document["response"]["bad_tool_calls"] = bad_tool_calls
+    path.write_text(json.dumps(document))
+
+    with pytest.raises(CassetteFormatError, match="bad tool calls are not a non-empty list"):
+        cassettes.get_chat(request)
 
 
 def test_the_same_chat_recording_is_not_written_again(tmp_path: Path) -> None:

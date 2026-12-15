@@ -16,7 +16,7 @@ from verve.ai.llm.providers.base import (
     ProviderReply,
     RateLimitHeaders,
 )
-from verve.ai.llm.providers.groq import GroqChat, request_body
+from verve.ai.llm.providers.groq import TOOL_ERROR_MAX, GroqChat, request_body
 from verve.ai.llm.registry import load_registry
 from verve.ai.llm.structured import strict_schema
 from verve.ai.llm.types import (
@@ -275,6 +275,130 @@ async def test_tool_calls_come_back_with_their_arguments_and_bad_ones_apart() ->
         "lookup: the arguments are not a JSON object",
         "tool call 4: no function name",
     )
+
+
+# Tool calls Groq refused: a 400 `tool_use_failed`.
+
+PAYSLIPS_INVALID: Final = (
+    "tool call validation failed: parameters for tool list_my_payslips did not match schema: "
+    "errors: [`/fy`: '2026' does not match pattern '^[0-9]{4}-[0-9]{2}$']"
+)
+
+
+def tool_use_failed(**error: Any) -> dict[str, Any]:
+    return {
+        "error": {
+            "message": PAYSLIPS_INVALID,
+            "type": "invalid_request_error",
+            "code": "tool_use_failed",
+            **error,
+        }
+    }
+
+
+async def test_a_refused_tool_call_is_a_reply_with_groq_s_message_and_the_raw_output() -> None:
+    generation = '{"name": "list_my_payslips", "arguments": {"fy": "2026"}}'
+    provider = groq(
+        lambda _: httpx.Response(
+            400, json=tool_use_failed(failed_generation=generation), headers=HEADERS
+        )
+    )
+
+    reply = await provider.chat(call(tools=[SEARCH]))
+
+    assert reply.bad_tool_calls == (PAYSLIPS_INVALID,)
+    assert (reply.text, reply.tool_calls, reply.finish_reason) == (generation, (), "tool_calls")
+    assert (reply.usage.input_tokens, reply.usage.output_tokens) == (0, 0)
+    assert reply.model == "openai/gpt-oss-120b"
+    assert reply.headers is not None
+    assert reply.headers.remaining_tokens == 7400
+
+
+@pytest.mark.parametrize(
+    "error",
+    [{}, {"failed_generation": None}, {"failed_generation": ["not", "text"]}],
+    ids=["no raw output", "a null raw output", "a raw output that is not text"],
+)
+async def test_a_refused_tool_call_without_raw_output_text_has_no_text(
+    error: dict[str, Any],
+) -> None:
+    provider = groq(lambda _: httpx.Response(400, json=tool_use_failed(**error)))
+
+    reply = await provider.chat(call(tools=[SEARCH]))
+
+    assert (reply.text, reply.bad_tool_calls) == ("", (PAYSLIPS_INVALID,))
+    assert reply.headers is None
+
+
+async def test_a_refused_tool_call_keeps_the_usage_its_body_reports() -> None:
+    body = {**tool_use_failed(), "usage": {"prompt_tokens": 310, "completion_tokens": 24}}
+    provider = groq(lambda _: httpx.Response(400, json=body))
+
+    reply = await provider.chat(call(tools=[SEARCH]))
+
+    assert (reply.usage.input_tokens, reply.usage.output_tokens) == (310, 24)
+
+
+async def test_groq_s_message_is_cut_short_and_a_missing_one_is_named() -> None:
+    long = groq(lambda _: httpx.Response(400, json=tool_use_failed(message="x" * 5000)))
+    silent = groq(lambda _: httpx.Response(400, json=tool_use_failed(message=None)))
+
+    cut = await long.chat(call(tools=[SEARCH]))
+    named = await silent.chat(call(tools=[SEARCH]))
+
+    assert cut.bad_tool_calls == ("x" * TOOL_ERROR_MAX,)
+    assert named.bad_tool_calls == ("tool call validation failed",)
+
+
+async def test_the_bad_tool_call_never_carries_the_request_or_the_key() -> None:
+    provider = groq(lambda _: httpx.Response(400, json=tool_use_failed()))
+
+    reply = await provider.chat(call(tools=[SEARCH]))
+
+    (detail,) = reply.bad_tool_calls
+    assert "not-a-real-key" not in detail
+    assert "How many days of sick leave?" not in detail
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (400, json.dumps({"error": {"message": "no", "code": "invalid_request"}}).encode()),
+        (400, json.dumps({"error": {"message": "no"}}).encode()),
+        (400, json.dumps({"error": "tool_use_failed"}).encode()),
+        (400, json.dumps(["tool_use_failed"]).encode()),
+        (400, b"tool_use_failed"),
+        (400, b"\xff\xfe"),
+        (400, b""),
+        (422, json.dumps(tool_use_failed()).encode()),
+    ],
+    ids=[
+        "another code",
+        "no code",
+        "an error that is not an object",
+        "a body that is not an object",
+        "a body that is not JSON",
+        "a body that is not UTF-8",
+        "no body",
+        "another status",
+    ],
+)
+async def test_any_other_refusal_is_still_an_invalid_request(status: int, body: bytes) -> None:
+    provider = groq(lambda _: httpx.Response(status, content=body))
+
+    with pytest.raises(ProviderFailure) as failed:
+        await provider.chat(call(tools=[SEARCH]))
+
+    assert (failed.value.kind, failed.value.status) == (FailureKind.INVALID_REQUEST, status)
+
+
+async def test_a_stream_refused_for_its_tool_calls_is_still_an_invalid_request() -> None:
+    provider = groq(lambda _: httpx.Response(400, json=tool_use_failed()))
+
+    with pytest.raises(ProviderFailure) as failed:
+        _ = [item async for item in provider.stream(call(tools=[SEARCH]))]
+
+    assert failed.value.kind is FailureKind.INVALID_REQUEST
 
 
 # Streams.

@@ -1,23 +1,28 @@
 """The fake provider's chat model, `fake/extractive-v1`: answers quoted from the sources.
 
-For an `answer`, it reads the numbered `<source id="n">` blocks of the request (in its messages
-and its prompt's variables), scores each source by the share of the question's content words it
-holds, and answers with the best-matching sentence of each of the two best sources that reach
-0.2, each citing its `[n]`; when none does, it answers `NOT_COVERED`. For a `rewrite`, it gives
-the question back unchanged. Any other purpose needs a script, a list of answers or a function of
-the request, or the call raises `FakeScriptMissing`; a script also replaces the built-in answer
-of its purpose. Usage is 1.3 tokens a word, rounded up; a stream gives the answer word by word.
-Nothing depends on a clock or on chance.
+A request whose prompt id starts with `copilot.` (the assistant's graph) is answered by the
+agent behaviours of `fake_agent`. For an `answer`, it reads the numbered `<source id="n">` blocks
+of the request (in its messages and its prompt's variables), scores each source by the share of
+the question's content words it holds, and answers with the best-matching sentence of each of
+the two best sources that reach 0.2, each citing its `[n]`; when none does, it answers
+`NOT_COVERED`. For a `rewrite`, it gives the question back unchanged. Any other purpose needs a
+script, a list of answers or a function of the request, or the call raises `FakeScriptMissing`;
+a script also replaces the built-in answer of its purpose, the agent behaviours included. A
+scripted answer is a text, or a `ScriptReply` that also asks for tool calls. Usage is 1.3 tokens
+a word, rounded up; a stream gives the answer word by word. Nothing depends on a clock or on
+chance.
 """
 
 import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Final
 
 from verve.ai.llm.errors import FakeScriptMissing
+from verve.ai.llm.providers import fake_agent
 from verve.ai.llm.providers.base import ProviderCall, ProviderDelta, ProviderReply
 from verve.ai.llm.providers.fake_vectors import stems
-from verve.ai.llm.types import LLMRequest, MessageRole, Purpose, Usage
+from verve.ai.llm.types import LLMRequest, MessageRole, Purpose, ToolCall, Usage
 
 NOT_COVERED: Final = "NOT_COVERED"
 SOURCE_BLOCK: Final = re.compile(r'<source\s+id="(\d+)"[^>]*>(.*?)</source>', re.DOTALL)
@@ -32,9 +37,30 @@ TENTHS_PER_WORD: Final = 13
 QUESTION_VARIABLE: Final = "question"
 FINISHED: Final = "stop"
 
+
+@dataclass(frozen=True, slots=True)
+class ScriptReply:
+    """A scripted answer that may ask for tool calls.
+
+    Attributes:
+        text: The answer's text.
+        tool_calls: The tool calls it asks for.
+        bad_tool_calls: Tool calls that could not be used, as a provider reports them (`name:
+            the arguments are not JSON`, or a message on arguments that do not match the tool's
+            parameters); the gateway asks for one repair.
+    """
+
+    text: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
+    bad_tool_calls: tuple[str, ...] = ()
+
+
+type ScriptAnswer = str | ScriptReply
+"""One scripted answer: a text, or a reply with tool calls."""
+
 # A script answers a purpose: with each answer of a list in turn (the last one again once they
 # run out), or with a function of the request.
-type Script = Sequence[str] | Callable[[LLMRequest], str]
+type Script = Sequence[ScriptAnswer] | Callable[[LLMRequest], ScriptAnswer]
 
 
 class FakeChat:
@@ -52,6 +78,11 @@ class FakeChat:
 
     async def chat(self, call: ProviderCall) -> ProviderReply:
         """Return the whole answer to one call."""
+        script = self._scripts.get(call.request.purpose)
+        if script is not None:
+            return _scripted_reply(call, self._scripted(call.request, script))
+        if fake_agent.answers(call):
+            return fake_agent.reply(call)
         text = self._answer(call)
         return ProviderReply(
             text=text, finish_reason=FINISHED, usage=_usage(call, text), model=call.model.id
@@ -66,20 +97,17 @@ class FakeChat:
 
     def _answer(self, call: ProviderCall) -> str:
         request = call.request
-        script = self._scripts.get(request.purpose)
-        if script is not None:
-            return self._scripted(request, script)
         if request.purpose is Purpose.ANSWER:
             return extractive_answer(question_of(call), sources_of(call))
         if request.purpose is Purpose.REWRITE:
             return question_of(call)
         raise FakeScriptMissing(request.purpose)
 
-    def _scripted(self, request: LLMRequest, script: Script) -> str:
+    def _scripted(self, request: LLMRequest, script: Script) -> ScriptAnswer:
         if callable(script):
             return script(request)
         # A single string is one answer, not a list of its characters.
-        answers = [script] if isinstance(script, str) else script
+        answers: Sequence[ScriptAnswer] = [script] if isinstance(script, str) else script
         if not answers:
             raise FakeScriptMissing(request.purpose)
         turn = self._turns.get(request.purpose, 0)
@@ -150,6 +178,20 @@ def _best_sentence(wanted: set[str], text: str) -> str:
 def _share(wanted: set[str], text: str) -> float:
     """Return the share of the wanted stems that `text` holds."""
     return len(wanted & stems(text)) / len(wanted)
+
+
+def _scripted_reply(call: ProviderCall, answer: ScriptAnswer) -> ProviderReply:
+    """Return a scripted answer as the provider's reply."""
+    reply = answer if isinstance(answer, ScriptReply) else ScriptReply(text=answer)
+    spoken = " ".join([reply.text, *(f"{tool.name} {tool.args}" for tool in reply.tool_calls)])
+    return ProviderReply(
+        text=reply.text,
+        finish_reason="tool_calls" if reply.tool_calls else FINISHED,
+        usage=_usage(call, spoken),
+        model=call.model.id,
+        tool_calls=reply.tool_calls,
+        bad_tool_calls=reply.bad_tool_calls,
+    )
 
 
 def _usage(call: ProviderCall, answer: str) -> Usage:

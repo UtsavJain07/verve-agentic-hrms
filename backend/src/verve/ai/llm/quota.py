@@ -614,6 +614,26 @@ class QuotaScheduler:
             left.append(max(0, math.floor(limit - self._mirror.used_now(check, now=now))))
         return left[0], left[1]
 
+    def headroom(self, model: ModelSpec) -> tuple[float, float]:
+        """Return what this process sees left of the model's minute tokens and day's requests.
+
+        A limit the model does not have counts as unlimited (`math.inf`).
+        """
+        limits = self.limits(model)
+        now = self.now()
+        day = self._ticker.utc_day().isoformat()
+        left: list[float] = []
+        for name, limit, window, kind in (
+            ("tpm", limits.tpm, MINUTE, CheckKind.WINDOW),
+            ("rpd", limits.rpd, day, CheckKind.COUNTER),
+        ):
+            if limit is None:
+                left.append(math.inf)
+                continue
+            check = Check(kind, name, _key(model.id, name, window), limit, 0.0)
+            left.append(max(0.0, limit - self._mirror.used_now(check, now=now)))
+        return left[0], left[1]
+
     async def _catch_up(self, model: ModelSpec, limits: Limits, headers: RateLimitHeaders) -> None:
         # The provider counts calls this process never saw (another process, or a restart):
         # an entry of the difference brings the scheduler's count up to the provider's.

@@ -7,6 +7,12 @@ lines until `[DONE]`, its usage from the last chunk. The rate-limit headers of e
 back to the gateway, which corrects its quotas from them; a failed attempt raises
 `ProviderFailure`, and the gateway decides what follows.
 
+Groq checks the model's tool calls against the tools' schemas itself: when one does not match
+(or names a tool the call did not offer), it answers 400 with the code `tool_use_failed`. That
+is the model's mistake, not the request's, so a whole answer (`chat`) turns it into a reply with
+no usable tool call and Groq's message as its one bad tool call, which the gateway repairs like
+arguments that are not JSON. Every other 400 is an invalid request.
+
 The key is sent as a bearer token and never logged; nothing here logs a prompt or an answer.
 """
 
@@ -33,13 +39,20 @@ from verve.ai.llm.structured import (
     response_format,
     schema_instruction,
 )
-from verve.ai.llm.types import ToolCall, Usage
+from verve.ai.llm.types import Message, ToolCall, Usage
 
 CONNECT_TIMEOUT_SECONDS: Final = 5.0
 COMPLETIONS_PATH: Final = "chat/completions"
 SSE_DATA: Final = "data:"
 SSE_DONE: Final = "[DONE]"
 SCHEMA_NAME: Final = "answer"
+# The error code of a 400 whose only fault is the model's tool calls, and what its bad tool
+# call says when Groq sends no message.
+TOOL_USE_FAILED: Final = "tool_use_failed"
+TOOL_USE_FAILED_DETAIL: Final = "tool call validation failed"
+TOOL_CALLS_FINISH: Final = "tool_calls"
+# The characters of Groq's validation message a bad tool call keeps, at most.
+TOOL_ERROR_MAX: Final = 500
 
 
 class GroqChat:
@@ -70,9 +83,12 @@ class GroqChat:
     async def chat(self, call: ProviderCall) -> ProviderReply:
         """Return the whole answer to one call.
 
+        A 400 `tool_use_failed` comes back as a reply whose one bad tool call is Groq's
+        validation message, for the gateway to repair.
+
         Raises:
-            ProviderFailure: If the attempt failed: a status other than 2xx, a timeout, a
-                connection error, or a 200 without a usable answer.
+            ProviderFailure: If the attempt failed: a status other than 2xx (but that 400), a
+                timeout, a connection error, or a 200 without a usable answer.
         """
         timeout = httpx.Timeout(call.timeout, connect=CONNECT_TIMEOUT_SECONDS)
         try:
@@ -85,13 +101,17 @@ class GroqChat:
             raise ProviderFailure(FailureKind.CONNECTION) from exc
         headers = rate_limit_headers(response.headers)
         if not response.is_success:
+            rejected = _rejected_tool_calls(call, response, headers)
+            if rejected is not None:
+                return rejected
             raise failure_for_status(response.status_code, headers=headers)
         return _reply(call, _json(response.content, headers), headers)
 
     async def stream(self, call: ProviderCall) -> AsyncIterator[ProviderDelta | ProviderReply]:
         """Yield the answer piece by piece, then the whole reply once.
 
-        Closing the generator closes the HTTP stream.
+        Closing the generator closes the HTTP stream. A 400 `tool_use_failed` stays a failure
+        here, unlike in `chat`: no call that offers tools streams, so there is nothing to repair.
 
         Raises:
             ProviderFailure: If the attempt failed, before or during the stream.
@@ -126,9 +146,7 @@ def request_body(call: ProviderCall, *, stream: bool) -> dict[str, Any]:
         messages = [schema_instruction(call.response_schema), *messages]
     body: dict[str, Any] = {
         "model": model.id,
-        "messages": [
-            {"role": message.role.value, "content": message.content} for message in messages
-        ],
+        "messages": [message_body(message) for message in messages],
         "temperature": call.request.temperature,
         "max_completion_tokens": call.request.max_output_tokens,
         "stream": stream,
@@ -156,6 +174,27 @@ def request_body(call: ProviderCall, *, stream: bool) -> dict[str, Any]:
         # The reasoning text is never asked for: only the answer is kept.
         body["reasoning_effort"] = model.reasoning_effort
         body["include_reasoning"] = False
+    return body
+
+
+def message_body(message: Message) -> dict[str, Any]:
+    """Return one message as the API takes it.
+
+    An assistant's message carries the tool calls it asked for, and a tool's message the id of the
+    call it answers, so the model can tell which result belongs to which call.
+    """
+    body: dict[str, Any] = {"role": message.role.value, "content": message.content}
+    if message.tool_calls:
+        body["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": json.dumps(call.args)},
+            }
+            for call in message.tool_calls
+        ]
+    if message.tool_call_id is not None:
+        body["tool_call_id"] = message.tool_call_id
     return body
 
 
@@ -231,19 +270,52 @@ def _reply(
     tool_calls, bad = _tool_calls(message.get("tool_calls"))
     if not isinstance(text, str) or (not text.strip() and not tool_calls and not bad):
         raise ProviderFailure(FailureKind.EMPTY, status=HTTPStatus.OK, headers=headers)
-    usage = answer.get("usage") or {}
     return ProviderReply(
         text=text,
         finish_reason=str(choice.get("finish_reason") or "stop"),
-        usage=Usage(
-            input_tokens=_count(usage.get("prompt_tokens")),
-            output_tokens=_count(usage.get("completion_tokens")),
-        ),
+        usage=_usage(answer.get("usage") or {}),
         model=call.model.id,
         tool_calls=tuple(tool_calls),
         headers=headers,
         bad_tool_calls=tuple(bad),
     )
+
+
+def _rejected_tool_calls(
+    call: ProviderCall, response: httpx.Response, headers: RateLimitHeaders | None
+) -> ProviderReply | None:
+    """Return the reply a 400 `tool_use_failed` stands for; `None` for any other failure.
+
+    The reply has no usable tool call and one bad tool call: Groq's validation message, cut to
+    `TOOL_ERROR_MAX` characters. Its text is the model's raw output (`failed_generation`) when
+    Groq sends it, its usage zero unless the body reports some.
+    """
+    if response.status_code != HTTPStatus.BAD_REQUEST:
+        return None
+    body = _error_body(response.content)
+    error = None if body is None else body.get("error")
+    if body is None or not isinstance(error, dict) or error.get("code") != TOOL_USE_FAILED:
+        return None
+    message = error.get("message")
+    detail = message.strip() if isinstance(message, str) else ""
+    generation = error.get("failed_generation")
+    return ProviderReply(
+        text=generation if isinstance(generation, str) else "",
+        finish_reason=TOOL_CALLS_FINISH,
+        usage=_usage(_chunk_usage(body) or {}),
+        model=call.model.id,
+        headers=headers,
+        bad_tool_calls=((detail or TOOL_USE_FAILED_DETAIL)[:TOOL_ERROR_MAX],),
+    )
+
+
+def _error_body(content: bytes) -> dict[str, Any] | None:
+    """Return a failed answer's JSON object; `None` when its body is not one."""
+    try:
+        value = json.loads(content)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _tool_calls(value: object) -> tuple[list[ToolCall], list[str]]:
@@ -277,6 +349,13 @@ def _json(content: bytes, headers: RateLimitHeaders | None) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ProviderFailure(FailureKind.EMPTY, status=HTTPStatus.OK, headers=headers)
     return value
+
+
+def _usage(usage: Mapping[str, Any]) -> Usage:
+    return Usage(
+        input_tokens=_count(usage.get("prompt_tokens")),
+        output_tokens=_count(usage.get("completion_tokens")),
+    )
 
 
 def _count(value: object) -> int:

@@ -127,8 +127,9 @@ class ProviderReply:
         model: The model that answered.
         tool_calls: The tools it asks to call, with arguments that are JSON objects.
         headers: The rate-limit headers of the answer, when it had any.
-        bad_tool_calls: What was wrong with each tool call left out of `tool_calls` because its
-            arguments were not a JSON object, such as `search: not JSON`; never the arguments.
+        bad_tool_calls: What was wrong with each tool call left out of `tool_calls`: arguments
+            that were not a JSON object, such as `search: not JSON`, or the provider's message on
+            arguments that did not match the tool's parameters (which may quote the bad value).
     """
 
     text: str

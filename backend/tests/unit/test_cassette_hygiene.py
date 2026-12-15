@@ -14,6 +14,7 @@ import itertools
 import json
 import re
 from collections.abc import Callable, Iterator, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -60,6 +61,9 @@ CHAT_REQUEST_FIELDS: Final = frozenset(
 )
 PROMPT_FIELDS: Final = frozenset({"id", "version", "sha256"})
 MESSAGE_FIELDS: Final = frozenset({"role", "content"})
+# A tool turn adds one key, only when it carries something: an assistant's calls, or the call a
+# tool's message answers.
+TOOL_CALL_FIELDS: Final = frozenset({"id", "name", "args"})
 FRONT_MATTER_VERSION: Final = re.compile(r"^version:\s*(\d+)\s*$", re.MULTILINE)
 SUITE_FILES: Final = frozenset({f"{EMBED}.jsonl", f"{RERANK}.jsonl", CHAT, SPOOL_FOLDER})
 
@@ -105,16 +109,36 @@ def chat_problems(path: Path, prompts: Path) -> list[str]:
     if request["format"] != 1 or request["op"] != CHAT:
         problems.append("its request is not a chat request of format 1")
     messages = request["messages"]
-    if not isinstance(messages, list) or any(
-        not isinstance(message, dict) or set(message) != MESSAGE_FIELDS for message in messages
-    ):
-        problems.append("its messages are not role and content only")
+    if not isinstance(messages, list) or not all(message_fits(message) for message in messages):
+        problems.append(
+            "its messages are not role and content, with an assistant's tool calls or the call "
+            "a tool answers"
+        )
     problems += prompt_problems(request["prompt"], prompts)
     try:
         dt.date.fromisoformat(recorded.recorded_on)
     except ValueError:
         problems.append("recorded_on is not a date")
     return problems
+
+
+def message_fits(message: object) -> bool:
+    """Whether a recorded message has a role and content, and at most its tool turn's key."""
+    if not isinstance(message, dict) or not set(message) >= MESSAGE_FIELDS:
+        return False
+    extra = set(message) - MESSAGE_FIELDS
+    if extra == {"tool_calls"}:
+        calls = message["tool_calls"]
+        return (
+            message["role"] == "assistant"
+            and isinstance(calls, list)
+            and bool(calls)
+            and all(isinstance(call, dict) and set(call) == TOOL_CALL_FIELDS for call in calls)
+        )
+    if extra == {"tool_call_id"}:
+        answered = message["tool_call_id"]
+        return message["role"] == "tool" and isinstance(answered, str) and bool(answered)
+    return not extra
 
 
 def prompt_problems(prompt: object, prompts: Path) -> list[str]:
@@ -260,6 +284,87 @@ def test_an_extra_field_in_a_chat_file_is_found(suite: Path, prompts: Path) -> N
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
     assert any("unknown fields ['comment']" in issue for issue in suite_problems(suite, prompts))
+
+
+def test_a_response_with_bad_tool_calls_passes(tmp_path: Path, prompts: Path) -> None:
+    store = FileCassetteStore(tmp_path, "agent-dev", source=RecordSource.FAKE)
+    bad = ("tool call validation failed: parameters for tool search did not match schema",)
+    store.put_chat(chat_request(prompts), replace(RECORDING, bad_tool_calls=bad))
+
+    assert suite_problems(tmp_path / "agent-dev", prompts) == []
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "problem"),
+    [
+        ("bad_tool_calls", [], "bad tool calls are not a non-empty list of texts"),
+        ("bad_tool_calls", "search: not JSON", "bad tool calls are not a non-empty list of texts"),
+        ("comment", "kept by hand", "unknown fields ['comment']"),
+    ],
+    ids=["no bad tool calls", "bad tool calls that are not a list", "an unknown field"],
+)
+def test_a_malformed_response_is_found(
+    suite: Path, prompts: Path, field: str, value: object, problem: str
+) -> None:
+    path = chat_files(suite)[0]
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["response"][field] = value
+    path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+    assert any(problem in issue for issue in suite_problems(suite, prompts))
+
+
+def tool_turn_request(
+    prompts: Path, call: dict[str, Any], answer: dict[str, Any]
+) -> dict[str, Any]:
+    request = chat_request(prompts)
+    request["messages"] += [call, answer]
+    return request
+
+
+CALL: Final = {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [{"id": "call_1", "name": "get_leave_balances", "args": {"person": "me"}}],
+}
+ANSWER: Final = {"role": "tool", "content": '{"ok": true}', "tool_call_id": "call_1"}
+
+
+def test_a_tool_turn_passes(tmp_path: Path, prompts: Path) -> None:
+    store = FileCassetteStore(tmp_path, "agent-dev", source=RecordSource.FAKE)
+    store.put_chat(tool_turn_request(prompts, CALL, ANSWER), RECORDING)
+
+    assert suite_problems(tmp_path / "agent-dev", prompts) == []
+
+
+@pytest.mark.parametrize(
+    ("call", "answer"),
+    [
+        ({**CALL, "tool_calls": []}, ANSWER),
+        ({**CALL, "role": "user"}, ANSWER),
+        (CALL, {**ANSWER, "role": "user"}),
+        (CALL, {**ANSWER, "tool_call_id": ""}),
+        ({**CALL, "tool_call_id": "call_1"}, ANSWER),
+        ({**CALL, "tool_calls": [{"id": "call_1", "name": "get_leave_balances"}]}, ANSWER),
+    ],
+    ids=[
+        "no calls",
+        "calls from the user",
+        "an answer from the user",
+        "no call id",
+        "both keys",
+        "a call without args",
+    ],
+)
+def test_a_malformed_tool_turn_is_found(
+    tmp_path: Path, prompts: Path, call: dict[str, Any], answer: dict[str, Any]
+) -> None:
+    store = FileCassetteStore(tmp_path, "agent-dev", source=RecordSource.FAKE)
+    store.put_chat(tool_turn_request(prompts, call, answer), RECORDING)
+
+    problems = suite_problems(tmp_path / "agent-dev", prompts)
+
+    assert any("its messages are not role and content" in issue for issue in problems)
 
 
 def test_an_extra_field_in_a_request_is_found(suite: Path, prompts: Path) -> None:

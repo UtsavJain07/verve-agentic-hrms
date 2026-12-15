@@ -9,7 +9,8 @@ says `none` gets only the system message.
 
 An answer that does not validate gets one repair call: the same request with the bad answer as
 the assistant's turn and the validation errors (at most 1,000 characters) in a user turn. Tool
-calls whose arguments are not a JSON object get one repair round of the same kind.
+calls that could not be used get one repair round of the same kind: their arguments were not a
+JSON object, or the provider found that they did not match the tool's parameters.
 """
 
 import json
@@ -93,14 +94,19 @@ def repair_request(request: LLMRequest, answer: str, detail: str) -> LLMRequest:
 
 
 def tool_repair_request(request: LLMRequest, answer: str, problems: Sequence[str]) -> LLMRequest:
-    """Return the request again, saying which tool calls' arguments were not a JSON object."""
+    """Return the request again, with the answer and why its tool calls could not be used.
+
+    Each problem names a call and what was wrong with it: arguments that are not a JSON object,
+    or the provider's message on arguments that do not match the tool's parameters (or a tool
+    the request does not offer). Together they are cut to 1,000 characters.
+    """
     detail = "; ".join(problems)[:REPAIR_DETAIL_MAX]
     turns = [
         Message(role=MessageRole.ASSISTANT, content=answer),
         Message(
             role=MessageRole.USER,
-            content=f"Your tool call arguments were not a JSON object: {detail}. "
-            "Call the tools again with a JSON object of arguments.",
+            content=f"Your tool calls could not be used: {detail}. "
+            "Call the tools again, with arguments that match each tool's parameters.",
         ),
     ]
     return request.model_copy(update={"messages": [*request.messages, *turns]})
