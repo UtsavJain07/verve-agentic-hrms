@@ -46,7 +46,8 @@ export function NotificationBell() {
         ref={buttonRef}
         type="button"
         aria-haspopup="dialog"
-        aria-label={count > 0 ? `Notifications, ${count} unread` : "Notifications"}
+        // The name holds what the badge shows ("99+" past 99), so a voice command can say it; the drawer has the exact count.
+        aria-label={count > 0 ? `Notifications, ${badgeText(count)} unread` : "Notifications"}
         className="relative grid size-9 cursor-pointer place-items-center rounded-tile text-fg-muted transition-colors duration-hover hover:bg-surface-2 hover:text-fg"
         onPointerEnter={() => void loadDrawer()}
         onFocus={() => void loadDrawer()}

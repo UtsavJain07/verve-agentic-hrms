@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 
 describe("the notification bell", () => {
-  it("names the unread count and shows it on a badge that keeps its size", () => {
+  it("names the unread count and shows it on a badge that keeps its size, past 99 as the badge shows it", () => {
     render(<NotificationBell />);
     const bell = screen.getByRole("button", { name: "Notifications" });
     expect(bell.textContent).toBe("");
@@ -54,7 +54,7 @@ describe("the notification bell", () => {
     expect(screen.getByRole("button", { name: "Notifications, 5 unread" }).textContent).toBe("5");
 
     act(() => useNotificationStore.getState().setUnread(120));
-    expect(screen.getByRole("button", { name: "Notifications, 120 unread" }).textContent).toBe("99+");
+    expect(screen.getByRole("button", { name: "Notifications, 99+ unread" }).textContent).toBe("99+");
   });
 
   it("reads new arrivals out without moving the focus", () => {
