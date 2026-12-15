@@ -23,6 +23,7 @@ from verve.cli import DEFAULT_PREFLIGHT_URL_ENV
 from verve.core.clock import load_anchor_date
 from verve.core.config import (
     AdminSettings,
+    AgentSettings,
     AppProfile,
     ClockSettings,
     CommonSettings,
@@ -41,6 +42,7 @@ SETTINGS_CLASSES: Final = (
     CommonSettings,
     ClockSettings,
     LlmSettings,
+    AgentSettings,
     Settings,
     OwnerSettings,
     MaintenanceSettings,

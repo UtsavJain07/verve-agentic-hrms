@@ -91,6 +91,8 @@ services:
       RERANKER_ENABLED: ${RERANKER_ENABLED:-}
       AI_DAILY_BUDGET_USER_TOKENS: ${AI_DAILY_BUDGET_USER_TOKENS:-}
       AI_DAILY_BUDGET_GLOBAL_TOKENS: ${AI_DAILY_BUDGET_GLOBAL_TOKENS:-}
+      AGENT_MAX_ACTIVE_RUNS: ${AGENT_MAX_ACTIVE_RUNS:-}
+      AGENT_ACTIVE_SECONDS: ${AGENT_ACTIVE_SECONDS:-}
     ports:
       - "127.0.0.1:${VERVE_API_PORT:-8000}:8000"
     depends_on:
@@ -123,6 +125,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
       COMPANY_NAME: ${COMPANY_NAME:-}
+      # The nightly prune deletes the assistant's conversations untouched this long.
+      AGENT_THREAD_RETENTION_DAYS: ${AGENT_THREAD_RETENTION_DAYS:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

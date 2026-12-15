@@ -11,7 +11,15 @@ Each process reads only what it needs:
 - `AdminSettings` for `verve db bootstrap`, which creates the database roles.
 
 The API, the worker and the maintenance commands also read `LlmSettings`: how the AI gateway
-reaches its models (the seed embeds the policy documents through it).
+reaches its models (the seed embeds the policy documents through it). The API also reads
+`AgentSettings`: how many assistant runs it executes at once, for how long, and the faults
+injected into them in development.
+
+Every process refuses to start while the graph library's tracing is switched on
+(`LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and their older spellings), so no trace of a run
+leaves the process. The check reads the same sources as every other setting, the environment and
+`.env`, although only the environment could reach the library: nothing exports `.env` into a
+process's environment, and compose passes only the variables it names.
 
 The same `.env` also feeds docker compose and Make, so unknown keys are ignored, and empty values
 count as unset so that a copy of `.env.example` falls back to the defaults.
@@ -35,7 +43,9 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from verve.core.agent_faults import NO_AGENT_FAULTS, AgentFaults, parse_agent_faults
 
 
 class AppProfile(StrEnum):
@@ -106,6 +116,26 @@ FAKE_RECORDINGS_REFUSED_MESSAGE: Final = (
     "LLM_RECORD_SOURCE=fake is for development and tests only: use live (the default) when "
     "APP_PROFILE is demo or prod."
 )
+AGENT_FAULTS_REFUSED_MESSAGE: Final = (
+    "AGENT_FAULTS is for development and tests only: unset it when APP_PROFILE is demo or prod."
+)
+# The variables the graph library's tracing reads; the newer spelling wins over the older one.
+TRACING_VARIABLES: Final = (
+    "LANGSMITH_TRACING",
+    "LANGSMITH_TRACING_V2",
+    "LANGCHAIN_TRACING",
+    "LANGCHAIN_TRACING_V2",
+)
+# Any other value may switch tracing on in some part of the library, so it is refused.
+TRACING_OFF_VALUES: Final = frozenset({"", "0", "false", "no", "off"})
+TRACING_REFUSED_MESSAGE: Final = (
+    "Tracing must stay off, so that no trace of the assistant's runs leaves the process: unset "
+    "{names} (or set it to false)."
+)
+
+DEFAULT_AGENT_MAX_ACTIVE_RUNS: Final = 2
+DEFAULT_AGENT_ACTIVE_SECONDS: Final = 90
+DEFAULT_AGENT_THREAD_RETENTION_DAYS: Final = 90
 
 # HMAC keys shorter than the SHA-256 output weaken the signature they protect.
 MIN_SECRET_LENGTH: Final = 32
@@ -162,11 +192,32 @@ class CommonSettings(BaseSettings):
 
     Attributes:
         app_profile: `dev`, `test`, `demo` or `prod`.
+        langsmith_tracing: Read only to refuse it: tracing must stay off.
+        langsmith_tracing_v2: Read only to refuse it: tracing must stay off.
+        langchain_tracing: Read only to refuse it: tracing must stay off.
+        langchain_tracing_v2: Read only to refuse it: tracing must stay off.
     """
 
     model_config = ENV_SETTINGS
 
     app_profile: AppProfile = AppProfile.DEV
+    langsmith_tracing: str | None = None
+    langsmith_tracing_v2: str | None = None
+    langchain_tracing: str | None = None
+    langchain_tracing_v2: str | None = None
+
+    @model_validator(mode="after")
+    def _refuse_tracing(self) -> Self:
+        switched_on = [
+            name
+            for name in TRACING_VARIABLES
+            if (value := getattr(self, name.lower())) is not None
+            and value.strip().lower() not in TRACING_OFF_VALUES
+        ]
+        if switched_on:
+            # Names only: the message never repeats a value.
+            raise ValueError(TRACING_REFUSED_MESSAGE.format(names=" and ".join(switched_on)))
+        return self
 
 
 class ClockSettings(CommonSettings):
@@ -282,10 +333,40 @@ class LlmSettings(ClockSettings):
         return self
 
 
-class Settings(LlmSettings, PayrollRulesSettings):
+class AgentSettings(CommonSettings):
+    """How the API runs the assistant.
+
+    Attributes:
+        agent_max_active_runs: How many runs one API process executes at once; the others wait
+            in the queue.
+        agent_active_seconds: The longest a run may work, in seconds of the ticker, not counting
+            the time it waits for an approval.
+        agent_faults: Faults injected into runs (`AGENT_FAULTS`, such as
+            `crash_after_commit;slow_node:route:2`), parsed at startup; dev and test only.
+    """
+
+    agent_max_active_runs: int = Field(default=DEFAULT_AGENT_MAX_ACTIVE_RUNS, ge=1)
+    agent_active_seconds: int = Field(default=DEFAULT_AGENT_ACTIVE_SECONDS, ge=1)
+    # Read as text and parsed here, not decoded as JSON like other structured settings.
+    agent_faults: Annotated[AgentFaults, NoDecode] = NO_AGENT_FAULTS
+
+    @field_validator("agent_faults", mode="before")
+    @classmethod
+    def _parse_agent_faults(cls, value: object) -> object:
+        return parse_agent_faults(value) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _check_agent_profile_rules(self) -> Self:
+        if self.agent_faults and self.app_profile not in LLM_DEV_PROFILES:
+            raise ValueError(AGENT_FAULTS_REFUSED_MESSAGE)
+        return self
+
+
+class Settings(LlmSettings, AgentSettings, PayrollRulesSettings):
     """Settings of the API process.
 
-    It also reads the AI gateway's settings (see `LlmSettings`).
+    It also reads the AI gateway's settings (see `LlmSettings`) and the assistant's (see
+    `AgentSettings`).
 
     Attributes:
         app_commit: Short git commit of the build, shown by `/api/v1/meta`.
@@ -305,6 +386,9 @@ class Settings(LlmSettings, PayrollRulesSettings):
         company_name: The company's name on the careers pages, in offer letters and in the
             emails to candidates.
         payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
+        agent_max_active_runs: Runs executed at once (see `AgentSettings`).
+        agent_active_seconds: A run's active time limit (see `AgentSettings`).
+        agent_faults: Faults injected into runs (see `AgentSettings`).
     """
 
     app_commit: str = "unknown"
@@ -379,6 +463,9 @@ class WorkerSettings(LlmSettings, PayrollRulesSettings):
         redis_url: Optional Redis URL; realtime events go through Redis pub/sub when it is set,
             else through Postgres `NOTIFY`.
         worker_concurrency: How many jobs run at the same time.
+        agent_thread_retention_days: How many days an assistant conversation may sit untouched
+            before the nightly prune deletes it, with its runs, events, actions and checkpoints
+            (what its executed actions created stays).
         payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
     """
 
@@ -386,6 +473,12 @@ class WorkerSettings(LlmSettings, PayrollRulesSettings):
     database_url_direct: PostgresUrl | None = None
     redis_url: RedisUrl | None = None
     worker_concurrency: int = Field(default=2, ge=1, le=32)
+    agent_thread_retention_days: int = Field(default=DEFAULT_AGENT_THREAD_RETENTION_DAYS, ge=1)
+
+    @property
+    def agent_thread_retention(self) -> timedelta:
+        """How long an untouched assistant conversation is kept."""
+        return timedelta(days=self.agent_thread_retention_days)
 
     @property
     def direct_url(self) -> str:

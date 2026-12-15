@@ -378,6 +378,11 @@ THEIR_SUBTREE: Final = (
     "%(employee)s)"
 )
 THEIR_APPROVALS: Final = "requested_by = %(employee)s OR approver_id = %(employee)s"
+BUSINESS_OR_THEIR_PROPOSALS: Final = "kind = 'business' OR requested_by = %(employee)s"
+# The assistant's conversations, runs and proposals are their asker's; admins read them all.
+ASKER_AND_ADMINS: Final = {"nobody": NONE, "kabir": ALL, "system": ALL} | dict.fromkeys(
+    ("priya", "arjun", "meera"), THEIR_ROWS
+)
 SIGNED_IN_SEE_ALL: Final = {"nobody": NONE} | dict.fromkeys(WHO[1:], ALL)
 PEOPLE_ADMINS_SEE_ALL: Final = {"meera": ALL, "kabir": ALL, "system": ALL}
 SELF_SUBTREE_OR_PEOPLE_ADMINS: Final = {
@@ -513,8 +518,10 @@ READS: Final = {
     "app.leave_requests": SELF_SUBTREE_OR_PEOPLE_ADMINS,
     # Who is out is public to everyone signed in; the request behind it is not.
     "app.availability": SIGNED_IN_SEE_ALL,
+    # HR and admins see every business approval, but a proposed action only when it is theirs.
     "app.approvals": {"nobody": NONE, "priya": THEIR_APPROVALS, "arjun": THEIR_APPROVALS}
-    | PEOPLE_ADMINS_SEE_ALL,
+    | dict.fromkeys(("meera", "kabir"), BUSINESS_OR_THEIR_PROPOSALS)
+    | {"system": ALL},
     # Payroll: templates are public; runs are HR's until final; pay is the person's or HR's.
     "app.salary_structures": SIGNED_IN_SEE_ALL,
     "app.payroll_runs": dict.fromkeys(PERSONAS, "status IN ('finalized', 'paid')")
@@ -612,6 +619,14 @@ READS: Final = {
     "ai.llm_calls": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
     "ai.embedding_cache": ONLY_THE_SYSTEM,
     "ai.rag_answers": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "ai.agent_threads": ASKER_AND_ADMINS,
+    "ai.agent_runs": ASKER_AND_ADMINS,
+    "ai.agent_messages": ASKER_AND_ADMINS,
+    "ai.agent_events": ASKER_AND_ADMINS,
+    "ai.agent_actions": ASKER_AND_ADMINS,
+    # Feedback on the assistant is also HR's to read.
+    "ai.agent_feedback": {"nobody": NONE, "priya": THEIR_ROWS, "arjun": THEIR_ROWS}
+    | PEOPLE_ADMINS_SEE_ALL,
     "app.documents": {"nobody": NONE} | LISTED_FOR | KNOWLEDGE_MANAGERS,
     "app.document_versions": {"nobody": NONE}
     | {

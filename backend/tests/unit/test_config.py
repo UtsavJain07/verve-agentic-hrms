@@ -3,15 +3,17 @@
 import os
 import re
 import secrets
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 
+from verve.core.agent_faults import NO_AGENT_FAULTS, AgentFault, AgentFaultKind, AgentFaults
 from verve.core.config import (
     ACCESS_TOKEN_TTL,
+    AGENT_FAULTS_REFUSED_MESSAGE,
     ANCHOR_REQUIRED_MESSAGE,
     DATABASE_REQUIRED_MESSAGE,
     ENV_SETTINGS,
@@ -22,7 +24,9 @@ from verve.core.config import (
     REFRESH_GRACE,
     REFRESH_TOKEN_TTL,
     STATEMENT_TIMEOUT_MS,
+    TRACING_VARIABLES,
     AdminSettings,
+    AgentSettings,
     AppProfile,
     ClockSettings,
     CommonSettings,
@@ -44,6 +48,7 @@ SETTINGS_CLASSES = (
     CommonSettings,
     ClockSettings,
     LlmSettings,
+    AgentSettings,
     Settings,
     OwnerSettings,
     MaintenanceSettings,
@@ -113,6 +118,12 @@ def test_defaults() -> None:
     assert settings.reranker_enabled
     assert settings.ai_daily_budget_user_tokens == 60_000
     assert settings.ai_daily_budget_global_tokens is None
+    assert settings.agent_max_active_runs == 2
+    assert settings.agent_active_seconds == 90
+    assert settings.agent_faults == NO_AGENT_FAULTS
+    assert not settings.agent_faults
+    assert settings.langsmith_tracing is None
+    assert settings.langchain_tracing_v2 is None
 
 
 @pytest.mark.parametrize("settings_class", SETTINGS_CLASSES)
@@ -406,6 +417,127 @@ def test_dev_and_test_may_inject_faults_and_record_from_the_fake(profile: AppPro
 
     assert settings.llm_faults == "rerank:500;embed:timeout"
     assert settings.llm_record_source is RecordSource.FAKE
+
+
+@pytest.mark.parametrize("profile", [AppProfile.DEMO, AppProfile.PROD])
+def test_agent_faults_are_refused_outside_dev_and_test(profile: AppProfile) -> None:
+    with pytest.raises(ValidationError, match=re.escape(AGENT_FAULTS_REFUSED_MESSAGE)):
+        deployed(profile, agent_faults="crash_after_commit")
+
+    assert not deployed(profile, agent_faults="").agent_faults
+
+
+@pytest.mark.parametrize("profile", [AppProfile.DEV, AppProfile.TEST])
+def test_dev_and_test_may_inject_agent_faults(
+    monkeypatch: pytest.MonkeyPatch, profile: AppProfile
+) -> None:
+    monkeypatch.setenv("AGENT_FAULTS", "crash_after_commit:approve_leave; slow_node:route:2.5")
+
+    settings = Settings(_env_file=None, app_profile=profile, app_anchor_date=ANCHOR)
+
+    assert settings.agent_faults == AgentFaults(
+        (
+            AgentFault(AgentFaultKind.CRASH_AFTER_COMMIT, "approve_leave"),
+            AgentFault(AgentFaultKind.SLOW_NODE, "route", 2.5),
+        )
+    )
+
+
+def test_agent_faults_outside_the_grammar_are_refused() -> None:
+    with pytest.raises(ValidationError, match="agent_faults") as excinfo:
+        Settings(_env_file=None, agent_faults="crash_everywhere")
+
+    assert "crash_everywhere" in str(excinfo.value)
+
+
+def test_the_agent_limits_and_retention_come_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AGENT_MAX_ACTIVE_RUNS", "3")
+    monkeypatch.setenv("AGENT_ACTIVE_SECONDS", "45")
+    monkeypatch.setenv("AGENT_THREAD_RETENTION_DAYS", "30")
+
+    settings = Settings(_env_file=None)
+    worker = WorkerSettings(_env_file=None, database_url=postgres_url())
+
+    assert (settings.agent_max_active_runs, settings.agent_active_seconds) == (3, 45)
+    assert worker.agent_thread_retention_days == 30
+    assert worker.agent_thread_retention == timedelta(days=30)
+    assert WorkerSettings(
+        _env_file=None, database_url=postgres_url(), agent_thread_retention_days=90
+    ).agent_thread_retention == timedelta(days=90)
+
+
+@pytest.mark.parametrize(
+    "field", ["agent_max_active_runs", "agent_active_seconds", "agent_thread_retention_days"]
+)
+def test_agent_limits_must_be_positive(field: str) -> None:
+    settings_class = WorkerSettings if field == "agent_thread_retention_days" else Settings
+    with pytest.raises(ValidationError, match=field):
+        settings_class(_env_file=None, database_url=postgres_url(), **{field: 0})
+
+
+@pytest.mark.parametrize("variable", TRACING_VARIABLES)
+@pytest.mark.parametrize("value", ["true", "TRUE", "True", "1", "yes", "on", "anything-else"])
+def test_tracing_switched_on_is_refused_without_echoing_its_value(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(_env_file=None)
+
+    message = str(excinfo.value)
+    assert "Tracing must stay off" in message
+    assert variable in message
+    assert f"={value}" not in message
+    assert "anything-else" not in message
+
+
+@pytest.mark.parametrize("value", ["false", "FALSE", "0", "no", "off", " false "])
+def test_tracing_switched_off_is_allowed(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    for variable in TRACING_VARIABLES:
+        monkeypatch.setenv(variable, value)
+
+    assert Settings(_env_file=None).agent_max_active_runs == 2
+
+
+def test_every_variable_that_switches_tracing_on_is_named_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "true")
+
+    with pytest.raises(ValidationError, match="LANGSMITH_TRACING and LANGCHAIN_TRACING_V2"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    "settings_class",
+    [WorkerSettings, MaintenanceSettings, OwnerSettings, AdminSettings, PayrollRulesSettings],
+)
+def test_the_worker_and_the_command_line_refuse_tracing_too(
+    monkeypatch: pytest.MonkeyPatch, settings_class: type[BaseSettings]
+) -> None:
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+
+    with pytest.raises(ValidationError, match="LANGSMITH_TRACING"):
+        settings_class(
+            _env_file=None,
+            database_url=postgres_url(),
+            database_url_direct=postgres_url(),
+            database_admin_url=postgres_url(),
+            verve_owner_password=long_secret(),
+            verve_app_password=long_secret(),
+        )
+
+
+def test_tracing_switched_on_in_the_env_file_is_refused_too(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("LANGCHAIN_TRACING_V2=true\n", encoding="utf-8")
+
+    with pytest.raises(ValidationError, match="LANGCHAIN_TRACING_V2"):
+        Settings(_env_file=env_file)
 
 
 def test_the_demo_keeps_a_global_daily_budget_unless_one_is_set() -> None:

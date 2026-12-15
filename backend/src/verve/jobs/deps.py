@@ -1,7 +1,7 @@
 """What jobs need from the process that runs them: sessions, broker, clock, rules and gateway."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Final
 
 from procrastinate import JobContext
@@ -10,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from verve.ai.llm import Gateway
 from verve.core.broker import Broker
 from verve.core.clock import Clock
+from verve.core.config import DEFAULT_AGENT_THREAD_RETENTION_DAYS
 from verve.modules.payroll.rules import RulesBook
 
 DEPS_KEY: Final = "deps"
+DEFAULT_THREAD_RETENTION: Final = timedelta(days=DEFAULT_AGENT_THREAD_RETENTION_DAYS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +27,8 @@ class JobDeps:
         clock: The application clock.
         payroll_rules: The payroll rules the worker loaded at startup, by financial year.
         gateway: The AI gateway, which the knowledge jobs embed passages through.
+        thread_retention: How long an untouched assistant conversation is kept before the
+            nightly prune deletes it (`AGENT_THREAD_RETENTION_DAYS`).
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -32,6 +36,7 @@ class JobDeps:
     clock: Clock
     payroll_rules: RulesBook
     gateway: Gateway
+    thread_retention: timedelta = DEFAULT_THREAD_RETENTION
 
 
 def deps_of(context: JobContext) -> JobDeps:

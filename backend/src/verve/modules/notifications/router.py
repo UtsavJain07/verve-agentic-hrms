@@ -8,7 +8,8 @@ a version's id each time the ingestion of a policy document's version moves on a
 dropped browser reconnects after three seconds. A stream ends after ten minutes; the web app
 reconnects through its server, which refreshes the access token on the way. When the broker
 cannot be reached, the stream ends right after it opens, and the browser tries again three
-seconds later.
+seconds later. The broker's `agent.run` events, which say an assistant's run has new events,
+belong to that run's own stream and never pass through this one.
 """
 
 import asyncio
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from verve.core.broker import (
+    AGENT_RUN_EVENT,
     KNOWLEDGE_PROGRESS_EVENT,
     PAYROLL_PROGRESS_EVENT,
     Broker,
@@ -52,6 +54,8 @@ PROGRESS_EVENT_FIELDS: Final = {
     PAYROLL_PROGRESS_EVENT: "run_id",
     KNOWLEDGE_PROGRESS_EVENT: "version_id",
 }
+# Events of the broker that other streams serve: the assistant's runs have a stream of their own.
+OTHER_STREAMS_EVENTS: Final = frozenset({AGENT_RUN_EVENT})
 
 log = structlog.get_logger(__name__)
 router = APIRouter(tags=["notifications"])
@@ -150,6 +154,8 @@ async def _events(
                 # reconnects after the retry delay and reads the notification list again.
                 log.warning("stream_broker_unavailable", error=str(exc))
                 return
+            if event.type in OTHER_STREAMS_EVENTS:
+                continue
             if (field := PROGRESS_EVENT_FIELDS.get(event.type)) is not None:
                 yield ServerSentEvent(data=json.dumps({field: str(event.id)}), event=event.type)
                 continue

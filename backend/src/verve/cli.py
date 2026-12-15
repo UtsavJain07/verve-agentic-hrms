@@ -1,12 +1,13 @@
 """The `verve` command line: the API, the worker, the database, the demo data and maintenance.
 
 It serves the API, runs the worker, migrates and seeds the database, manages users, checks the
-payroll rules, writes the client's schema, keeps the policy library's index and runs the memory
-probe. Commands that change data (`seed`, `users set-password`, `knowledge reindex`) connect with
-`DATABASE_URL_DIRECT` and run in an explicit `system` context, and what they change is recorded
-in the audit log. The seed and the reindex reach the AI models through a gateway built from the
-same settings. Passwords are read from standard input, never from the command line, where other
-users and the shell history would see them.
+payroll rules, writes the client's schema, keeps the policy library's index, recovers the
+assistant's abandoned runs and runs the memory probe. Commands that change data (`seed`, `users
+set-password`, `knowledge reindex`) connect with `DATABASE_URL_DIRECT` and run in an explicit
+`system` context, and what they change is recorded in the audit log; `copilot recover` connects as
+the API does, with `DATABASE_URL`. The seed and the reindex reach the AI models through a gateway
+built from the same settings. Passwords are read from standard input, never from the command line,
+where other users and the shell history would see them.
 """
 
 import asyncio
@@ -22,8 +23,9 @@ import uvicorn
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 
+from verve.ai.copilot.runs import recover_expired
 from verve.ai.llm import gateway_from_settings
-from verve.core.clock import clock_from_settings
+from verve.core.clock import SystemClock, clock_from_settings
 from verve.core.config import (
     AdminSettings,
     AppProfile,
@@ -34,6 +36,7 @@ from verve.core.config import (
     WorkerSettings,
     read_secret,
 )
+from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import ids_from_settings
 from verve.core.logging import configure_logging
 from verve.core.payroll_rules import rules_dir
@@ -97,6 +100,12 @@ knowledge_app = typer.Typer(
     pretty_exceptions_show_locals=False,
 )
 app.add_typer(knowledge_app, name="knowledge")
+copilot_app = typer.Typer(
+    help="Look after the assistant's runs with the API's database connection.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(copilot_app, name="copilot")
 probe_app = typer.Typer(
     help="Measure the API in one process.",
     no_args_is_help=True,
@@ -171,8 +180,8 @@ def seed_command(
         typer.Option(
             "--if-empty",
             help="Add only the parts of the demo data the database lacks (time and leave, "
-            "payroll, talent, recruiting, onboarding or knowledge, for a company seeded by an "
-            "older version); do nothing if it has them all.",
+            "payroll, talent, recruiting, onboarding, knowledge or the assistant's, for a "
+            "company seeded by an older version); do nothing if it has them all.",
         ),
     ] = False,
     reset: Annotated[
@@ -354,6 +363,34 @@ async def _reindex(settings: MaintenanceSettings) -> tuple[str, int]:
         ids=ids_from_settings(settings, clock, "cli"),
     )
     return model, cleared
+
+
+@copilot_app.command("recover")
+def copilot_recover() -> None:
+    """Mark the assistant's runs whose lease expired as interrupted, so they can be resumed.
+
+    The API does this at startup and every few seconds; this runs it once (DATABASE_URL).
+    """
+    settings = _load(Settings)
+    configure_logging(settings.app_profile)
+    if settings.database_url is None:
+        typer.echo("DATABASE_URL: the database to recover runs in is not set.", err=True)
+        raise typer.Exit(code=2)
+    recovered = asyncio.run(_recover(settings, settings.database_url.get_secret_value()))
+    typer.echo(f"Recovered {recovered} {'run' if recovered == 1 else 'runs'}.")
+
+
+async def _recover(settings: Settings, url: str) -> int:
+    """Run the recovery sweep once with the app role, against real time."""
+    engine = make_engine(url)
+    clock = clock_from_settings(settings)
+    try:
+        sessions = make_session_factory(
+            engine, clock=clock, ids=ids_from_settings(settings, clock, "cli")
+        )
+        return await recover_expired(sessions, SystemClock())
+    finally:
+        await engine.dispose()
 
 
 @probe_app.command("memory")

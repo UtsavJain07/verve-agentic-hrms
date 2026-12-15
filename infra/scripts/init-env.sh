@@ -78,5 +78,11 @@ API_BASE_URL=http://localhost:$api_port
 JWT_SECRET=$(new_key)
 BFF_SHARED_SECRET=$(new_key)
 SESSION_SECRET=$(new_key)
+# The assistant's limits, with their defaults (see .env.example).
+# AGENT_MAX_ACTIVE_RUNS=2
+# AGENT_ACTIVE_SECONDS=90
+# AGENT_THREAD_RETENTION_DAYS=90
+# AGENT_FAULTS=
+# Tracing (LANGSMITH_TRACING, LANGCHAIN_TRACING_V2) must stay unset: the API refuses to start.
 EOF
 echo "Created $target with new local secrets (compose project: $project)."

@@ -7,11 +7,19 @@ then creates the database engine, the Redis connector, the realtime broker and t
 itself not ready, while the database is down. When the database is up, the lifespan first checks
 that the API's role cannot bypass row-level security, and refuses to start if it can.
 
+The assistant's runs execute inside the API process. With a database configured, the lifespan
+builds the copilot (unless one was handed to `create_app`), marks the runs a previous process left
+behind as interrupted, and only then starts the supervisor that claims queued runs; on shutdown it
+stops the supervisor, finishing nothing, so a run still in flight is recovered later.
+
 Background jobs run in a separate process, `verve worker`; the API only records events.
 """
 
+import asyncio
 import copy
+import os
 import secrets
+import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Final
@@ -20,12 +28,15 @@ import structlog
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from pydantic import SecretStr
+from sqlalchemy.exc import SQLAlchemyError
 
 from verve import __version__
+from verve.ai.copilot import runs
+from verve.ai.copilot.router import router as copilot_router
 from verve.ai.llm import Gateway, gateway_from_settings
 from verve.ai.llm.router import router as ai_usage_router
 from verve.core.broker import broker_for
-from verve.core.clock import Clock, clock_from_settings
+from verve.core.clock import Clock, SystemClock, clock_from_settings
 from verve.core.config import Settings
 from verve.core.db import make_engine, make_session_factory
 from verve.core.errors import document_problem_responses, register_error_handlers
@@ -69,7 +80,12 @@ from verve.modules.recruiting.resume_router import router as resume_router
 from verve.modules.recruiting.router import router as recruiting_router
 from verve.modules.system.router import health_router
 from verve.modules.system.router import router as system_router
-from verve.modules.system.service import EngineDatabase, refuse_unsafe_role
+from verve.modules.system.service import (
+    DATABASE_TIMEOUT_SECONDS,
+    UNREACHABLE,
+    EngineDatabase,
+    refuse_unsafe_role,
+)
 from verve.modules.time.router import holidays_router
 from verve.modules.time.router import router as attendance_router
 from verve.ops.migrations import head_revision
@@ -108,6 +124,7 @@ API_ROUTERS: Final = (
     knowledge_router,
     policy_answers_router,
     ai_usage_router,
+    copilot_router,
 )
 # The routes that take a file (multipart), so a larger body; every other route takes 1 MiB. A
 # name counts once a route has it.
@@ -134,12 +151,14 @@ class VerveAPI(FastAPI):
         return schema
 
 
-def create_app(
+def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
     settings: Settings | None = None,
     *,
     clock: Clock | None = None,
     ids: IdFactory | None = None,
     gateway: Gateway | None = None,
+    lease_clock: Clock | None = None,
+    copilot: runs.Copilot | None = None,
 ) -> FastAPI:
     """Create the API.
 
@@ -149,6 +168,10 @@ def create_app(
         ids: The id factory; derived from the settings and the clock when omitted.
         gateway: The AI gateway, which stays the caller's to close; when omitted, the lifespan
             builds one from the settings and closes it.
+        lease_clock: Real time for the assistant's run leases; the system clock when omitted.
+            Leases never read the business clock, which a frozen profile stops.
+        copilot: The assistant, which stays the caller's to start and stop; when omitted, the
+            lifespan builds one (with a database configured), starts it and stops it.
 
     Returns:
         The application, ready for uvicorn or a test client.
@@ -169,6 +192,9 @@ def create_app(
     app.state.clock = clock
     app.state.injected_gateway = gateway
     app.state.gateway = gateway
+    app.state.lease_clock = lease_clock if lease_clock is not None else SystemClock()
+    app.state.injected_copilot = copilot
+    app.state.copilot = copilot
     app.state.ids = ids if ids is not None else ids_from_settings(settings, clock, "api")
     # Without JWT_SECRET (allowed in dev and test only) a random key signs this process's tokens.
     app.state.jwt_secret = settings.jwt_secret or SecretStr(
@@ -269,6 +295,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings, sessions=app.state.sessions, redis=app.state.redis
     )
     app.state.gateway = gateway
+    copilot = _build_copilot(app, gateway)
+    if copilot is not None:
+        await _recover_runs(copilot)
+        await copilot.supervisor.start()
     if settings.run_worker_in_process:
         log.warning(
             "run_worker_in_process_ignored",
@@ -289,10 +319,15 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         migrations_head=head,
         payroll_rules=list(app.state.payroll_rules.years),
         llm_mode=settings.llm_mode,
+        copilot=app.state.copilot is not None,
     )
     try:
         yield
     finally:
+        # A copilot handed to `create_app` is its caller's to stop; ours stops before what it uses.
+        if copilot is not None:
+            await copilot.supervisor.stop()
+            await copilot.aclose()
         # A gateway handed to `create_app` is its caller's to close.
         if injected is None:
             await gateway.aclose()
@@ -300,6 +335,46 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         await app.state.redis.aclose()
         if engine is not None:
             await engine.dispose()
+
+
+def _build_copilot(app: FastAPI, gateway: Gateway) -> runs.Copilot | None:
+    """Build the copilot this lifespan owns, or `None` when one was injected or there is no DB.
+
+    An injected copilot is published on `app.state` as it is and left alone.
+    """
+    injected: runs.Copilot | None = app.state.injected_copilot
+    if injected is not None or app.state.sessions is None:
+        app.state.copilot = injected
+        return None
+    copilot = runs.build_copilot(
+        app.state.settings,
+        sessions=app.state.sessions,
+        gateway=gateway,
+        clock=app.state.clock,
+        ids=app.state.ids,
+        rules=app.state.payroll_rules,
+        broker=app.state.broker,
+        lease_clock=app.state.lease_clock,
+        owner_id=runs.owner_id_for(socket.gethostname(), os.getpid()),
+    )
+    app.state.copilot = copilot
+    return copilot
+
+
+async def _recover_runs(copilot: runs.Copilot) -> None:
+    """Mark the runs an earlier process left running as interrupted, before claiming any.
+
+    A database that cannot be reached does not stop the API from starting: the supervisor's own
+    recovery sweep finds those runs once it is reachable.
+    """
+    deps = copilot.deps
+    try:
+        async with asyncio.timeout(DATABASE_TIMEOUT_SECONDS):
+            recovered = await runs.recover_expired(deps.sessions, deps.lease_clock)
+    except (TimeoutError, SQLAlchemyError, OSError) as exc:
+        log.warning("copilot_recovery_skipped", reason=UNREACHABLE, error=str(exc))
+        return
+    log.info("copilot_recovered", runs=recovered)
 
 
 def _operation_id(route: APIRoute) -> str:

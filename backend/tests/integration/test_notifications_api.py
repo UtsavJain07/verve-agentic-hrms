@@ -20,6 +20,7 @@ from testkit import LogCapture
 from testkit.databases import Database, fetch_all
 from testkit.jobs import Jobs, ask_for_leave, delivered, until
 from verve.core.broker import (
+    AGENT_RUN_EVENT,
     KNOWLEDGE_PROGRESS_EVENT,
     PAYROLL_PROGRESS_EVENT,
     BrokerEvent,
@@ -234,10 +235,12 @@ async def test_a_stream_passes_over_other_events_and_other_peoples_notifications
     stream = asyncio.create_task(api.get("/api/v1/stream", headers=as_(Persona.ARJUN)))
     await until(lambda: broker.subscriber_count(arjun) == 1)
 
-    # In order: another kind of event, someone else's notification, then Arjun's own. Arjun's
-    # arriving shows the two before it were read and passed over, not lost on the way.
+    # In order: another kind of event, one of Arjun's assistant runs (it has a stream of its
+    # own), someone else's notification, then Arjun's own. Arjun's arriving shows the ones before
+    # it were read and passed over, not lost on the way.
     for event in (
         BrokerEvent("presence", uuid.uuid4()),
+        BrokerEvent(AGENT_RUN_EVENT, uuid.uuid4()),
         BrokerEvent("notification", priyas),
         BrokerEvent("notification", arjuns),
     ):
@@ -246,6 +249,7 @@ async def test_a_stream_passes_over_other_events_and_other_peoples_notifications
 
     assert response.status_code == 200, response.text
     assert [item["id"] for item in stream_events(response.text)] == [str(arjuns)]
+    assert stream_events(response.text, AGENT_RUN_EVENT) == []
 
 
 @pytest.mark.parametrize(

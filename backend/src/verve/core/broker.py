@@ -2,8 +2,9 @@
 
 `publish(user_id, event)` reaches every `subscribe(user_id)` iterator open at that moment. An
 event says only what happened and to which record (`notification`, with its id;
-`payroll.progress`, with the id of the payroll run whose compute moved on; or
-`knowledge.progress`, with the id of the document version whose ingestion moved on); whoever
+`payroll.progress`, with the id of the payroll run whose compute moved on;
+`knowledge.progress`, with the id of the document version whose ingestion moved on; or
+`agent.run`, with the id of an assistant's run that has new events); whoever
 receives it reads the record itself, with its user's own permissions, so nothing private travels
 through the broker.
 
@@ -48,6 +49,9 @@ REDIS_CONNECT_TIMEOUT_SECONDS: Final = 2.0
 PAYROLL_PROGRESS_EVENT: Final = "payroll.progress"
 # A document version's ingestion moved on a stage; the browser fetches the version.
 KNOWLEDGE_PROGRESS_EVENT: Final = "knowledge.progress"
+# An assistant's run committed new events; only that run's stream reads them, never the
+# notification stream.
+AGENT_RUN_EVENT: Final = "agent.run"
 
 log = structlog.get_logger(__name__)
 

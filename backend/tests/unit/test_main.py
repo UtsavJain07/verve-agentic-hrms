@@ -1,7 +1,9 @@
 """The application factory, its lifespan and the client schema."""
 
+import os
 import random
 import secrets
+import socket
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -13,9 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from testkit import AppRunner, LogCapture, SettingsMaker
 from verve import main
+from verve.ai.copilot import runs
+from verve.ai.copilot.router import router as copilot_router
 from verve.ai.llm import Gateway, GatewayDep
 from verve.ai.llm.router import router as ai_usage_router
-from verve.core.clock import FrozenClock
+from verve.core.clock import FrozenClock, SystemClock
 from verve.core.config import AppProfile, LlmMode, Settings
 from verve.core.ids import IdFactory
 from verve.core.payroll_rules import PayrollRulesDep
@@ -40,6 +44,37 @@ def watched_gateway(monkeypatch: pytest.MonkeyPatch) -> tuple[Gateway, ClosedCou
     gateway, count = Gateway.fake(), ClosedCount()
     monkeypatch.setattr(gateway, "aclose", count.aclose)
     return gateway, count
+
+
+def unreachable_database(make_settings: SettingsMaker, **values: Any) -> Settings:
+    """Settings with a database nothing listens on (port 1): the API still starts."""
+    return make_settings(
+        database_url=f"postgresql://verve_app:{secrets.token_hex(8)}@127.0.0.1:1/verve", **values
+    )
+
+
+def watched_copilot(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record, in order, the copilot's recovery, its supervisor's start and stop, its closing."""
+    steps: list[str] = []
+
+    async def recover_expired(sessions: Any, lease_clock: Any) -> int:  # noqa: ARG001
+        steps.append("recover")
+        return 2
+
+    async def start(supervisor: runs.RunSupervisor) -> None:  # noqa: ARG001
+        steps.append("start")
+
+    async def stop(supervisor: runs.RunSupervisor) -> None:  # noqa: ARG001
+        steps.append("stop")
+
+    async def aclose(copilot: runs.Copilot) -> None:  # noqa: ARG001
+        steps.append("close")
+
+    monkeypatch.setattr(runs, "recover_expired", recover_expired)
+    monkeypatch.setattr(runs.RunSupervisor, "start", start)
+    monkeypatch.setattr(runs.RunSupervisor, "stop", stop)
+    monkeypatch.setattr(runs.Copilot, "aclose", aclose)
+    return steps
 
 
 def test_without_settings_the_app_reads_the_environment() -> None:
@@ -97,9 +132,101 @@ async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0022"
+    assert started["migrations_head"] == "0026"
     assert started["clock_frozen"] is False
     assert started["payroll_rules"] == []
+
+
+async def test_the_lifespan_recovers_runs_before_the_copilot_claims_any_and_stops_it(
+    make_settings: SettingsMaker,
+    run_app: AppRunner,
+    logs: LogCapture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = watched_copilot(monkeypatch)
+    app = create_app(unreachable_database(make_settings, agent_max_active_runs=3))
+    logs.start()
+
+    async with run_app(app):
+        copilot = app.state.copilot
+        assert steps == ["recover", "start"]
+
+    assert steps == ["recover", "start", "stop", "close"]
+    assert isinstance(copilot, runs.Copilot)
+    assert copilot.deps.sessions is app.state.sessions
+    assert copilot.deps.gateway is app.state.gateway
+    assert copilot.deps.broker is app.state.broker
+    assert copilot.deps.rules is app.state.payroll_rules
+    assert copilot.deps.max_active_runs == 3
+    assert isinstance(copilot.deps.lease_clock, SystemClock)
+    host, pid = socket.gethostname()[: runs.OWNER_HOST_MAX], os.getpid()
+    assert copilot.supervisor.owner_id.startswith(f"api:{host}:{pid}:")
+    (recovered,) = logs.events("copilot_recovered")
+    assert recovered["runs"] == 2
+    (started,) = logs.events("api_started")
+    assert started["copilot"] is True
+
+
+async def test_recovery_that_cannot_reach_the_database_does_not_stop_the_api(
+    make_settings: SettingsMaker,
+    run_app: AppRunner,
+    logs: LogCapture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = watched_copilot(monkeypatch)
+
+    async def unreachable(sessions: Any, lease_clock: Any) -> int:  # noqa: ARG001
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(runs, "recover_expired", unreachable)
+    app = create_app(unreachable_database(make_settings))
+    logs.start()
+
+    async with run_app(app):
+        pass
+
+    assert steps == ["start", "stop", "close"]
+    (skipped,) = logs.events("copilot_recovery_skipped")
+    assert (skipped["level"], skipped["reason"]) == ("warning", "unreachable")
+
+
+async def test_without_a_database_there_is_no_copilot(
+    app: FastAPI, run_app: AppRunner, logs: LogCapture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps = watched_copilot(monkeypatch)
+
+    async with run_app(app):
+        assert app.state.copilot is None
+
+    assert steps == []
+    (started,) = logs.events("api_started")
+    assert started["copilot"] is False
+
+
+async def test_an_injected_copilot_and_lease_clock_are_used_and_left_to_their_owner(
+    settings: Settings, run_app: AppRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lease_clock = SystemClock()
+    sessions: Any = object()
+    copilot = runs.build_copilot(
+        settings,
+        sessions=sessions,
+        gateway=Gateway.fake(),
+        clock=FrozenClock(date(2026, 10, 26)),
+        ids=IdFactory(FrozenClock(date(2026, 10, 26)), random.Random(1), "test"),
+        rules=main.load_payroll_rules(None),
+        broker=None,
+        lease_clock=lease_clock,
+        owner_id=runs.owner_id_for("test", 1),
+    )
+    steps = watched_copilot(monkeypatch)
+    app = create_app(settings, lease_clock=lease_clock, copilot=copilot)
+
+    async with run_app(app):
+        assert app.state.copilot is copilot
+        assert app.state.lease_clock is lease_clock
+
+    assert steps == []
 
 
 async def test_without_a_signing_key_the_api_warns_that_sessions_are_temporary(
@@ -239,6 +366,11 @@ async def test_routes_reach_the_apps_gateway(settings: Settings, run_app: AppRun
         response = await client.get("/gateway-probe")
 
     assert response.json() == {"embedding": "fake/hash-384-v1", "reranker": "fake/lexical-v1"}
+
+
+def test_the_copilot_router_is_registered_with_its_prefix() -> None:
+    assert copilot_router in main.API_ROUTERS
+    assert (copilot_router.prefix, copilot_router.tags) == ("/copilot", ["copilot"])
 
 
 def test_the_knowledge_and_ai_usage_routers_are_registered_with_their_prefixes() -> None:

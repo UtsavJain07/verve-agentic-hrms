@@ -92,7 +92,14 @@ async def run_worker(settings: WorkerSettings) -> None:
                     name=WORKER_NAME,
                     concurrency=settings.worker_concurrency,
                     additional_context={
-                        DEPS_KEY: JobDeps(sessions, broker, clock, payroll_rules, gateway)
+                        DEPS_KEY: JobDeps(
+                            sessions,
+                            broker,
+                            clock,
+                            payroll_rules,
+                            gateway,
+                            thread_retention=settings.agent_thread_retention,
+                        )
                     },
                     install_signal_handlers=True,
                 )
