@@ -28,11 +28,6 @@ function AdminLinks() {
   return links.length > 0 ? <LiveNavList title="Admin" links={links} /> : null;
 }
 
-/** Attendance and leave, plus the approvals inbox for the roles that decide. */
-function TimeLinks() {
-  return <LiveNavList title="Time and leave" links={visibleTo(useViewer(), TIME_NAV)} />;
-}
-
 /** Everyone's payslips, plus the payroll runs for the people who run them. */
 function PayLinks() {
   return <LiveNavList title="Pay" links={visibleTo(useViewer(), PAY_NAV)} />;
@@ -49,10 +44,38 @@ function KnowledgeLinks() {
 }
 
 /**
+ * Areas still being built, as text under "Arriving next". The block is kept
+ * for later areas and draws nothing while the list is empty.
+ */
+function UpcomingAreas() {
+  if (UPCOMING_AREAS.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <p id="arriving-next" className="eyebrow px-3">
+        Arriving next
+      </p>
+      <ul aria-labelledby="arriving-next" className="flex flex-col gap-0.5">
+        {UPCOMING_AREAS.map(({ label, icon: Icon }) => (
+          <li key={label} className="flex h-8 items-center gap-3 px-3 text-md text-fg-muted">
+            {Icon ? <Icon aria-hidden className="size-4" strokeWidth={1.75} /> : <AgentMark className="mx-px size-3" />}
+            {label}
+            <Badge tone="upcoming" className="ml-auto">
+              Soon
+            </Badge>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * The desktop sidebar (768 px and wider). Below that, BottomNav takes over.
- * The workspace and growth links are the same for everyone and arrive with
- * the first paint; the approvals, payroll, recruiting, search playground and
- * admin links depend on the viewer's role and appear a moment later. The
+ * The workspace, time and leave, and growth links are the same for everyone
+ * and arrive with the first paint; the payroll, recruiting, search playground
+ * and admin links depend on the viewer's role and appear a moment later. The
  * lower block is pinned to the bottom, so it never moves when they do.
  */
 export function Sidebar({ version, release }: { version: string; release: string }) {
@@ -62,9 +85,7 @@ export function Sidebar({ version, release }: { version: string; release: string
 
       <nav aria-label="Main" className="flex flex-col gap-6">
         <LiveNavList title="Workspace" links={WORKSPACE_NAV} />
-        <Suspense fallback={<LiveNavList title="Time and leave" links={openToAll(TIME_NAV)} />}>
-          <TimeLinks />
-        </Suspense>
+        <LiveNavList title="Time and leave" links={TIME_NAV} />
         <Suspense fallback={<LiveNavList title="Pay" links={openToAll(PAY_NAV)} />}>
           <PayLinks />
         </Suspense>
@@ -82,22 +103,7 @@ export function Sidebar({ version, release }: { version: string; release: string
       </nav>
 
       <div className="mt-auto flex flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <p id="arriving-next" className="eyebrow px-3">
-            Arriving next
-          </p>
-          <ul aria-labelledby="arriving-next" className="flex flex-col gap-0.5">
-            {UPCOMING_AREAS.map(({ label, icon: Icon }) => (
-              <li key={label} className="flex h-8 items-center gap-3 px-3 text-md text-fg-muted">
-                {Icon ? <Icon aria-hidden className="size-4" strokeWidth={1.75} /> : <AgentMark className="mx-px size-3" />}
-                {label}
-                <Badge tone="upcoming" className="ml-auto">
-                  Soon
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <UpcomingAreas />
         <p className="rounded-tile border border-grout px-3 py-2.5 text-sm text-fg-muted">
           {release} release <span className="font-mono text-fg">v{version}</span>
         </p>

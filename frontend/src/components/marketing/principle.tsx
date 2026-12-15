@@ -55,9 +55,9 @@ export function Principle() {
             AI proposes. <span className="text-kiln">People decide.</span>
           </h2>
           <p className="text-lg text-fg-muted">
-            Vera will prepare the work, such as a drafted approval, a payroll check or a shortlist, each with the
-            reasons behind it. Nothing it proposes changes a record until a person with the right role approves it,
-            and every decision stays on record.
+            Vera prepares the work, such as a leave request, an attendance correction or a decision on an approval,
+            each with the reasons behind it. Nothing it proposes changes a record until the person who asked approves
+            it, and every decision stays on record.
           </p>
         </div>
         <DecisionSketch />

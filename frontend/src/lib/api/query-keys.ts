@@ -79,6 +79,13 @@ export interface DocumentsParams {
   include?: "drafts" | "archived";
 }
 
+/** The filters of Vera's runs list: a status, an outcome, and (for admins) whose runs. */
+export interface CopilotRunsFilters {
+  status?: string;
+  outcome?: string;
+  user_id?: string;
+}
+
 export const queryKeys = {
   people: {
     all: ["people"] as const,
@@ -226,5 +233,17 @@ export const queryKeys = {
   ai: {
     /** Today's model calls against their free limits, for the AI usage card. */
     usage: ["ai", "usage"] as const,
+  },
+  /** Vera's conversations and runs; the threads and the runs each share a prefix below `all`. */
+  copilot: {
+    all: ["copilot"] as const,
+    threads: () => ["copilot", "threads", "list"] as const,
+    /** A conversation with its messages and runs, as the page reloads it. */
+    thread: (id: string) => ["copilot", "threads", "detail", id] as const,
+    runs: (filters: CopilotRunsFilters) => ["copilot", "runs", "list", filters] as const,
+    /** A run in full, for its conversation turn and the Run Inspector. */
+    run: (id: string) => ["copilot", "runs", "detail", id] as const,
+    /** The prompts suggested on the page at this path. */
+    suggestions: (page: string) => ["copilot", "suggestions", page] as const,
   },
 } as const;

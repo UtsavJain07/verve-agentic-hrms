@@ -6,13 +6,14 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
+import { NavLinkIcon } from "./nav-list";
 import { BOTTOM_NAV, isActiveLink } from "./navigation";
 
 function BottomNavLinks({ pathname }: { pathname: string | null }) {
   return (
     <ul className="mx-auto flex max-w-md items-stretch justify-around">
       {BOTTOM_NAV.map((link) => {
-        const { href, label, icon: Icon } = link;
+        const { href, label } = link;
         const active = pathname !== null && isActiveLink(pathname, link);
         return (
           <li key={href} className="flex-1">
@@ -25,7 +26,7 @@ function BottomNavLinks({ pathname }: { pathname: string | null }) {
               )}
             >
               {active && <span aria-hidden className="absolute top-0 h-0.5 w-10 rounded-chip bg-terracotta" />}
-              <Icon aria-hidden className="size-5" strokeWidth={1.75} />
+              <NavLinkIcon link={link} className="size-5" />
               {label === "Command Center" ? "Home" : label}
             </Link>
           </li>

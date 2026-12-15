@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.stubEnv("BFF_SHARED_SECRET", TEST_BFF_SECRET);
   vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
   fetchMock.mockReset();
-  fetchMock.mockResolvedValue(Response.json({ version: "0.6.0" }));
+  fetchMock.mockResolvedValue(Response.json({ version: "0.7.0" }));
   next.connection.mockReset();
   next.connection.mockResolvedValue(undefined);
   visitor.cookies.mockReset();

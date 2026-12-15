@@ -263,6 +263,34 @@ const MESSAGES: Record<string, ProblemMessage> = {
     title: "Choose another effective date",
     detail: "A new version takes effect today or later, and after the version in force now.",
   },
+  "run-active": {
+    title: "Vera is still busy with this conversation",
+    detail: "An answer is still coming, or a proposal waits for your decision. Let it finish, or stop it, and try again.",
+  },
+  "run-not-waiting": {
+    title: "This proposal is no longer waiting",
+    detail: "It was decided, cancelled or expired while you were looking. Reload the conversation to see where it stands.",
+  },
+  "run-finished": {
+    title: "Vera has already finished",
+    detail: "This answer has ended, so there is nothing left to stop.",
+  },
+  "run-not-interrupted": {
+    title: "There is nothing to resume",
+    detail: "This answer was not interrupted, or it has resumed already. Reload the conversation to see where it stands.",
+  },
+  "action-decided": {
+    title: "This proposal is already decided",
+    detail: "Each proposal is decided once, together with the others of the same answer. Reload the conversation to see where they stand.",
+  },
+  "preview-changed": {
+    title: "Something changed since you looked",
+    detail: "The proposal was checked again and its details are different now. Check it again before deciding.",
+  },
+  "action-args-invalid": {
+    title: "Your edit needs another look",
+    detail: "Edited details must be yours to change, and fit your balance and the calendar.",
+  },
   "validation-failed": {
     title: "Some details need another look",
     detail: "Check what you entered and try again.",

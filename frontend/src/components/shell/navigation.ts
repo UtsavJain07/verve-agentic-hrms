@@ -28,34 +28,54 @@ import {
 import type { Permission } from "@/lib/api/types";
 import { can, type Viewer } from "@/lib/session/viewer";
 
-export interface NavLink {
+interface NavLinkFields {
   href: string;
   label: string;
-  icon: LucideIcon;
   /** Shown only to viewers whose role grants this permission. */
   requires?: Permission;
   /** Active only on this exact path, not on the pages below it. */
   exact?: boolean;
 }
 
+/** A link drawn with an icon beside its label. */
+interface IconLink extends NavLinkFields {
+  icon: LucideIcon;
+  mark?: undefined;
+}
+
+/** Vera's link, drawn with the lapis agent mark in place of an icon: lapis labels Vera and nothing else. */
+interface MarkLink extends NavLinkFields {
+  mark: "agent";
+  icon?: undefined;
+}
+
+/** A navigation link: each one has either an icon or a mark, never both and never neither. */
+export type NavLink = IconLink | MarkLink;
+
 const HOME: NavLink = { href: "/app", label: "Command Center", icon: LayoutGrid, exact: true };
+const VERA: NavLink = { href: "/app/vera", label: "Vera", mark: "agent" };
 const PEOPLE: NavLink = { href: "/app/people", label: "People", icon: Users };
 const ATTENDANCE: NavLink = { href: "/app/attendance", label: "Attendance", icon: Clock };
 const LEAVE: NavLink = { href: "/app/leave", label: "Leave", icon: CalendarDays };
 
-/** The pages everyone signed in can use, in sidebar order. */
+/** The pages everyone signed in can use, in sidebar order. Vera, the AI copilot, sits right below the Command Center. */
 export const WORKSPACE_NAV: readonly NavLink[] = [
   HOME,
+  VERA,
   PEOPLE,
   { href: "/app/org", label: "Org chart", icon: Network },
   { href: "/app/departments", label: "Departments", icon: Building2 },
 ];
 
-/** Attendance and leave are everyone's; the approvals inbox belongs to the people who decide. */
+/**
+ * Attendance, leave and the approvals inbox are everyone's: people who decide
+ * find their team's requests there, and everyone finds what Vera proposed for
+ * them, which waits for their own approval.
+ */
 export const TIME_NAV: readonly NavLink[] = [
   ATTENDANCE,
   LEAVE,
-  { href: "/app/approvals", label: "Approvals", icon: Stamp, requires: "leave.approve" },
+  { href: "/app/approvals", label: "Approvals", icon: Stamp },
 ];
 
 /** Everyone's payslips; the payroll runs belong to the people who run them. */
@@ -126,14 +146,15 @@ export interface UpcomingArea {
   label: string;
   /** One line on what the area will do. */
   summary: string;
-  /** Omitted for Vera, who is drawn with the lapis agent mark instead of an icon. */
+  /** Omitted for an area of Vera's, which is drawn with the lapis agent mark instead of an icon. */
   icon?: LucideIcon;
 }
 
-/** Areas still being built. They are listed as text, never as links. */
-export const UPCOMING_AREAS: readonly UpcomingArea[] = [
-  { label: "Vera", summary: "The AI copilot: it proposes, explains its reasons and waits for approval." },
-];
+/**
+ * Areas still being built. They are listed as text, never as links, and the
+ * sidebar hides the list while it is empty.
+ */
+export const UPCOMING_AREAS: readonly UpcomingArea[] = [];
 
 export function isActiveLink(pathname: string, link: Pick<NavLink, "href" | "exact">): boolean {
   return pathname === link.href || (!link.exact && pathname.startsWith(`${link.href}/`));
@@ -169,6 +190,9 @@ export function currentLink(pathname: string): NavLink | undefined {
  * not a document.
  */
 const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
+  // One run's page comes before the list, because its address starts with the list's.
+  { prefix: "/app/vera/runs/", label: "Run" },
+  { prefix: "/app/vera/runs", label: "Runs" },
   { prefix: "/app/people/mosaic", label: "Mosaic" },
   { prefix: "/app/people/", label: "Profile" },
   { prefix: "/app/attendance/team", label: "Team board" },

@@ -16,6 +16,14 @@ const CommandPalette = dynamic(loadPalette, { ssr: false });
 const noSubscription = () => () => {};
 const isApple = () => /mac|iphone|ipad/i.test(navigator.userAgent);
 
+/**
+ * How to write the shortcut for `letter` on this device: "⌘K" on Apple
+ * devices, "Ctrl K" elsewhere. The server, which cannot know, writes "⌘K".
+ */
+export function useShortcutLabel(letter: string): string {
+  return useSyncExternalStore(noSubscription, () => (isApple() ? `⌘${letter}` : `Ctrl ${letter}`), () => `⌘${letter}`);
+}
+
 /** True when the shortcut is pressed: ⌘K on Apple devices, Ctrl+K elsewhere. */
 function isPaletteShortcut(event: KeyboardEvent): boolean {
   return event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
@@ -30,7 +38,7 @@ export function CommandLauncher({ className }: { className?: string }) {
   const used = usePaletteStore((state) => state.used);
   const setOpen = usePaletteStore((state) => state.setOpen);
   const toggle = usePaletteStore((state) => state.toggle);
-  const shortcut = useSyncExternalStore(noSubscription, () => (isApple() ? "⌘K" : "Ctrl K"), () => "⌘K");
+  const shortcut = useShortcutLabel("K");
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {

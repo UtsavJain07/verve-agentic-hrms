@@ -26,8 +26,8 @@ export function Hero() {
             Every person, <span className="text-kiln">one piece of the whole.</span>
           </h1>
           <p className="enter-rise max-w-xl text-lg text-fg-muted" style={{ "--stagger": 1 }}>
-            Verve is an HR platform built in the open, one release at a time. Its AI copilot, Vera, will prepare
-            the work and explain its reasons. A person makes every call.
+            Verve is an HR platform built in the open, one release at a time. Its AI copilot, Vera, prepares the
+            work and explains its reasons. A person makes every call.
           </p>
           <p className="enter-rise flex items-center gap-3 font-display text-xl text-fg" style={{ "--stagger": 2 }}>
             <AgentMark />

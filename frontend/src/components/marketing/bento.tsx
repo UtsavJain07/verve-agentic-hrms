@@ -176,8 +176,8 @@ const POLICY_POINTS = [
 
 const VERA_POINTS = [
   "Proposes changes, never makes them alone",
-  "Answers from your own policies, with sources",
-  "Every step on record",
+  "Answers from your data and policies, with sources",
+  "Every step on record, open to inspect",
 ] as const;
 
 function TileHeader({ icon, badge }: { icon: ReactNode; badge: ReactNode }) {
@@ -325,23 +325,28 @@ function VeraGlyph() {
   );
 }
 
-/** Vera gets the big outlined tile: lapis, the colour that only ever marks the AI. */
+/** Vera, lit and as big as Policy answers beside it: lapis, the colour that only ever marks the AI. */
 function VeraTile({ stagger }: { stagger: number }) {
   return (
     <li className="reveal-on-scroll sm:col-span-2 lg:row-span-2" style={{ "--stagger": stagger }}>
-      <Tile variant="outline" accent="lapis" className="h-full">
+      <Tile accent="lapis" className="h-full">
         <TileHeader
           icon={
-            <span className="grid size-10 place-items-center rounded-tile border border-dashed border-lapis/50">
+            <span className="grid size-10 place-items-center rounded-tile border border-grout bg-surface-2">
               <AgentMark className="size-4" />
             </span>
           }
-          badge={<Badge tone="upcoming">Coming</Badge>}
+          badge={
+            <Badge tone="success">
+              <CircleCheck aria-hidden />
+              Live
+            </Badge>
+          }
         />
         <h3 className="mt-6 text-2xl text-fg">Vera, the AI copilot</h3>
         <p className="mt-3 max-w-md text-base text-fg-muted">
-          Ask in plain words and Vera prepares the work: a leave decision, a payroll check, a shortlist. It shows its
-          reasons and its sources, then waits.
+          Ask in plain words and Vera prepares the work: a leave request, an attendance correction, a decision in your
+          inbox. It shows its reasons and its sources, then waits for you.
         </p>
         <VeraGlyph />
         <ul className="mt-auto flex flex-col gap-2.5 pt-8 text-md text-fg">
@@ -352,6 +357,15 @@ function VeraTile({ stagger }: { stagger: number }) {
             </li>
           ))}
         </ul>
+        <div className="pt-5">
+          <Link
+            href="/app/vera"
+            className="inline-flex items-center gap-1.5 rounded-tile text-md font-medium text-fg after:absolute after:inset-0 after:rounded-card hover:text-terracotta"
+          >
+            Ask Vera
+            <ArrowRight aria-hidden className="size-4" />
+          </Link>
+        </div>
       </Tile>
     </li>
   );

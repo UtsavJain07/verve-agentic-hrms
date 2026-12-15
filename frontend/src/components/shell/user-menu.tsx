@@ -12,6 +12,7 @@ import { initialsOf } from "@/lib/people/names";
 import { ROLE_LABELS } from "@/lib/session/viewer";
 import { cn } from "@/lib/utils";
 
+import { NavLinkIcon } from "./nav-list";
 import { ADMIN_NAV, BOTTOM_NAV, GROWTH_NAV, HIRING_NAV, KNOWLEDGE_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo } from "./navigation";
 
 const ITEM =
@@ -88,11 +89,11 @@ export function UserMenu() {
               </Link>
             </li>
           )}
-          {extraLinks.map(({ href, label, icon: Icon }) => (
-            <li key={href} className="md:hidden">
-              <Link href={href} className={ITEM} onClick={close}>
-                <Icon aria-hidden className="size-4" strokeWidth={1.75} />
-                {label}
+          {extraLinks.map((link) => (
+            <li key={link.href} className="md:hidden">
+              <Link href={link.href} className={ITEM} onClick={close}>
+                <NavLinkIcon link={link} />
+                {link.label}
               </Link>
             </li>
           ))}

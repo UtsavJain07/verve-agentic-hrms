@@ -1,45 +1,47 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { CalendarRange, CornerDownLeft, Grid3x3, LogOut, Monitor, Moon, Search, Sun, UserPlus, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 
 import { useViewer } from "@/components/session/viewer-provider";
-import { ADMIN_NAV, GROWTH_NAV, HIRING_NAV, KNOWLEDGE_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo } from "@/components/shell/navigation";
+import { NavLinkIcon } from "@/components/shell/nav-list";
+import { ADMIN_NAV, GROWTH_NAV, HIRING_NAV, KNOWLEDGE_NAV, PAY_NAV, SYSTEM_NAV, TIME_NAV, WORKSPACE_NAV, visibleTo, type NavLink } from "@/components/shell/navigation";
 import { useTheme } from "@/components/theme/theme-provider";
+import { AgentMark } from "@/components/verve/agent-mark";
 import { TileAvatar } from "@/components/verve/tile-avatar";
 import { signOut } from "@/lib/auth/sign-out";
+import { useCopilotStore } from "@/lib/copilot/store";
 import { can } from "@/lib/session/viewer";
 
 import styles from "./command-palette.module.css";
 import { usePaletteStore } from "./palette-store";
 import { MIN_SEARCH_LENGTH, usePeopleSearch } from "@/lib/people/use-people-search";
 
-interface PaletteLink {
-  href: string;
-  label: string;
-  icon: LucideIcon;
+function ItemIcon({ children }: { children: ReactNode }) {
+  return <span className="grid size-8 shrink-0 place-items-center rounded-[8px] border border-grout bg-surface-1">{children}</span>;
 }
 
-function ItemIcon({ icon: Icon }: { icon: LucideIcon }) {
+function ActionIcon({ icon: Icon }: { icon: LucideIcon }) {
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-[8px] border border-grout bg-surface-1">
+    <ItemIcon>
       <Icon aria-hidden className="size-4" strokeWidth={1.75} />
-    </span>
+    </ItemIcon>
   );
 }
 
-/** What the palette offers: people (from the API, as you type), pages, and quick actions. */
+/** What the palette offers: people (from the API, as you type), pages, and quick actions, Vera's drawer first among them. */
 function PaletteBody({ onDone }: { onDone: () => void }) {
   const viewer = useViewer();
   const router = useRouter();
   const { setPreference } = useTheme();
+  const openVera = useCopilotStore((state) => state.open);
   const [search, setSearch] = useState("");
   const { people, searching } = usePeopleSearch(search);
 
-  const pages: PaletteLink[] = [
+  const pages: NavLink[] = [
     ...WORKSPACE_NAV,
     { href: "/app/people/mosaic", label: "People mosaic", icon: Grid3x3 },
     ...(viewer.employee ? [{ href: `/app/people/${viewer.employee.id}`, label: "Your profile", icon: UserRound }] : []),
@@ -104,35 +106,43 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
         )}
 
         <Command.Group heading="Go to">
-          {pages.map(({ href, label, icon }) => (
-            <Command.Item key={href} value={`page ${label}`} onSelect={() => go(href)}>
-              <ItemIcon icon={icon} />
-              <span className="text-md">{label}</span>
+          {pages.map((link) => (
+            <Command.Item key={link.href} value={`page ${link.label}`} onSelect={() => go(link.href)}>
+              <ItemIcon>
+                <NavLinkIcon link={link} />
+              </ItemIcon>
+              <span className="text-md">{link.label}</span>
             </Command.Item>
           ))}
         </Command.Group>
 
         <Command.Group heading="Actions">
+          <Command.Item value="action ask vera copilot question" onSelect={() => act(openVera)}>
+            <ItemIcon>
+              <AgentMark className="size-3" />
+            </ItemIcon>
+            <span className="text-md">Ask Vera</span>
+          </Command.Item>
           {can(viewer, "employee.write") && (
             <Command.Item value="action add employee hire" onSelect={() => go("/app/people?add=true")}>
-              <ItemIcon icon={UserPlus} />
+              <ActionIcon icon={UserPlus} />
               <span className="text-md">Add employee</span>
             </Command.Item>
           )}
           <Command.Item value="action dark theme" onSelect={() => act(() => setPreference("dark"))}>
-            <ItemIcon icon={Moon} />
+            <ActionIcon icon={Moon} />
             <span className="text-md">Use the dark theme</span>
           </Command.Item>
           <Command.Item value="action light theme" onSelect={() => act(() => setPreference("light"))}>
-            <ItemIcon icon={Sun} />
+            <ActionIcon icon={Sun} />
             <span className="text-md">Use the light theme</span>
           </Command.Item>
           <Command.Item value="action system theme" onSelect={() => act(() => setPreference("system"))}>
-            <ItemIcon icon={Monitor} />
+            <ActionIcon icon={Monitor} />
             <span className="text-md">Match the system theme</span>
           </Command.Item>
           <Command.Item value="action sign out log out" onSelect={() => act(() => void signOut())}>
-            <ItemIcon icon={LogOut} />
+            <ActionIcon icon={LogOut} />
             <span className="text-md">Sign out</span>
           </Command.Item>
         </Command.Group>

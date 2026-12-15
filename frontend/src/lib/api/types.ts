@@ -292,3 +292,33 @@ export type SearchExplain = Schemas["SearchExplain"];
 export type StageHit = Schemas["StageHit"];
 export type RetrievalMode = Schemas["RetrievalMode"];
 export type Highlight = Schemas["Highlight"];
+
+// Vera, the copilot: threads, runs, their events and the actions they propose. The schema names
+// are generic ("Run", "Thread"), so the aliases say whose they are.
+export type CopilotThread = Schemas["Thread"];
+export type CopilotThreadSummary = Schemas["ThreadSummary"];
+export type CopilotThreadStarted = Schemas["ThreadStarted"];
+export type CopilotMessage = Schemas["Message"];
+export type CopilotRun = Schemas["Run"];
+export type CopilotRunSummary = Schemas["CopilotRunSummary"];
+export type CopilotRunDetail = Schemas["RunDetail"];
+export type CopilotRunCreate = Schemas["RunCreate"];
+export type CopilotRunStatus = Schemas["RunStatus"];
+export type CopilotRunOutcome = Schemas["RunOutcome"];
+export type CopilotRunUsage = Schemas["RunUsage"];
+export type CopilotRunEvent = Schemas["RunEvent"];
+export type CopilotPageContext = Schemas["PageContext"];
+export type CopilotActionCard = Schemas["ActionCard"];
+export type CopilotActionPreview = Schemas["ActionPreview"];
+export type CopilotActionStatus = Schemas["ActionStatus"];
+export type CopilotRisk = Schemas["Risk"];
+export type CopilotDecisionBatch = Schemas["DecisionBatch"];
+export type CopilotActionDecision = Schemas["ActionDecision"];
+export type CopilotStep = Schemas["Step"];
+export type CopilotCheckpointView = Schemas["CheckpointView"];
+export type CopilotReplayRequest = Schemas["ReplayRequest"];
+export type CopilotFeedback = Schemas["RunFeedback"];
+export type CopilotFeedbackIn = Schemas["RunFeedbackIn"];
+export type CopilotSuggestion = Schemas["Suggestion"];
+export type CopilotSuggestions = Schemas["Suggestions"];
+export type AgentActionSubject = Schemas["AgentActionSubject"];

@@ -7,4 +7,4 @@ import packageJson from "../../package.json";
 export const APP_VERSION: string = packageJson.version;
 
 /** The name of the current release, shown next to its version. */
-export const RELEASE_NAME = "LLM Gateway and Knowledge RAG";
+export const RELEASE_NAME = "Vera Copilot with Human-in-the-Loop";

@@ -39,6 +39,9 @@ const HIRING_PROBLEMS = [
 /** The kinds of problem the policy library answers with, besides the upload ones above. */
 const KNOWLEDGE_PROBLEMS = ["document-exists", "draft-exists", "version-unchanged", "version-state", "not-indexed", "audience-invalid", "effective-date-invalid"];
 
+/** The kinds of problem Vera's conversations, runs and proposals answer with. */
+const COPILOT_PROBLEMS = ["run-active", "run-not-waiting", "run-finished", "run-not-interrupted", "action-decided", "preview-changed", "action-args-invalid"];
+
 describe("problem messages", () => {
   it("reads the kind of a problem from its type", () => {
     expect(problemSlug("urn:verve:problem:leave-overlap")).toBe("leave-overlap");
@@ -97,6 +100,33 @@ describe("problem messages", () => {
   it("explains each policy problem differently from the others", () => {
     const titles = [...HIRING_PROBLEMS, ...KNOWLEDGE_PROBLEMS].map((slug) => describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 }).title);
     expect(new Set(titles).size).toBe(HIRING_PROBLEMS.length + KNOWLEDGE_PROBLEMS.length);
+  });
+
+  it.each(COPILOT_PROBLEMS)("has a headline and an explanation of its own for Vera's problem %s", (slug) => {
+    const message = describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 });
+    expect(message.title).not.toBe(slug);
+    expect(message.title).toMatch(/^[A-Z]/);
+    expect(message.detail).not.toBe("Try again in a moment.");
+  });
+
+  it("explains each of Vera's problems differently from all the others", () => {
+    const slugs = [...HIRING_PROBLEMS, ...KNOWLEDGE_PROBLEMS, ...COPILOT_PROBLEMS];
+    const titles = slugs.map((slug) => describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 }).title);
+    expect(new Set(titles).size).toBe(slugs.length);
+  });
+
+  it("tells the person to check a changed proposal again, in the words the approval card uses", () => {
+    expect(describeProblem({ type: "urn:verve:problem:preview-changed", title: "x", status: 409 }).title).toBe("Something changed since you looked");
+  });
+
+  it("lists the field errors of an edit that cannot be made, under its own headline", () => {
+    const message = describeProblem({
+      type: "urn:verve:problem:action-args-invalid",
+      title: "x",
+      status: 422,
+      errors: [{ pointer: "/body/decisions/0/args/end_date", detail: "Your balance does not cover these days." }],
+    });
+    expect(message).toEqual({ title: "Your edit needs another look", detail: "Your balance does not cover these days." });
   });
 
   it("keeps the API's title for kinds it does not know", () => {

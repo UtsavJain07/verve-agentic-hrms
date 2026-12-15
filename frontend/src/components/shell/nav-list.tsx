@@ -4,9 +4,23 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { AgentMark } from "@/components/verve/agent-mark";
 import { cn } from "@/lib/utils";
 
 import { currentLink, type NavLink } from "./navigation";
+
+/**
+ * A link's icon, or Vera's agent mark in its place. The mark is a 12 px tile
+ * with 2 px on each side, so it takes the 16 px of an icon and the labels of
+ * a list line up. `className` sizes the icon.
+ */
+export function NavLinkIcon({ link, className = "size-4" }: { link: NavLink; className?: string }) {
+  if (link.mark === "agent") {
+    return <AgentMark className="mx-0.5 size-3" />;
+  }
+  const Icon = link.icon;
+  return <Icon aria-hidden className={className} strokeWidth={1.75} />;
+}
 
 interface NavListProps {
   /** The eyebrow above the links; it also names the list for screen readers. */
@@ -27,7 +41,8 @@ export function NavList({ title, links, pathname }: NavListProps) {
         {title}
       </p>
       <ul aria-labelledby={titleId} className="flex flex-col gap-1">
-        {links.map(({ href, label, icon: Icon }) => {
+        {links.map((link) => {
+          const { href, label } = link;
           const active = href === current?.href;
           return (
             <li key={href}>
@@ -40,7 +55,7 @@ export function NavList({ title, links, pathname }: NavListProps) {
                 )}
               >
                 {active && <span aria-hidden className="absolute inset-y-2.5 left-0 w-0.5 rounded-chip bg-terracotta" />}
-                <Icon aria-hidden className="size-4" strokeWidth={1.75} />
+                <NavLinkIcon link={link} />
                 {label}
               </Link>
             </li>

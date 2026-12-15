@@ -340,6 +340,9 @@ export interface paths {
         /**
          * Decide Approval
          * @description Approve or reject; needs `If-Match` with the version you read.
+         *
+         *     A proposed action whose preview changed since it was shown answers 409 `preview-changed`:
+         *     decide it on the assistant's card, which shows the new preview.
          */
         post: operations["decide_approval"];
         delete?: never;
@@ -720,6 +723,268 @@ export interface paths {
         get: operations["get_career_job"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description Return your runs, newest first; an admin gets everyone's, or one person's by `user_id`.
+         *
+         *     403 for `user_id` from anyone but an admin.
+         */
+        get: operations["list_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run
+         * @description Return a run with its steps, checkpoints and feedback (pay details hidden from others).
+         */
+        get: operations["get_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Cancel your run; 409 `run-finished` once it has ended.
+         */
+        post: operations["cancel_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs/{run_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Run Actions
+         * @description Approve, edit or reject every proposed action of your run in one batch; the run resumes.
+         *
+         *     409 `run-not-waiting`, `action-decided` or `preview-changed`; 422 `action-args-invalid`.
+         */
+        post: operations["decide_run_actions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Run Events
+         * @description Stream a run's events from the one after `Last-Event-ID` (or `after`).
+         *
+         *     The stream stays open while the run waits for decisions, and ends after the run's last
+         *     event or after ten minutes; reconnect with `Last-Event-ID` to go on.
+         */
+        get: operations["stream_run_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs/{run_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Run Feedback
+         * @description Say whether your finished run helped, replacing earlier feedback; 409 `run-active` before.
+         */
+        post: operations["give_run_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs/{run_id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay Run
+         * @description Replay a run from one of its checkpoints, in a new conversation; nothing is executed.
+         *
+         *     422 for a checkpoint the run does not have. At most 5 replays in 10 minutes (429 with
+         *     `Retry-After`).
+         */
+        post: operations["replay_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/runs/{run_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Run
+         * @description Resume your interrupted run from its last checkpoint; 409 `run-not-interrupted` otherwise.
+         */
+        post: operations["resume_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Suggestions
+         * @description Return up to four prompts to start a conversation with, for your role and page.
+         */
+        get: operations["list_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Threads
+         * @description Return your conversations, newest first.
+         */
+        get: operations["list_threads"];
+        put?: never;
+        /**
+         * Start Thread
+         * @description Start a conversation with a first message; its first run is queued.
+         *
+         *     At most 20 runs in 10 minutes (429 with `Retry-After`). Send `Idempotency-Key` to retry safely.
+         */
+        post: operations["start_thread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/threads/{thread_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread
+         * @description Return one of your conversations with its messages and runs; 404 for anyone else's.
+         */
+        get: operations["get_thread"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Thread
+         * @description Delete one of your conversations with its runs; an open run is cancelled first.
+         */
+        delete: operations["delete_thread"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/threads/{thread_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Run
+         * @description Send a follow-up message in one of your conversations; its run is queued.
+         *
+         *     409 `run-active` while the conversation has an open run. At most 20 runs in 10 minutes.
+         */
+        post: operations["start_run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3360,6 +3625,192 @@ export interface components {
          */
         AccrualKind: "monthly" | "upfront";
         /**
+         * ActionCard
+         * @description A proposed action as the asker decides on it.
+         *
+         *     Attributes:
+         *         id: The action.
+         *         ordinal: Its number within the run, from 1.
+         *         tool: The tool that proposed it.
+         *         summary: One line saying what it does.
+         *         preview: What it changes.
+         *         preview_sha256: The preview's digest, which a decision sends back.
+         *         risk: How much could go wrong.
+         *         status: Where it stands.
+         *         editable: The arguments an edit may change.
+         *         expires_at: When it expires if nobody decides.
+         *         result: How executing it ended, once executed or failed.
+         *         error: Why it failed, as a problem slug.
+         *         args: Its current arguments: the edited ones when it was edited, else the proposed ones.
+         *             An edit starts from these.
+         */
+        ActionCard: {
+            /** Args */
+            args: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Editable */
+            editable: string[];
+            /** Error */
+            error?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ordinal */
+            ordinal: number;
+            preview: components["schemas"]["ActionPreview"];
+            /** Preview Sha256 */
+            preview_sha256: string;
+            result?: components["schemas"]["ActionResult"] | null;
+            risk: components["schemas"]["Risk"];
+            status: components["schemas"]["ActionStatus"];
+            /** Summary */
+            summary: string;
+            /** Tool */
+            tool: string;
+        };
+        /**
+         * ActionDecision
+         * @description The asker's decision on one proposed action.
+         *
+         *     Attributes:
+         *         action_id: The action.
+         *         decision: Approve, edit (then approve) or reject.
+         *         preview_sha256: The digest of the preview the asker saw.
+         *         args: The edited arguments (edit only).
+         *         note: A note, up to 500 characters.
+         */
+        ActionDecision: {
+            /**
+             * Action Id
+             * Format: uuid
+             */
+            action_id: string;
+            /** Args */
+            args?: {
+                [key: string]: unknown;
+            } | null;
+            decision: components["schemas"]["DecisionKind"];
+            /** Note */
+            note?: string | null;
+            /** Preview Sha256 */
+            preview_sha256: string;
+        };
+        /**
+         * ActionExecutedEvent
+         * @description An approved action was executed.
+         *
+         *     Attributes:
+         *         type: `action.executed`.
+         *         action_id: The action.
+         *         ok: Whether it was carried out.
+         *         code: The code of the record it made or changed.
+         *         status: That record's status.
+         *         link: The page that shows it.
+         *         error: The problem's slug, when it failed.
+         */
+        ActionExecutedEvent: {
+            /**
+             * Action Id
+             * Format: uuid
+             */
+            action_id: string;
+            /** Code */
+            code?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Link */
+            link?: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Seq */
+            seq: number;
+            /** Status */
+            status?: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "action.executed";
+        };
+        /**
+         * ActionPreview
+         * @description A proposed action as a person reads it before deciding.
+         *
+         *     Attributes:
+         *         title: One line saying what the action does.
+         *         rows: The values it changes, before and after.
+         *         flags: Warnings, such as an overlap or a negative balance.
+         *         notes: Anything else worth knowing.
+         */
+        ActionPreview: {
+            /** Flags */
+            flags?: string[];
+            /** Notes */
+            notes?: string[];
+            /** Rows */
+            rows?: components["schemas"]["PreviewRow"][];
+            /** Title */
+            title: string;
+        };
+        /**
+         * ActionResult
+         * @description How executing an approved action ended.
+         *
+         *     Attributes:
+         *         action_id: The action.
+         *         tool: Its tool.
+         *         ok: Whether it was carried out.
+         *         code: The code of the record it made or changed, such as `LV-0042`.
+         *         status: That record's status afterwards, such as `pending`.
+         *         link: The page that shows it, such as `/app/leave`.
+         *         error: The problem's slug when it failed, such as `insufficient-balance`.
+         *         detail: A sentence about the failure, safe to show.
+         *         approver: The name of the person whose approval the record now waits for, such as
+         *             "Arjun Mehta"; `None` when it waits for nobody (or for HR as a group).
+         */
+        ActionResult: {
+            /**
+             * Action Id
+             * Format: uuid
+             */
+            action_id: string;
+            /** Approver */
+            approver?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Detail */
+            detail?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Link */
+            link?: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Status */
+            status?: string | null;
+            /** Tool */
+            tool: string;
+        };
+        /**
+         * ActionStatus
+         * @description Where a proposed action stands.
+         * @enum {string}
+         */
+        ActionStatus: "proposed" | "approved" | "rejected" | "expired" | "cancelled" | "executed" | "failed";
+        /**
          * Address
          * @description A postal address.
          *
@@ -3453,6 +3904,88 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
             role?: components["schemas"]["Role"] | null;
+        };
+        /**
+         * AgentActionPreview
+         * @description What a proposed action changes, as its asker reads it before deciding.
+         *
+         *     Attributes:
+         *         title: One line saying what the action does.
+         *         rows: The values it changes, before and after.
+         *         flags: Warnings, such as an overlap or a negative balance.
+         *         notes: Anything else worth knowing.
+         */
+        AgentActionPreview: {
+            /** Flags */
+            flags?: string[];
+            /** Notes */
+            notes?: string[];
+            /** Rows */
+            rows?: components["schemas"]["AgentActionPreviewRow"][];
+            /** Title */
+            title: string;
+        };
+        /**
+         * AgentActionPreviewRow
+         * @description One value a proposed action changes.
+         *
+         *     Attributes:
+         *         label: What changes, such as `Balance`.
+         *         before: The value before, when there is one.
+         *         after: The value after.
+         */
+        AgentActionPreviewRow: {
+            /** After */
+            after: string;
+            /** Before */
+            before?: string | null;
+            /** Label */
+            label: string;
+        };
+        /**
+         * AgentActionSubject
+         * @description The action an approval of kind `agent_action` decides: proposed by Vera at your request.
+         *
+         *     The preview is its brief; the asker decides it here or on the chat's card, never anyone else.
+         *
+         *     Attributes:
+         *         tool: The change it makes, such as `request_leave`.
+         *         summary: One line saying what it does.
+         *         preview: What it changes.
+         *         preview_sha256: The preview's digest.
+         *         risk: How much could go wrong.
+         *         run_id: The run that proposed it.
+         *         thread_id: The conversation it was proposed in.
+         *         expires_at: When it expires if nobody decides.
+         */
+        AgentActionSubject: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            preview: components["schemas"]["AgentActionPreview"];
+            /** Preview Sha256 */
+            preview_sha256: string;
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /** Tool */
+            tool: string;
         };
         /**
          * AiInfo
@@ -4156,7 +4689,8 @@ export interface components {
          *         subject_id: The request's id.
          *         kind: Whose request it is.
          *         requested_by: The person the request is for.
-         *         approver_rule: How the approver was chosen: `manager`, `skip_level` or `hr`.
+         *         approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or
+         *             `requester` for an action the assistant proposed (its asker confirms it).
          *         approver: The approver; `null` when HR decides as a group.
          *         status: Where it stands.
          *         decision_note: The decider's note.
@@ -4169,9 +4703,11 @@ export interface components {
          *         payroll_run: The run, for payroll approvals.
          *         bank_change: The change, for bank-account changes.
          *         requisition: The job opening, for requisition approvals.
+         *         agent_action: The proposed action, for approvals of kind `agent_action`.
          *         version: For `If-Match`.
          */
         Approval: {
+            agent_action?: components["schemas"]["AgentActionSubject"] | null;
             approver: components["schemas"]["EmployeeCard"] | null;
             approver_rule: components["schemas"]["ApproverRule"];
             bank_change?: components["schemas"]["BankChangeSubject"] | null;
@@ -4217,9 +4753,11 @@ export interface components {
          * @description One approval with its impact brief (leave approvals only).
          *
          *     Attributes:
-         *         impact: The impact brief; `null` for attendance corrections.
+         *         impact: The impact brief; `null` for every other subject (a proposed action's preview is
+         *             its brief).
          */
         ApprovalDetail: {
+            agent_action?: components["schemas"]["AgentActionSubject"] | null;
             approver: components["schemas"]["EmployeeCard"] | null;
             approver_rule: components["schemas"]["ApproverRule"];
             bank_change?: components["schemas"]["BankChangeSubject"] | null;
@@ -4263,10 +4801,34 @@ export interface components {
         };
         /**
          * ApprovalKind
-         * @description Who asked: a person's business request (later, also actions proposed by the assistant).
+         * @description Who asked: a person's business request, or an action the assistant proposed for them.
          * @enum {string}
          */
-        ApprovalKind: "business";
+        ApprovalKind: "business" | "agent_action";
+        /**
+         * ApprovalRequiredEvent
+         * @description Proposed actions wait for the asker's decision.
+         *
+         *     Attributes:
+         *         type: `approval.required`.
+         *         actions: The actions.
+         */
+        ApprovalRequiredEvent: {
+            /** Actions */
+            actions: components["schemas"]["ActionCard"][];
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "approval.required";
+        };
         /**
          * ApprovalStatus
          * @description Where an approval stands.
@@ -4278,7 +4840,7 @@ export interface components {
          * @description How the approver was chosen.
          * @enum {string}
          */
-        ApproverRule: "manager" | "skip_level" | "hr";
+        ApproverRule: "manager" | "skip_level" | "hr" | "requester";
         AskEvent: components["schemas"]["RetrievalEvent"] | components["schemas"]["CitationEvent"] | components["schemas"]["AnswerDeltaEvent"] | components["schemas"]["AnswerWithheldEvent"] | components["schemas"]["AnswerCompletedEvent"];
         /**
          * AskRequest
@@ -4999,6 +5561,37 @@ export interface components {
             status: number;
         };
         /**
+         * CallInfo
+         * @description A model call a step made.
+         *
+         *     Attributes:
+         *         purpose: Why it was made.
+         *         model: The model that answered.
+         *         prompt_id: The prompt.
+         *         prompt_version: The prompt's version.
+         *         tokens_in: Tokens sent.
+         *         tokens_out: Tokens received.
+         *         ms: How long it took.
+         *         cassette: How the recordings were used: `none`, `hit` or `recorded`.
+         */
+        CallInfo: {
+            /** Cassette */
+            cassette?: string | null;
+            /** Model */
+            model: string;
+            /** Ms */
+            ms: number;
+            /** Prompt Id */
+            prompt_id: string | null;
+            /** Prompt Version */
+            prompt_version: number | null;
+            purpose: components["schemas"]["Purpose"];
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+        };
+        /**
          * Candidate
          * @description A candidate's details.
          *
@@ -5141,6 +5734,12 @@ export interface components {
          * @enum {string}
          */
         Channel: "ui" | "agent" | "mcp" | "system";
+        /**
+         * ChatRole
+         * @description Who wrote a message of a conversation.
+         * @enum {string}
+         */
+        ChatRole: "user" | "assistant";
         /**
          * CheckResult
          * @description Outcome of one readiness check.
@@ -5394,6 +5993,32 @@ export interface components {
             active?: boolean | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * CheckpointView
+         * @description A checkpoint as the Inspector lists it.
+         *
+         *     Attributes:
+         *         id: The checkpoint's id, which a replay starts from.
+         *         step: Its number within the run.
+         *         node: The step it was written after.
+         *         next: The steps that come next.
+         *         at: When it was written.
+         */
+        CheckpointView: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Id */
+            id: string;
+            /** Next */
+            next: string[];
+            /** Node */
+            node: string;
+            /** Step */
+            step: number;
         };
         /**
          * ChunkView
@@ -5702,6 +6327,61 @@ export interface components {
             start: number;
         };
         /**
+         * CopilotRunSummary
+         * @description A run in a list.
+         *
+         *     Attributes:
+         *         id: The run.
+         *         thread_id: Its conversation.
+         *         user_id: The asker.
+         *         user_name: The asker's display name.
+         *         status: Where it stands.
+         *         outcome: How it ended, once it has.
+         *         route: How it was answered, once routed.
+         *         message: The asker's message.
+         *         queued_at: When it was queued.
+         *         started_at: When it first started running, if it has.
+         *         ended_at: When it ended, if it has.
+         *         usage: What it spent: calls, tokens and active time.
+         *         sandbox_of: The run it replays, for a replay.
+         */
+        CopilotRunSummary: {
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Message */
+            message: string;
+            outcome: components["schemas"]["RunOutcome"] | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            route: components["schemas"]["RouteKind"] | null;
+            /** Sandbox Of */
+            sandbox_of?: string | null;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["RunStatus"];
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            usage: components["schemas"]["RunUsage"];
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Name */
+            user_name: string;
+        };
+        /**
          * CycleKind
          * @description Which half of the year a review cycle covers: January to June, or July to December.
          * @enum {string}
@@ -5772,6 +6452,23 @@ export interface components {
          */
         Decision: "approve" | "reject";
         /**
+         * DecisionBatch
+         * @description Decisions on every proposed action of a run, in one batch.
+         *
+         *     Attributes:
+         *         decisions: One per proposed action, 1 to 3.
+         */
+        DecisionBatch: {
+            /** Decisions */
+            decisions: components["schemas"]["ActionDecision"][];
+        };
+        /**
+         * DecisionKind
+         * @description What the asker decided about a proposed action.
+         * @enum {string}
+         */
+        DecisionKind: "approve" | "edit" | "reject";
+        /**
          * DecisionRequest
          * @description A decision on one approval.
          *
@@ -5796,6 +6493,20 @@ export interface components {
          * @enum {string}
          */
         Degradation: "embeddings_unavailable" | "reranker_unavailable" | "llm_unavailable" | "quota_exhausted" | "budget_exceeded" | "grounding_lexical";
+        /**
+         * DegradedLinkBody
+         * @description A page the degraded answer links to.
+         *
+         *     Attributes:
+         *         label: The page's name.
+         *         href: Its path.
+         */
+        DegradedLinkBody: {
+            /** Href */
+            href: string;
+            /** Label */
+            label: string;
+        };
         /**
          * Department
          * @description A department.
@@ -6504,11 +7215,46 @@ export interface components {
             reason: string;
         };
         /**
+         * FeedbackRating
+         * @description Whether a run helped.
+         * @enum {string}
+         */
+        FeedbackRating: "up" | "down";
+        /**
          * FeedbackReason
          * @description Why an answer did not help.
          * @enum {string}
          */
         FeedbackReason: "wrong" | "incomplete" | "not_cited" | "outdated" | "other";
+        /**
+         * FeedbackRecordedEvent
+         * @description The asker gave feedback on the run.
+         *
+         *     Attributes:
+         *         type: `feedback.recorded`.
+         *         rating: Whether it helped.
+         */
+        FeedbackRecordedEvent: {
+            rating: components["schemas"]["FeedbackRating"];
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "feedback.recorded";
+        };
+        /**
+         * FeedbackTag
+         * @description What was wrong with a run, in a word.
+         * @enum {string}
+         */
+        FeedbackTag: "wrong" | "incomplete" | "not_cited" | "too_slow" | "unsafe" | "other";
         /**
          * Goal
          * @description Someone's goal and its key results.
@@ -6633,6 +7379,46 @@ export interface components {
             name: string;
             /** Rank */
             rank: number;
+        };
+        /**
+         * GuardAction
+         * @description What the assistant did about a failed check.
+         * @enum {string}
+         */
+        GuardAction: "flag" | "regenerate" | "fallback" | "block";
+        /**
+         * GuardCheck
+         * @description Which check spoke.
+         * @enum {string}
+         */
+        GuardCheck: "input" | "numbers" | "citations" | "scope" | "support";
+        /**
+         * GuardFlaggedEvent
+         * @description A check failed, and what the assistant did about it.
+         *
+         *     Attributes:
+         *         type: `guard.flagged`.
+         *         check: The check.
+         *         action: What was done.
+         *         detail: Why, in a few words.
+         */
+        GuardFlaggedEvent: {
+            action: components["schemas"]["GuardAction"];
+            check: components["schemas"]["GuardCheck"];
+            /** Detail */
+            detail: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "guard.flagged";
         };
         /**
          * Half
@@ -6840,6 +7626,12 @@ export interface components {
          * @enum {string}
          */
         IngestStatus: "queued" | "parsing" | "chunking" | "embedding" | "indexed" | "failed";
+        /**
+         * InterruptReason
+         * @description Why a run stopped where it can be resumed.
+         * @enum {string}
+         */
+        InterruptReason: "lease_expired";
         /**
          * Interview
          * @description An interview of an application.
@@ -7064,6 +7856,7 @@ export interface components {
             /** Workers */
             workers: number;
         };
+        JsonValue: unknown;
         /**
          * KeyResult
          * @description A measurable result of a goal.
@@ -7703,6 +8496,37 @@ export interface components {
             user_id: string;
         };
         /**
+         * Message
+         * @description A message of a conversation.
+         *
+         *     Attributes:
+         *         id: The message.
+         *         role: Who wrote it.
+         *         content: Its text.
+         *         run_id: The run it belongs to.
+         *         created_at: When it was written.
+         */
+        Message: {
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            role: components["schemas"]["ChatRole"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /**
          * MetaResponse
          * @description What is running: build, profile, clock and AI models.
          *
@@ -7973,6 +8797,100 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * NodeCompletedEvent
+         * @description A step ended.
+         *
+         *     Attributes:
+         *         type: `node.completed`.
+         *         node: The step.
+         *         task_id: The task, for a fan-out step.
+         *         ms: How long it took.
+         *         calls: Its model calls.
+         *         outcome: What it decided, in a word, when it decides something.
+         *         cached: Whether the router's answer came from the cache, with no call.
+         */
+        NodeCompletedEvent: {
+            /**
+             * Cached
+             * @default false
+             */
+            cached: boolean;
+            /** Calls */
+            calls?: components["schemas"]["CallInfo"][];
+            /** Ms */
+            ms: number;
+            node: components["schemas"]["NodeName"];
+            /** Outcome */
+            outcome?: string | null;
+            /** Seq */
+            seq: number;
+            /** Task Id */
+            task_id?: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "node.completed";
+        };
+        /**
+         * NodeName
+         * @description The steps of the graph.
+         * @enum {string}
+         */
+        NodeName: "load_context" | "guard_in" | "route" | "respond_direct" | "plan" | "specialist" | "knowledge" | "synthesize" | "verify" | "stage_proposals" | "approval_gate" | "execute" | "confirm" | "degraded" | "refuse_safely";
+        /**
+         * NodeStartedEvent
+         * @description A step started.
+         *
+         *     Attributes:
+         *         type: `node.started`.
+         *         node: The step.
+         *         task_id: The task, for a fan-out step.
+         *         specialist: The specialist, for a specialist's step.
+         */
+        NodeStartedEvent: {
+            node: components["schemas"]["NodeName"];
+            /** Seq */
+            seq: number;
+            specialist?: components["schemas"]["Specialist"] | null;
+            /** Task Id */
+            task_id?: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "node.started";
+        };
+        /**
+         * Notice
+         * @description A note shown with the answer, such as "This answer is partial".
+         *
+         *     Attributes:
+         *         kind: Why.
+         *         text: The note.
+         */
+        Notice: {
+            kind: components["schemas"]["NoticeKind"];
+            /** Text */
+            text: string;
+        };
+        /**
+         * NoticeKind
+         * @description Why an answer carries a notice.
+         * @enum {string}
+         */
+        NoticeKind: "partial" | "degraded";
         /**
          * NotificationItem
          * @description A notification in the inbox.
@@ -8343,6 +9261,23 @@ export interface components {
          * @enum {string}
          */
         OwnerRole: "hr" | "it" | "manager" | "employee";
+        /**
+         * PageContext
+         * @description The page the asker was on, so "this request" can mean the one on screen.
+         *
+         *     Attributes:
+         *         page: The page's path, such as `/app/leave`.
+         *         entity_type: The kind of record the page shows, if any, such as `leave_request`.
+         *         entity_id: That record's id.
+         */
+        PageContext: {
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Entity Type */
+            entity_type?: string | null;
+            /** Page */
+            page: string;
+        };
         /** Page[AdminUser] */
         Page_AdminUser_: {
             /** Items */
@@ -8375,6 +9310,13 @@ export interface components {
         Page_ChecklistCard_: {
             /** Items */
             items: components["schemas"]["ChecklistCard"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[CopilotRunSummary] */
+        Page_CopilotRunSummary_: {
+            /** Items */
+            items: components["schemas"]["CopilotRunSummary"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -8473,6 +9415,13 @@ export interface components {
         Page_RunPayslipRow_: {
             /** Items */
             items: components["schemas"]["RunPayslipRow"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[ThreadSummary] */
+        Page_ThreadSummary_: {
+            /** Items */
+            items: components["schemas"]["ThreadSummary"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -9104,6 +10053,23 @@ export interface components {
          */
         PreviewFlag: "half_day_not_allowed" | "no_working_days" | "overlaps_own" | "insufficient_balance" | "type_inactive" | "out_of_range" | "over_max_consecutive" | "document_needed" | "negative_balance" | "starts_in_past";
         /**
+         * PreviewRow
+         * @description One changed value of a proposed action.
+         *
+         *     Attributes:
+         *         label: What changes, such as `Balance`.
+         *         before: The value before, when there is one.
+         *         after: The value after.
+         */
+        PreviewRow: {
+            /** After */
+            after: string;
+            /** Before */
+            before?: string | null;
+            /** Label */
+            label: string;
+        };
+        /**
          * PrivateSelfUpdate
          * @description What people may change in their own private record; `null` clears a field.
          *
@@ -9188,6 +10154,12 @@ export interface components {
             /** Publish At */
             publish_at?: string | null;
         };
+        /**
+         * Purpose
+         * @description Why a model is called; the usage log records it with every call.
+         * @enum {string}
+         */
+        Purpose: "answer" | "rewrite" | "ingest" | "retrieve" | "ground" | "route" | "plan" | "specialist" | "synthesize" | "verify";
         /**
          * ReactionCount
          * @description How many people reacted to a post in one way.
@@ -9392,6 +10364,17 @@ export interface components {
          * @enum {string}
          */
         RejectionReason: "skills_mismatch" | "experience_mismatch" | "interview_feedback" | "position_filled" | "compensation_mismatch" | "location_mismatch" | "no_show" | "duplicate" | "other";
+        /**
+         * ReplayRequest
+         * @description Where a replay starts.
+         *
+         *     Attributes:
+         *         checkpoint_id: The checkpoint of the run to replay from.
+         */
+        ReplayRequest: {
+            /** Checkpoint Id */
+            checkpoint_id: string;
+        };
         /**
          * RequestStatus
          * @description Where a leave request stands. A partial withdrawal keeps it `approved`.
@@ -9904,11 +10887,441 @@ export interface components {
          */
         ReviewStatus: "self_pending" | "manager_pending" | "completed";
         /**
+         * Risk
+         * @description How much a proposed action could go wrong, from its preview's flags.
+         * @enum {string}
+         */
+        Risk: "low" | "medium" | "high";
+        /**
          * Role
          * @description What a user may do; each role maps to a set of permissions.
          * @enum {string}
          */
         Role: "employee" | "manager" | "hr" | "admin";
+        /**
+         * Route
+         * @description The router's decision; the router's model answers with exactly this shape.
+         *
+         *     Attributes:
+         *         intent: What the asker wants, in a few words.
+         *         route: Direct, one specialist, or a plan.
+         *         specialists: The specialists that answer (at most 3).
+         *         needs_plan: Whether a plan splits the question into tasks.
+         *         standalone_question: The question with the conversation's references filled in.
+         */
+        Route: {
+            /** Intent */
+            intent: string;
+            /**
+             * Needs Plan
+             * @default false
+             */
+            needs_plan: boolean;
+            route: components["schemas"]["RouteKind"];
+            /** Specialists */
+            specialists?: components["schemas"]["Specialist"][];
+            /** Standalone Question */
+            standalone_question: string;
+        };
+        /**
+         * RouteKind
+         * @description How a question is answered: directly, by one specialist, or by a plan of several.
+         * @enum {string}
+         */
+        RouteKind: "direct" | "single" | "multi";
+        /**
+         * Run
+         * @description A run: one turn of a conversation.
+         *
+         *     Attributes:
+         *         id: The run.
+         *         thread_id: Its conversation.
+         *         status: Where it stands.
+         *         outcome: How it ended, once it has.
+         *         route: The router's decision, once routed.
+         *         queued_at: When it was queued.
+         *         started_at: When it first started running.
+         *         ended_at: When it ended.
+         *         position: Its place in the queue while queued (1 is next).
+         *         usage: What it spent.
+         *         actions: The actions it proposed.
+         *         sandbox_of: The run it replays, for a replay.
+         *         version: Changes with every event of the run.
+         */
+        Run: {
+            /** Actions */
+            actions?: components["schemas"]["ActionCard"][];
+            /** Ended At */
+            ended_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            outcome?: components["schemas"]["RunOutcome"] | null;
+            /** Position */
+            position?: number | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            route?: components["schemas"]["Route"] | null;
+            /** Sandbox Of */
+            sandbox_of?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            status: components["schemas"]["RunStatus"];
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            usage: components["schemas"]["RunUsage"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * RunAnswerDeltaEvent
+         * @description A sentence of the answer that passed its checks.
+         *
+         *     Attributes:
+         *         type: `answer.delta`.
+         *         index: Its position in the answer, from 0.
+         *         text: The sentence.
+         *         citations: The sources it cites.
+         */
+        RunAnswerDeltaEvent: {
+            /** Citations */
+            citations?: number[];
+            /** Index */
+            index: number;
+            /** Seq */
+            seq: number;
+            /** Text */
+            text: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "answer.delta";
+        };
+        /**
+         * RunCancelledEvent
+         * @description The run was cancelled.
+         *
+         *     Attributes:
+         *         type: `run.cancelled`.
+         */
+        RunCancelledEvent: {
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.cancelled";
+        };
+        /**
+         * RunChartEvent
+         * @description Reserved for charts; never sent yet, and a page ignores it.
+         *
+         *     Attributes:
+         *         type: `chart`.
+         */
+        RunChartEvent: {
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "chart";
+        };
+        /**
+         * RunCitationEvent
+         * @description A numbered source the answer may cite.
+         *
+         *     Attributes:
+         *         type: `citation`.
+         *         n: Its number.
+         *         kind: A tool's fact or a passage.
+         *         title: What it is.
+         *         document_id: The document, for a passage.
+         *         version_id: The document version, for a passage.
+         *         chunk_id: The passage.
+         *         quote: The fact, or the start of the passage.
+         *         tool: The tool, for a fact.
+         */
+        RunCitationEvent: {
+            /** Chunk Id */
+            chunk_id?: string | null;
+            /** Document Id */
+            document_id?: string | null;
+            kind: components["schemas"]["SourceKind"];
+            /** N */
+            n: number;
+            /** Quote */
+            quote?: string | null;
+            /** Seq */
+            seq: number;
+            /** Title */
+            title: string;
+            /** Tool */
+            tool?: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "citation";
+            /** Version Id */
+            version_id?: string | null;
+        };
+        /**
+         * RunCompletedEvent
+         * @description The run ended with an answer.
+         *
+         *     Attributes:
+         *         type: `run.completed`.
+         *         outcome: How it ended.
+         *         usage: What it spent.
+         *         notices: Notes shown with the answer.
+         */
+        RunCompletedEvent: {
+            /** Notices */
+            notices?: components["schemas"]["Notice"][];
+            outcome: components["schemas"]["RunOutcome"];
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.completed";
+            usage: components["schemas"]["RunUsage"];
+        };
+        /**
+         * RunCreate
+         * @description A message to the assistant: the first of a conversation, or a follow-up.
+         *
+         *     Attributes:
+         *         message: What the asker says, 1 to 1,000 characters.
+         *         page: The page the asker is on, so "this" can mean what it shows.
+         */
+        RunCreate: {
+            /** Message */
+            message: string;
+            page?: components["schemas"]["PageContext"] | null;
+        };
+        /**
+         * RunDegradedEvent
+         * @description No model could be reached, so the answer is the degraded one.
+         *
+         *     Attributes:
+         *         type: `degraded`.
+         *         reason: Why, such as `quota_exhausted`.
+         *         links: The pages where the asker can do it themselves.
+         */
+        RunDegradedEvent: {
+            /** Links */
+            links?: components["schemas"]["DegradedLinkBody"][];
+            /** Reason */
+            reason: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "degraded";
+        };
+        /**
+         * RunDetail
+         * @description A run as the Inspector shows it (pay details hidden from anyone but the asker).
+         *
+         *     Attributes:
+         *         message: The asker's message.
+         *         steps: Its steps, from its events.
+         *         checkpoints: Its checkpoints, oldest first.
+         *         feedback: The asker's feedback, if any.
+         */
+        RunDetail: {
+            /** Actions */
+            actions?: components["schemas"]["ActionCard"][];
+            /** Checkpoints */
+            checkpoints?: components["schemas"]["CheckpointView"][];
+            /** Ended At */
+            ended_at?: string | null;
+            feedback?: components["schemas"]["RunFeedback"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Message */
+            message: string;
+            outcome?: components["schemas"]["RunOutcome"] | null;
+            /** Position */
+            position?: number | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            route?: components["schemas"]["Route"] | null;
+            /** Sandbox Of */
+            sandbox_of?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            status: components["schemas"]["RunStatus"];
+            /** Steps */
+            steps?: components["schemas"]["Step"][];
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            usage: components["schemas"]["RunUsage"];
+            /** Version */
+            version: number;
+        };
+        RunEvent: components["schemas"]["RunQueuedEvent"] | components["schemas"]["RunStartedEvent"] | components["schemas"]["RunInterruptedEvent"] | components["schemas"]["NodeStartedEvent"] | components["schemas"]["NodeCompletedEvent"] | components["schemas"]["ToolCalledEvent"] | components["schemas"]["ToolReturnedEvent"] | components["schemas"]["RunCitationEvent"] | components["schemas"]["RunAnswerDeltaEvent"] | components["schemas"]["GuardFlaggedEvent"] | components["schemas"]["ApprovalRequiredEvent"] | components["schemas"]["ActionExecutedEvent"] | components["schemas"]["RunCompletedEvent"] | components["schemas"]["RunFailedEvent"] | components["schemas"]["RunCancelledEvent"] | components["schemas"]["RunChartEvent"] | components["schemas"]["RunDegradedEvent"] | components["schemas"]["FeedbackRecordedEvent"];
+        /**
+         * RunFailedEvent
+         * @description The run failed.
+         *
+         *     Attributes:
+         *         type: `run.failed`.
+         *         code: What went wrong, such as `internal`.
+         *         message: A sentence for the page.
+         */
+        RunFailedEvent: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.failed";
+        };
+        /**
+         * RunFeedback
+         * @description The asker's feedback on a run.
+         *
+         *     Attributes:
+         *         run_id: The run.
+         *         rating: Whether it helped.
+         *         tags: Short tags.
+         *         comment: A comment.
+         *         updated_at: When it was given.
+         */
+        RunFeedback: {
+            /** Comment */
+            comment: string | null;
+            rating: components["schemas"]["FeedbackRating"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Tags */
+            tags: string[];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * RunFeedbackIn
+         * @description The asker's feedback on a finished run; it replaces any earlier feedback.
+         *
+         *     Attributes:
+         *         rating: Whether it helped.
+         *         tags: What was wrong, such as `wrong` or `too_slow`, each at most once.
+         *         comment: A comment, up to 500 characters.
+         */
+        RunFeedbackIn: {
+            /** Comment */
+            comment?: string | null;
+            rating: components["schemas"]["FeedbackRating"];
+            /** Tags */
+            tags?: components["schemas"]["FeedbackTag"][];
+        };
+        /**
+         * RunInterruptedEvent
+         * @description The run stopped where it can be resumed, such as after its process stopped.
+         *
+         *     Attributes:
+         *         type: `run.interrupted`.
+         *         reason: Why.
+         *         resumable: Always true.
+         */
+        RunInterruptedEvent: {
+            reason: components["schemas"]["InterruptReason"];
+            /**
+             * Resumable
+             * @default true
+             */
+            resumable: boolean;
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.interrupted";
+        };
+        /**
+         * RunOutcome
+         * @description How a run ended.
+         * @enum {string}
+         */
+        RunOutcome: "answered" | "executed" | "rejected" | "partial" | "degraded" | "refused" | "expired";
         /**
          * RunPayslipRow
          * @description One payslip of a run, as HR's run table shows it.
@@ -9972,6 +11385,65 @@ export interface components {
             title: string;
         };
         /**
+         * RunQueuedEvent
+         * @description The run waits in the queue; sent again when its place moves.
+         *
+         *     Attributes:
+         *         type: `run.queued`.
+         *         position: Its place in the queue: 1 is next, 2 has one run ahead, and so on.
+         *         wait_seconds: The expected wait.
+         */
+        RunQueuedEvent: {
+            /** Position */
+            position: number;
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.queued";
+            /** Wait Seconds */
+            wait_seconds: number;
+        };
+        /**
+         * RunStartedEvent
+         * @description The run started, or resumed.
+         *
+         *     Attributes:
+         *         type: `run.started`.
+         *         resumed: Whether it resumed after a pause.
+         *         route: The router's decision, when it is known already.
+         */
+        RunStartedEvent: {
+            /** Resumed */
+            resumed: boolean;
+            route?: components["schemas"]["Route"] | null;
+            /** Seq */
+            seq: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.started";
+        };
+        /**
+         * RunStatus
+         * @description Where a run stands.
+         * @enum {string}
+         */
+        RunStatus: "queued" | "running" | "waiting_approval" | "completed" | "failed" | "interrupted" | "cancelled";
+        /**
          * RunSummary
          * @description A run's totals, by department and by pay component (HR).
          *
@@ -10024,6 +11496,50 @@ export interface components {
              * Format: uuid
              */
             run_id: string;
+        };
+        /**
+         * RunUsage
+         * @description What a run spent, and what it could.
+         *
+         *     Attributes:
+         *         calls: Chat calls made.
+         *         tokens_in: Tokens sent.
+         *         tokens_out: Tokens received.
+         *         active_ms: Time spent working, waiting for approval excluded.
+         *         budget_calls: The most chat calls the run may make.
+         *         budget_tokens: The most tokens it may use.
+         */
+        RunUsage: {
+            /**
+             * Active Ms
+             * @default 0
+             */
+            active_ms: number;
+            /**
+             * Budget Calls
+             * @default 10
+             */
+            budget_calls: number;
+            /**
+             * Budget Tokens
+             * @default 12000
+             */
+            budget_tokens: number;
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Tokens In
+             * @default 0
+             */
+            tokens_in: number;
+            /**
+             * Tokens Out
+             * @default 0
+             */
+            tokens_out: number;
         };
         /**
          * SalaryStructure
@@ -10287,6 +11803,18 @@ export interface components {
             quote: string;
         };
         /**
+         * SourceKind
+         * @description What a numbered source is: a tool's fact or a policy passage.
+         * @enum {string}
+         */
+        SourceKind: "tool" | "passage";
+        /**
+         * Specialist
+         * @description The part of the assistant a tool belongs to; each answers one kind of question.
+         * @enum {string}
+         */
+        Specialist: "people" | "time" | "payroll" | "recruiting" | "knowledge";
+        /**
          * StageCounts
          * @description How many of a requisition's applications the caller may see are at each stage.
          *
@@ -10369,6 +11897,45 @@ export interface components {
             version_number: number;
         };
         /**
+         * Step
+         * @description One step of a run, as the Inspector shows it, from the run's events.
+         *
+         *     Attributes:
+         *         node: The step.
+         *         task_id: The task, for a fan-out step.
+         *         specialist: The specialist, for a specialist's step.
+         *         started_seq: The `node.started` event.
+         *         ended_seq: The `node.completed` event, once the step ended.
+         *         at: When it started.
+         *         ms: How long it took.
+         *         calls: Its model calls.
+         *         tools: Its tool calls.
+         *         verdicts: Its checks' verdicts.
+         */
+        Step: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Calls */
+            calls?: components["schemas"]["CallInfo"][];
+            /** Ended Seq */
+            ended_seq?: number | null;
+            /** Ms */
+            ms?: number | null;
+            node: components["schemas"]["NodeName"];
+            specialist?: components["schemas"]["Specialist"] | null;
+            /** Started Seq */
+            started_seq: number;
+            /** Task Id */
+            task_id?: string | null;
+            /** Tools */
+            tools?: components["schemas"]["ToolInfo"][];
+            /** Verdicts */
+            verdicts?: components["schemas"]["Verdict"][];
+        };
+        /**
          * StructureRef
          * @description A salary structure, as shown on a pay revision.
          *
@@ -10390,7 +11957,32 @@ export interface components {
          * @description What an approval decides.
          * @enum {string}
          */
-        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change" | "requisition";
+        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change" | "requisition" | "agent_action";
+        /**
+         * Suggestion
+         * @description A prompt the asker can start a conversation with.
+         *
+         *     Attributes:
+         *         label: What the button says.
+         *         message: The message it sends.
+         */
+        Suggestion: {
+            /** Label */
+            label: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * Suggestions
+         * @description Prompts for the asker's role and page.
+         *
+         *     Attributes:
+         *         prompts: At most 4.
+         */
+        Suggestions: {
+            /** Prompts */
+            prompts: components["schemas"]["Suggestion"][];
+        };
         /**
          * TaskAction
          * @description What the system does itself to complete a task: turn a leaver's sign-in off.
@@ -10637,6 +12229,77 @@ export interface components {
             title?: string | null;
         };
         /**
+         * Thread
+         * @description A conversation with its messages and runs, as the page reloads it.
+         *
+         *     Attributes:
+         *         messages: Its messages, oldest first.
+         *         runs: Its runs, oldest first.
+         */
+        Thread: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Messages */
+            messages: components["schemas"]["Message"][];
+            /** Open Run Id */
+            open_run_id?: string | null;
+            /** Runs */
+            runs: components["schemas"]["CopilotRunSummary"][];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ThreadStarted
+         * @description A new conversation and its first run.
+         *
+         *     Attributes:
+         *         thread: The conversation.
+         *         run: Its first run, queued.
+         */
+        ThreadStarted: {
+            run: components["schemas"]["Run"];
+            thread: components["schemas"]["ThreadSummary"];
+        };
+        /**
+         * ThreadSummary
+         * @description A conversation in the list.
+         *
+         *     Attributes:
+         *         id: The conversation.
+         *         title: Its title, from its first message.
+         *         updated_at: When it last changed.
+         *         last_run_at: When its last run was queued, if any.
+         *         open_run_id: The run still open in it, if any.
+         */
+        ThreadSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Open Run Id */
+            open_run_id?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
          * ThresholdSource
          * @description Where an abstention threshold comes from.
          *
@@ -10723,6 +12386,103 @@ export interface components {
             user: components["schemas"]["Me"];
         };
         /**
+         * ToolCalledEvent
+         * @description A tool call started.
+         *
+         *     Attributes:
+         *         type: `tool.called`.
+         *         call_id: The call.
+         *         task_id: The task that made it.
+         *         tool: The tool.
+         *         args: Its arguments.
+         */
+        ToolCalledEvent: {
+            /** Args */
+            args: {
+                [key: string]: unknown;
+            };
+            /** Call Id */
+            call_id: string;
+            /** Seq */
+            seq: number;
+            /** Task Id */
+            task_id: string;
+            /** Tool */
+            tool: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool.called";
+        };
+        /**
+         * ToolInfo
+         * @description A tool call a step made.
+         *
+         *     Attributes:
+         *         call_id: The call.
+         *         tool: The tool.
+         *         ok: Whether it gave data.
+         *         summary: What it gave, up to 300 characters.
+         *         error: Why it gave none.
+         *         ms: How long it took.
+         */
+        ToolInfo: {
+            /** Call Id */
+            call_id: string;
+            /** Error */
+            error?: string | null;
+            /** Ms */
+            ms: number;
+            /** Ok */
+            ok: boolean;
+            /** Summary */
+            summary: string;
+            /** Tool */
+            tool: string;
+        };
+        /**
+         * ToolReturnedEvent
+         * @description A tool call ended.
+         *
+         *     Attributes:
+         *         type: `tool.returned`.
+         *         call_id: The call.
+         *         ok: Whether it gave data.
+         *         summary: What it gave, up to 300 characters.
+         *         error: Why it gave none.
+         *         ms: How long it took.
+         */
+        ToolReturnedEvent: {
+            /** Call Id */
+            call_id: string;
+            /** Error */
+            error?: string | null;
+            /** Ms */
+            ms: number;
+            /** Ok */
+            ok: boolean;
+            /** Seq */
+            seq: number;
+            /** Summary */
+            summary: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool.returned";
+        };
+        /**
          * Topic
          * @description What happened. A topic is also the kind of the notifications and emails it leads to.
          *
@@ -10781,6 +12541,28 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * Verdict
+         * @description One check's verdict on one sentence.
+         *
+         *     Attributes:
+         *         check: The check.
+         *         ok: Whether the sentence passed it.
+         *         detail: Why it failed, in a few words; empty when it passed.
+         *         sentence: The sentence's index in the answer, when the verdict is about one.
+         */
+        Verdict: {
+            check: components["schemas"]["GuardCheck"];
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Ok */
+            ok: boolean;
+            /** Sentence */
+            sentence?: number | null;
         };
         /**
          * VersionContent
@@ -12464,6 +14246,607 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CareerJobDetail"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_runs: {
+        parameters: {
+            query?: {
+                /** @description Only runs in this status. */
+                status?: components["schemas"]["RunStatus"] | null;
+                /** @description Only runs that ended so. */
+                outcome?: components["schemas"]["RunOutcome"] | null;
+                /** @description Only this person's runs (admins only). */
+                user_id?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CopilotRunSummary_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decide_run_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stream_run_events: {
+        parameters: {
+            query?: {
+                /** @description Start after this event. */
+                after?: number;
+            };
+            header?: {
+                /** @description The last event you have. */
+                "Last-Event-ID"?: number | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's events, in order, from the one after `Last-Event-ID`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["RunEvent"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    give_run_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunFeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunFeedback"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replay_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resume_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_suggestions: {
+        parameters: {
+            query?: {
+                /** @description The page you are on. */
+                page?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestions"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_threads: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ThreadSummary_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_thread: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadStarted"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
                 };
             };
             /** @description Validation failed */

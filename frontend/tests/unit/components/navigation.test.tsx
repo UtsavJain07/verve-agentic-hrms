@@ -3,6 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewerProvider } from "@/components/session/viewer-provider";
+import { BottomNav } from "@/components/shell/bottom-nav";
 import {
   ADMIN_NAV,
   BOTTOM_NAV,
@@ -11,6 +12,7 @@ import {
   PAY_NAV,
   TIME_NAV,
   UPCOMING_AREAS,
+  WORKSPACE_NAV,
   breadcrumbFor,
   currentLink,
   isActiveLink,
@@ -58,12 +60,15 @@ const PERMISSIONS: Record<Role, Permission[]> = {
   ],
 };
 
+const WORKSPACE_LINKS = ["Command Center", "Vera", "People", "Org chart", "Departments"];
+const TIME_LINKS = ["Attendance", "Leave", "Approvals"];
 const HIRING_LINKS = ["Recruiting", "Interviews", "Onboarding"];
 const KNOWLEDGE_LINKS = ["Policies", "Ask policies"];
 const KNOWLEDGE_LINKS_FOR_MANAGERS = [...KNOWLEDGE_LINKS, "Search playground"];
 const ADMIN_LINKS = ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"];
 
 const DOCUMENT_ID = "0193a7c2-0000-7000-8000-000000000007";
+const RUN_ID = "0193a7c2-0000-7000-8000-000000000008";
 
 function viewer(role: Role): Viewer {
   return { userId: "user-1", email: `${role}@example.com`, role, permissions: PERMISSIONS[role], employee: null };
@@ -81,7 +86,7 @@ async function renderAs(role: Role, ui: ReactNode) {
 }
 
 function renderSidebar(role: Role) {
-  return renderAs(role, <Sidebar version="0.6.0" release="LLM Gateway and Knowledge RAG" />);
+  return renderAs(role, <Sidebar version="0.7.0" release="Vera Copilot with Human-in-the-Loop" />);
 }
 
 /** The titles of the sidebar's link groups, top to bottom. */
@@ -104,12 +109,20 @@ describe("visibleTo", () => {
     expect(labels("admin")).toEqual(ADMIN_LINKS);
   });
 
-  it("offers attendance and leave to everyone, and the approvals inbox to the roles that decide", () => {
-    const labels = (role: Role) => visibleTo(viewer(role), TIME_NAV).map((link) => link.label);
-    expect(labels("employee")).toEqual(["Attendance", "Leave"]);
-    expect(labels("manager")).toEqual(["Attendance", "Leave", "Approvals"]);
-    expect(labels("hr")).toEqual(["Attendance", "Leave", "Approvals"]);
-    expect(labels("admin")).toEqual(["Attendance", "Leave", "Approvals"]);
+  it.each(["employee", "manager", "hr", "admin"] as const)("offers a %s attendance, leave and an approvals inbox of their own", (role) => {
+    expect(visibleTo(viewer(role), TIME_NAV).map((link) => link.label)).toEqual(TIME_LINKS);
+  });
+
+  it.each(["employee", "manager", "hr", "admin"] as const)("offers a %s Vera, right below the Command Center", (role) => {
+    expect(visibleTo(viewer(role), WORKSPACE_NAV).map((link) => link.label)).toEqual(WORKSPACE_LINKS);
+  });
+
+  it("draws Vera with the agent mark instead of an icon, and every other link with an icon", () => {
+    const vera = WORKSPACE_NAV.find((link) => link.label === "Vera");
+    expect(vera).toMatchObject({ href: "/app/vera", mark: "agent" });
+    expect(vera?.requires).toBeUndefined();
+    const others = [...WORKSPACE_NAV, ...TIME_NAV, ...PAY_NAV, ...HIRING_NAV, ...KNOWLEDGE_NAV, ...ADMIN_NAV].filter((link) => link !== vera);
+    expect(others.filter((link) => link.mark !== undefined || link.icon === undefined)).toEqual([]);
   });
 
   it("offers payslips to everyone, and payroll runs to the roles that run them", () => {
@@ -136,11 +149,11 @@ describe("visibleTo", () => {
     expect(labels("admin")).toEqual(KNOWLEDGE_LINKS_FOR_MANAGERS);
   });
 
-  it("no longer lists recruiting as arriving next: only Vera is left", () => {
-    expect(UPCOMING_AREAS.map((area) => area.label)).toEqual(["Vera"]);
+  it("lists nothing as arriving next: Vera, the last area, has arrived", () => {
+    expect(UPCOMING_AREAS).toEqual([]);
   });
 
-  it("keeps the same four pages on the phone's bottom bar", () => {
+  it("keeps the same four pages on the phone's bottom bar, Vera being in the account menu and the topbar", () => {
     expect(BOTTOM_NAV.map((link) => link.label)).toEqual(["Command Center", "People", "Attendance", "Leave"]);
   });
 });
@@ -156,24 +169,43 @@ describe("the sidebar", () => {
     const main = screen.getByRole("navigation", { name: "Main" });
     // The workspace links are the same for everyone.
     const workspace = within(main).getByRole("list", { name: "Workspace" });
-    expect(within(workspace).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Command Center",
-      "People",
-      "Org chart",
-      "Departments",
-    ]);
+    expect(within(workspace).getAllByRole("link").map((link) => link.textContent)).toEqual(WORKSPACE_LINKS);
     const admin = within(main).queryByRole("list", { name: "Admin" });
     const adminLabels = admin ? within(admin).getAllByRole("link").map((link) => link.textContent) : [];
     expect(adminLabels).toEqual(expected);
   });
 
-  it.each([
-    ["employee", ["Attendance", "Leave"]],
-    ["manager", ["Attendance", "Leave", "Approvals"]],
-  ] as const)("shows a %s the time and leave links %j", async (role, expected) => {
+  it.each(["employee", "manager"] as const)("shows a %s the time and leave links, the approvals inbox included", async (role) => {
     await renderSidebar(role);
     const time = within(screen.getByRole("navigation", { name: "Main" })).getByRole("list", { name: "Time and leave" });
-    expect(within(time).getAllByRole("link").map((link) => link.textContent)).toEqual(expected);
+    expect(within(time).getAllByRole("link").map((link) => link.textContent)).toEqual(TIME_LINKS);
+  });
+
+  it("shows the workspace and time and leave links in the first paint, before the viewer is known", async () => {
+    // The viewer never arrives: only what needs no role is drawn.
+    await act(async () => {
+      render(
+        <ViewerProvider viewer={new Promise(() => {})}>
+          <Sidebar version="0.7.0" release="Vera Copilot with Human-in-the-Loop" />
+        </ViewerProvider>,
+      );
+    });
+    const main = screen.getByRole("navigation", { name: "Main" });
+    expect(within(within(main).getByRole("list", { name: "Workspace" })).getAllByRole("link").map((link) => link.textContent)).toEqual(WORKSPACE_LINKS);
+    expect(within(within(main).getByRole("list", { name: "Time and leave" })).getAllByRole("link").map((link) => link.textContent)).toEqual(TIME_LINKS);
+  });
+
+  it("links Vera to its page and draws it with the lapis agent mark instead of an icon", async () => {
+    await renderSidebar("employee");
+    const vera = within(screen.getByRole("list", { name: "Workspace" })).getByRole("link", { name: "Vera" });
+    expect(vera.getAttribute("href")).toBe("/app/vera");
+    expect(vera.querySelector("svg")).toBeNull();
+    const mark = vera.querySelector(".bg-lapis");
+    expect(mark?.getAttribute("aria-hidden")).toBe("true");
+    // Every other link keeps its icon.
+    const people = within(screen.getByRole("list", { name: "Workspace" })).getByRole("link", { name: "People" });
+    expect(people.querySelector("svg")).not.toBeNull();
+    expect(people.querySelector(".bg-lapis")).toBeNull();
   });
 
   it.each([
@@ -223,11 +255,11 @@ describe("the sidebar", () => {
     ]);
   });
 
-  it("lists only what is still being built as arriving next, as text", async () => {
+  it("hides the arriving next block while nothing is being built", async () => {
     await renderSidebar("hr");
-    const upcoming = screen.getByRole("list", { name: "Arriving next" });
-    expect(within(upcoming).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["VeraSoon"]);
-    expect(within(upcoming).queryAllByRole("link")).toEqual([]);
+    expect(screen.queryByRole("list", { name: "Arriving next" })).toBeNull();
+    expect(screen.queryByText("Arriving next")).toBeNull();
+    expect(screen.queryByText("Soon")).toBeNull();
   });
 
   it.each([
@@ -244,6 +276,10 @@ describe("the sidebar", () => {
     ["/app/knowledge/ask", "Ask policies"],
     ["/app/knowledge/playground", "Search playground"],
     ["/app/admin/ai-usage", "AI usage"],
+    ["/app/vera", "Vera"],
+    ["/app/vera/runs", "Vera"],
+    [`/app/vera/runs/${RUN_ID}`, "Vera"],
+    ["/app/approvals", "Approvals"],
   ])("marks the page being shown at %s, and only that one", async (pathname, expected) => {
     location.pathname = pathname;
     await renderSidebar("hr");
@@ -276,6 +312,28 @@ describe("the account menu on phones", () => {
     const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
     expect(labels.filter((label) => ADMIN_LINKS.includes(label))).toEqual(["Audit log", "AI usage"]);
   });
+
+  it("offers everyone Vera, drawn with the agent mark, and the approvals inbox", async () => {
+    await renderAs("employee", <UserMenu />);
+    const vera = screen.getByRole("link", { name: "Vera", hidden: true });
+    expect(vera.getAttribute("href")).toBe("/app/vera");
+    expect(vera.querySelector("svg")).toBeNull();
+    expect(vera.querySelector(".bg-lapis")).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Approvals", hidden: true }).getAttribute("href")).toBe("/app/approvals");
+  });
+});
+
+describe("the bottom bar on phones", () => {
+  it("draws its four pages with their icons and marks the one being shown", async () => {
+    location.pathname = "/app/leave/calendar";
+    await act(async () => {
+      render(<BottomNav />);
+    });
+    const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Home", "People", "Attendance", "Leave"]);
+    expect(links.every((link) => link.querySelector("svg") !== null)).toBe(true);
+    expect(screen.getByRole("link", { current: "page" }).textContent).toBe("Leave");
+  });
 });
 
 describe("isActiveLink and breadcrumbFor", () => {
@@ -298,6 +356,16 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(breadcrumbFor("/app/leave/calendar")).toEqual(["Leave", "Team calendar"]);
     expect(breadcrumbFor("/app/approvals")).toEqual(["Approvals"]);
     expect(breadcrumbFor("/app/admin/jobs")).toEqual(["Background jobs"]);
+  });
+
+  it("names Vera's page, the runs list and one run", () => {
+    expect(breadcrumbFor("/app/vera")).toEqual(["Vera"]);
+    expect(breadcrumbFor("/app/vera/runs")).toEqual(["Vera", "Runs"]);
+    expect(breadcrumbFor(`/app/vera/runs/${RUN_ID}`)).toEqual(["Vera", "Run"]);
+    expect(currentLink(`/app/vera/runs/${RUN_ID}`)?.label).toBe("Vera");
+    // A payroll run is still a payroll run.
+    expect(breadcrumbFor("/app/payroll/runs/0193a7c2-0000-7000-8000-000000000002")).toEqual(["Payroll", "Run"]);
+    expect(currentLink("/app/verae")).toBeUndefined();
   });
 
   it("names the pay and growth pages and their sub-pages", () => {

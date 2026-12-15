@@ -66,21 +66,22 @@ function titleOf(tile: Element): string {
 }
 
 describe("the landing page's bento", () => {
-  it("lights Recruiting, Onboarding and Policy answers, each leading to its pages", () => {
+  it("lights Recruiting, Onboarding, Policy answers and Vera, each leading to its pages", () => {
     const tiles = bentoTiles() as HTMLElement[];
     const lit = tiles.filter((tile) => within(tile).queryByText("Live"));
-    expect(lit.map(titleOf).slice(-3)).toEqual(["Recruiting", "Onboarding", "Policy answers"]);
+    expect(lit.map(titleOf).slice(-4)).toEqual(["Recruiting", "Onboarding", "Policy answers", "Vera, the AI copilot"]);
 
-    const [recruiting, onboarding, policies] = lit.slice(-3);
+    const [recruiting, onboarding, policies, vera] = lit.slice(-4);
     expect(within(recruiting!).getByRole("link", { name: "See the open jobs" }).getAttribute("href")).toBe("/careers");
     expect(within(onboarding!).getByRole("link", { name: "Follow a checklist" }).getAttribute("href")).toBe("/app/onboarding");
     expect(within(policies!).getByRole("link", { name: "Read the policies" }).getAttribute("href")).toBe("/app/knowledge");
+    expect(within(vera!).getByRole("link", { name: "Ask Vera" }).getAttribute("href")).toBe("/app/vera");
   });
 
-  it("keeps the MCP server, VerveBench and Vera outlined, with nothing to open yet", () => {
+  it("keeps the MCP server and VerveBench outlined, with nothing to open yet", () => {
     const tiles = bentoTiles() as HTMLElement[];
     const coming = tiles.filter((tile) => within(tile).queryByText("Coming"));
-    expect(coming.map(titleOf)).toEqual(["Vera, the AI copilot", "MCP server", "VerveBench evaluations"]);
+    expect(coming.map(titleOf)).toEqual(["MCP server", "VerveBench evaluations"]);
     for (const tile of coming) {
       expect(within(tile).queryByRole("link")).toBeNull();
     }

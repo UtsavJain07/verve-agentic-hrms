@@ -74,9 +74,9 @@ describe("the bento's Policy answers tile", () => {
     expect(titleOf(all[all.indexOf(policy) + 1] ?? policy)).toBe("Vera, the AI copilot");
   });
 
-  it("leaves the MCP server, VerveBench and Vera outlined", () => {
+  it("leaves the MCP server and VerveBench outlined", () => {
     const coming = tiles().filter((tile) => within(tile).queryByText("Coming"));
-    expect(coming.map(titleOf)).toEqual(["Vera, the AI copilot", "MCP server", "VerveBench evaluations"]);
+    expect(coming.map(titleOf)).toEqual(["MCP server", "VerveBench evaluations"]);
   });
 
   it.each([
