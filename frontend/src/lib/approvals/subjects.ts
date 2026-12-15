@@ -1,13 +1,22 @@
-import type { Approval, BankChangeSubject, EmploymentType, PayrollRunSubject, RequisitionSubject } from "@/lib/api/types";
+import type {
+  AgentActionSubject,
+  Approval,
+  BankChangeSubject,
+  CopilotRisk,
+  EmploymentType,
+  PayrollRunSubject,
+  RequisitionSubject,
+} from "@/lib/api/types";
 import { severitySummary } from "@/lib/payroll/anomalies";
 import { periodLabel } from "@/lib/payroll/period";
 import type { SeverityCounts } from "@/lib/payroll/views";
 
 /*
- * The approvals payroll and hiring add, as the inbox shows them: a run
+ * The approvals payroll, hiring and Vera add, as the inbox shows them: a run
  * waiting to be finalized, a bank account change and a job opening waiting
- * for HR. None carries money (admins can list approvals); HR sees a run's
- * totals from its summary, and a job's pay is decided in its offers.
+ * for HR, and an action Vera proposed, waiting for the person who asked for
+ * it. None carries money (admins can list approvals); HR sees a run's totals
+ * from its summary, and a job's pay is decided in its offers.
  */
 
 /** A payroll run waiting for its second pair of eyes (the API's PayrollRunSubject). */
@@ -120,3 +129,68 @@ export function requisitionSubjectOf(subject: RequisitionSubject): RequisitionSu
     hiringManager: subject.hiring_manager_name,
   };
 }
+
+/* Vera's proposals */
+
+export type { AgentActionSubject };
+export type Risk = CopilotRisk;
+
+/** The parts of an approval that say whether it is a proposal of Vera's. */
+export type WithAgentAction = Pick<Approval, "kind" | "agent_action">;
+
+/** Vera's proposal behind an approval, when it is one (the API fills it for the `agent_action` kind only). */
+export function agentActionOf(approval: WithAgentAction): AgentActionSubject | null {
+  return approval.kind === "agent_action" ? (approval.agent_action ?? null) : null;
+}
+
+/** One value the action changes: what it is now (if anything) and what it would be. */
+export interface PreviewRowView {
+  label: string;
+  before: string | null;
+  after: string;
+}
+
+/** Vera's proposal as the inbox card shows it: its preview is its brief. */
+export interface AgentActionView {
+  summary: string;
+  title: string;
+  rows: PreviewRowView[];
+  flags: string[];
+  notes: string[];
+  risk: CopilotRisk;
+  conversationHref: string;
+  expiresAt: string;
+}
+
+/** The conversation a proposal came from, on the Vera page. */
+export function conversationHref(threadId: string): string {
+  return `/app/vera?thread=${encodeURIComponent(threadId)}`;
+}
+
+export function agentActionSubjectOf(subject: AgentActionSubject): AgentActionView {
+  const { preview } = subject;
+  return {
+    summary: subject.summary,
+    title: preview.title,
+    rows: (preview.rows ?? []).map((row) => ({ label: row.label, before: row.before ?? null, after: row.after })),
+    flags: preview.flags ?? [],
+    notes: preview.notes ?? [],
+    risk: subject.risk,
+    conversationHref: conversationHref(subject.thread_id),
+    expiresAt: subject.expires_at,
+  };
+}
+
+/** How much could go wrong, in words: colour never says it alone. */
+export const RISK_LABELS: Record<CopilotRisk, string> = {
+  low: "Low risk",
+  medium: "Medium risk",
+  high: "High risk",
+};
+
+/** Low is jade, medium amber, high vermilion. */
+export const RISK_TONES: Record<CopilotRisk, "success" | "warning" | "danger"> = {
+  low: "success",
+  medium: "warning",
+  high: "danger",
+};

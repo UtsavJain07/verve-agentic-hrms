@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useEffectEvent, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Inbox as InboxIcon, X } from "lucide-react";
 
@@ -10,8 +11,8 @@ import { Button } from "@/components/ui/button";
 import type { StampMark } from "@/components/verve/stamp";
 import { queryKeys } from "@/lib/api/query-keys";
 import type { Approval, Decision } from "@/lib/api/types";
-import { bulkSummary, decisionFailure, nextAfter, withLeaving, withoutApproval, type LeavingCard } from "@/lib/approvals/decisions";
-import { subjectOf } from "@/lib/approvals/format";
+import { bulkSummary, decisionFailure, failureFor, nextAfter, withLeaving, withoutApproval, type DecisionFailure, type LeavingCard } from "@/lib/approvals/decisions";
+import { requestName, subjectOf } from "@/lib/approvals/format";
 import { stepIndex } from "@/lib/approvals/keyboard";
 import { approvalDetailOptions, inboxOptions } from "@/lib/approvals/queries";
 import { decidesInBulk } from "@/lib/approvals/subjects";
@@ -48,6 +49,9 @@ interface Finalizing {
   failure: string | null;
 }
 
+/** Why a decision did not go through, and where to look next, if anywhere. */
+type InboxNotice = Pick<DecisionFailure, "message" | "link">;
+
 interface Leaving extends LeavingCard {
   decision: Decision;
   /** The card to show once this one has gone. */
@@ -70,7 +74,7 @@ export function Inbox({ active }: { active: boolean }) {
   const [exitWay, setExitWay] = useState<ExitWay>("moved");
   const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<InboxNotice | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [finalizing, setFinalizing] = useState<Finalizing | null>(null);
 
@@ -117,19 +121,18 @@ export function Inbox({ active }: { active: boolean }) {
       setFinalizing({ approval, done: false, failure: null });
       return;
     }
-    const requester = approval.requested_by.name;
     decide.mutate(
       { approval, decision, note: notes[approval.id] ?? "" },
       {
         onSuccess: () => {
           setExitWay("decided");
           setLeaving({ approval, index: items.indexOf(approval), decision, next: nextAfter(items, approval.id) });
-          setAnnouncement(`${decision === "approve" ? "Approved" : "Rejected"} ${requester}'s request.`);
+          setAnnouncement(`${decision === "approve" ? "Approved" : "Rejected"} ${requestName(approval)}.`);
           void refreshAroundDecision(queryClient);
         },
         onError: (error) => {
-          const failure = decisionFailure(error, requester);
-          setNotice(failure.message);
+          const failure = failureFor(error, approval);
+          setNotice(failure);
           if (failure.kind !== "failed") {
             // Stale: the card reloads to the latest version. Gone: it leaves the inbox.
             void queryClient.invalidateQueries({ queryKey: queryKeys.approvals.all });
@@ -183,14 +186,14 @@ export function Inbox({ active }: { active: boolean }) {
           setSelected(new Set());
           queryClient.setQueryData(inboxOptions().queryKey, (page) => page && { ...page, items: page.items.filter((item) => !approved.has(item.id)) });
           if (result.failed > 0) {
-            setNotice(bulkSummary(result));
+            setNotice({ message: bulkSummary(result) });
           } else {
             setAnnouncement(bulkSummary(result));
           }
         },
         onError: (error) => {
           const { title, detail } = describeFailure(error);
-          setNotice(`${title}. ${detail}`);
+          setNotice({ message: `${title}. ${detail}` });
         },
       },
     );
@@ -222,7 +225,7 @@ export function Inbox({ active }: { active: boolean }) {
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {notice && <Notice text={notice} onDismiss={() => setNotice(null)} />}
+      {notice && <Notice notice={notice} onDismiss={() => setNotice(null)} />}
       {current === null ? (
         <EmptyInbox />
       ) : (
@@ -271,11 +274,21 @@ export function Inbox({ active }: { active: boolean }) {
 }
 
 /** Why a decision did not go through; it stays until dismissed or the next decision. */
-function Notice({ text, onDismiss }: { text: string; onDismiss: () => void }) {
+function Notice({ notice, onDismiss }: { notice: InboxNotice; onDismiss: () => void }) {
   return (
     <div role="alert" className="flex items-start gap-3 rounded-tile border border-marigold/45 bg-marigold/12 px-4 py-3" data-testid="inbox-notice">
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-marigold" />
-      <p className="flex-1 text-md text-fg">{text}</p>
+      <p className="flex-1 text-md text-fg">
+        {notice.message}
+        {notice.link && (
+          <>
+            {" "}
+            <Link href={notice.link.href} className="font-medium underline underline-offset-4 hover:text-terracotta">
+              {notice.link.label}
+            </Link>
+          </>
+        )}
+      </p>
       <Button type="button" variant="ghost" size="icon" className="-my-1.5 size-8" aria-label="Dismiss this message" onClick={onDismiss}>
         <X aria-hidden />
       </Button>
@@ -288,7 +301,9 @@ function EmptyInbox() {
     <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-grout-strong px-6 py-14 text-center" data-testid="inbox-empty">
       <InboxIcon aria-hidden className="size-8 text-fg-muted" />
       <h2 className="text-lg text-fg">Nothing waiting for you</h2>
-      <p className="max-w-prose text-md text-fg-muted">New requests from your team appear here as they arrive, without reloading the page.</p>
+      <p className="max-w-prose text-md text-fg-muted">
+        Requests from your team, and actions Vera prepared at your request, appear here as they arrive, without reloading the page.
+      </p>
     </div>
   );
 }

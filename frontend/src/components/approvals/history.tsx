@@ -7,10 +7,12 @@ import { InlineProblem } from "@/components/feedback/inline-problem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AgentMark } from "@/components/verve/agent-mark";
 import { TileAvatar } from "@/components/verve/tile-avatar";
 import type { Approval } from "@/lib/api/types";
-import { APPROVAL_STATUS_LABELS, APPROVAL_STATUS_TONES, subjectOf } from "@/lib/approvals/format";
+import { APPROVAL_STATUS_LABELS, APPROVAL_STATUS_TONES, requesterName, subjectOf } from "@/lib/approvals/format";
 import { historyOptions } from "@/lib/approvals/queries";
+import { agentActionOf } from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { formatRelativeTime } from "@/lib/notifications/format";
 
@@ -66,10 +68,16 @@ function HistoryRow({ approval, now }: { approval: Approval; now: number }) {
   const requester = approval.requested_by;
   return (
     <li className="flex items-start gap-3 rounded-tile border border-grout bg-surface-1 px-4 py-3" data-testid="history-item">
-      <TileAvatar name={requester.name} color={requester.tile_color} size="sm" />
+      {agentActionOf(approval) ? (
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[7px] border border-lapis/40 bg-lapis/12">
+          <AgentMark className="size-3" />
+        </span>
+      ) : (
+        <TileAvatar name={requester.name} color={requester.tile_color} size="sm" />
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-md font-medium text-fg">{requester.name}</span>
+          <span className="text-md font-medium text-fg">{requesterName(approval)}</span>
           <Badge tone={APPROVAL_STATUS_TONES[approval.status]}>{APPROVAL_STATUS_LABELS[approval.status]}</Badge>
           {approval.decided_at && <span className="text-sm text-fg-muted">{formatRelativeTime(approval.decided_at, now)}</span>}
         </p>

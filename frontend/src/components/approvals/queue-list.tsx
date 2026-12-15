@@ -5,9 +5,10 @@ import { CheckCheck, Clock3 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { AgentMark } from "@/components/verve/agent-mark";
 import type { Approval } from "@/lib/api/types";
-import { dueText, subjectOf } from "@/lib/approvals/format";
-import { decidesInBulk } from "@/lib/approvals/subjects";
+import { deadlineText, requestName, requesterName, subjectOf } from "@/lib/approvals/format";
+import { agentActionOf, decidesInBulk } from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { cn } from "@/lib/utils";
 
@@ -73,9 +74,8 @@ export function QueueList({ items, currentId, onShow, selected, onSelectedChange
 
       <ul className="flex flex-col gap-2">
         {items.map((item) => {
-          const due = dueText(item.due_at, now);
+          const due = deadlineText(item, now);
           const current = item.id === currentId;
-          const name = item.requested_by.name;
           return (
             <li
               key={item.id}
@@ -89,7 +89,7 @@ export function QueueList({ items, currentId, onShow, selected, onSelectedChange
               {decidesInBulk(item) ? (
                 <input
                   type="checkbox"
-                  aria-label={`Select ${name}'s request`}
+                  aria-label={`Select ${requestName(item)}`}
                   className="mt-0.5 size-6 shrink-0 accent-terracotta"
                   checked={selected.has(item.id)}
                   onChange={() => toggle(item.id)}
@@ -106,7 +106,10 @@ export function QueueList({ items, currentId, onShow, selected, onSelectedChange
                 disabled={busy}
                 className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 text-left disabled:cursor-default"
               >
-                <span className="text-md font-medium text-fg">{name}</span>
+                <span className="flex items-center gap-1.5 text-md font-medium text-fg">
+                  {agentActionOf(item) && <AgentMark className="size-3" />}
+                  {requesterName(item)}
+                </span>
                 <span className="text-sm text-fg-muted">{subjectOf(item)}</span>
                 <span className="flex items-center gap-1.5 text-xs text-fg-muted">
                   <Clock3 aria-hidden className={cn("size-3.5", due.overdue ? "text-vermilion" : "text-fg-muted")} />

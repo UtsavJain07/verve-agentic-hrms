@@ -57,6 +57,8 @@ const ENTITY_LABELS = {
   salary_structure: "Salary structure",
   scorecard: "Scorecard",
   user: "User",
+  agent_action: "Vera action",
+  agent_run: "Vera run",
 } as const satisfies Record<string, string>;
 
 /** The kinds of things the API writes events about, for the filter. */
@@ -250,6 +252,21 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
       "user.password_set",
       "user.sessions_revoked",
       "user.updated",
+    ],
+  },
+  {
+    label: "Vera",
+    actions: [
+      "agent_action.approved",
+      "agent_action.edited",
+      "agent_action.executed",
+      "agent_action.expired",
+      "agent_action.failed",
+      "agent_action.rejected",
+      "agent_run.cancelled",
+      "agent_run.interrupted",
+      "agent_run.replayed",
+      "agent_run.resumed",
     ],
   },
 ];

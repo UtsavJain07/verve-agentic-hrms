@@ -1,0 +1,102 @@
+/*
+ * Vera's graph. React Flow draws plain elements with react-flow__* classes
+ * and reads a few --xy-* variables; these map them to Verve's tokens so both
+ * themes follow. A step's state shows in its border, its mark and (for the
+ * full graph) in words; colour never carries it alone.
+ */
+
+.canvas {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--grout-strong);
+  --xy-edge-stroke-width: 1.5;
+}
+
+/* The graph is a picture of the run, not a workspace: no grab cursor, no selection. */
+.canvas :global(.react-flow__pane),
+.canvas :global(.react-flow__node) {
+  cursor: default;
+}
+
+.canvas :global(.react-flow__edge.taken .react-flow__edge-path) {
+  stroke: var(--jade);
+  stroke-width: 2;
+}
+
+.canvas :global(.react-flow__edge.active .react-flow__edge-path) {
+  stroke: var(--terracotta);
+  stroke-width: 2;
+}
+
+.step {
+  border-color: var(--grout-strong);
+  background: var(--surface-2);
+  transition:
+    border-color var(--transition-duration-ui) ease-out,
+    box-shadow var(--transition-duration-ui) ease-out;
+}
+
+.step[data-state="running"] {
+  border-color: var(--terracotta);
+  animation: step-pulse 1.4s ease-in-out infinite;
+}
+
+.step[data-state="waiting"] {
+  border-color: var(--marigold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--marigold) 25%, transparent);
+}
+
+.step[data-state="done"] {
+  border-color: color-mix(in srgb, var(--jade) 70%, transparent);
+}
+
+.step[data-state="failed"] {
+  border-color: var(--vermilion);
+}
+
+.step[data-state="skipped"] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.mark {
+  color: var(--text-muted);
+}
+
+.step[data-state="running"] .mark {
+  color: var(--terracotta);
+}
+
+.step[data-state="waiting"] .mark {
+  color: var(--marigold);
+}
+
+.step[data-state="done"] .mark {
+  color: var(--jade);
+}
+
+.step[data-state="failed"] .mark {
+  color: var(--vermilion);
+}
+
+@keyframes step-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--terracotta) 0%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--terracotta) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step {
+    transition: none;
+  }
+
+  /* A running step still stands out, without the pulse. */
+  .step[data-state="running"] {
+    animation: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--terracotta) 30%, transparent);
+  }
+}

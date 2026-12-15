@@ -7,9 +7,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * The approvals inbox for people who lead a team, HR and admins. The heading
- * is part of the prerendered page; the inbox runs in the browser, where it
- * also checks the viewer's role.
+ * The approvals inbox, for everyone signed in: people who decide find their
+ * team's requests here, and everyone finds what Vera proposed for them. The
+ * heading is part of the prerendered page; the inbox runs in the browser.
  */
 export default function ApprovalsPage() {
   return (

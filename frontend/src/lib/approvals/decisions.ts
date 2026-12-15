@@ -1,6 +1,8 @@
 import type { Approval, ApprovalsPage, BulkDecisionResult, BulkItemResult } from "@/lib/api/types";
 import { describeFailure, describeProblem, isProblemOf } from "@/lib/problem-messages";
 
+import { agentActionOf, conversationHref, type WithAgentAction } from "./subjects";
+
 /*
  * What happens to the inbox around a decision: which card shows next, how a
  * decided card stays in place until its stamp has been seen, and what a
@@ -45,27 +47,58 @@ export function nextAfter(items: Approval[], leavingId: string): string | null {
  * What a failed decision means. "stale": the request changed, so the card is
  * reloaded and decided again. "gone": it is no longer this person's to
  * decide, so it leaves the inbox. "failed": anything else; nothing changed.
+ * A link, when there is one, is where to look next.
  */
 export interface DecisionFailure {
   kind: "stale" | "gone" | "failed";
   message: string;
+  link?: { href: string; label: string };
 }
 
-export function decisionFailure(error: unknown, requester: string): DecisionFailure {
+/** `what` names the request: "Priya Nair's request", "Vera's proposal". */
+function failureOf(error: unknown, what: string): DecisionFailure {
   if (isProblemOf(error, "precondition-failed")) {
     return {
       kind: "stale",
-      message: `${requester}'s request changed while you were reading it. The card now shows the latest version: check it and decide again.`,
+      message: `${what} changed while you were reading it. The card now shows the latest version: check it and decide again.`,
     };
   }
   if (isProblemOf(error, "approval-decided") || isProblemOf(error, "not-found")) {
-    return { kind: "gone", message: `${requester}'s request was already decided or withdrawn, so it has left your inbox.` };
+    return { kind: "gone", message: `${what} was already decided or withdrawn, so it has left your inbox.` };
   }
   if (isProblemOf(error, "approval-not-yours")) {
-    return { kind: "gone", message: `${requester}'s request is no longer yours to decide, so it has left your inbox.` };
+    return { kind: "gone", message: `${what} is no longer yours to decide, so it has left your inbox.` };
   }
   const { title, detail } = describeFailure(error);
   return { kind: "failed", message: `${title}. ${detail}` };
+}
+
+export function decisionFailure(error: unknown, requester: string): DecisionFailure {
+  return failureOf(error, `${requester}'s request`);
+}
+
+/**
+ * What a failed decision on one of Vera's proposals means: as for any
+ * request, except that what it would do may have changed since Vera prepared
+ * it (a teammate's new absence, a balance used meanwhile). Then nothing was
+ * done, and the asker checks the new version in the conversation, where it
+ * can also be edited.
+ */
+export function proposalFailure(error: unknown, conversationHref: string): DecisionFailure {
+  if (isProblemOf(error, "preview-changed")) {
+    return {
+      kind: "stale",
+      message: "Something changed since Vera prepared this, so nothing was done. Check it again in the conversation.",
+      link: { href: conversationHref, label: "Open the conversation" },
+    };
+  }
+  return failureOf(error, "Vera's proposal");
+}
+
+/** Why deciding `approval` failed, worded for what it is: someone's request, or a proposal of Vera's. */
+export function failureFor(error: unknown, approval: Pick<Approval, "kind" | "requested_by"> & WithAgentAction): DecisionFailure {
+  const proposal = agentActionOf(approval);
+  return proposal ? proposalFailure(error, conversationHref(proposal.thread_id)) : decisionFailure(error, approval.requested_by.name);
 }
 
 function requests(count: number): string {

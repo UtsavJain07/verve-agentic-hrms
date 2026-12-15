@@ -9,15 +9,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TextAreaField } from "@/components/ui/text-area-field";
+import { AgentMark } from "@/components/verve/agent-mark";
 import { Stamp, type StampMark } from "@/components/verve/stamp";
 import { TileAvatar } from "@/components/verve/tile-avatar";
 import type { Approval, ApprovalDetail, Decision } from "@/lib/api/types";
-import { dueText, reasonOf, subjectOf } from "@/lib/approvals/format";
+import { PROPOSED_BY_VERA, deadlineText, reasonOf, subjectOf } from "@/lib/approvals/format";
 import { approvalDetailOptions } from "@/lib/approvals/queries";
-import { bankChangeSubjectOf, requisitionSubjectOf } from "@/lib/approvals/subjects";
+import { agentActionOf, agentActionSubjectOf, bankChangeSubjectOf, requisitionSubjectOf } from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { firstNameOf } from "@/lib/people/names";
 
+import { AgentActionBrief } from "./agent-action-brief";
 import { BankChangeBrief } from "./bank-change-brief";
 import { ImpactBrief } from "./impact-brief";
 import { PayrollCardBrief } from "./payroll-card-brief";
@@ -56,11 +58,16 @@ interface ApprovalCardProps {
   stamp: StampMark | null;
 }
 
-/** The request on top of the stack: who asks for what, what it would mean, and the decision. */
+/**
+ * The request on top of the stack: who asks for what, what it would mean, and
+ * the decision. A proposal of Vera's is the asker's own: Vera stands where the
+ * requester would, and its preview is the brief.
+ */
 export function ApprovalCard({ approval, position, note, onNoteChange, onDecide, pending, stamp }: ApprovalCardProps) {
   const detail = useQuery(approvalDetailOptions(approval.id));
-  const due = dueText(approval.due_at, useMinuteClock());
+  const due = deadlineText(approval, useMinuteClock());
   const requester = approval.requested_by;
+  const proposal = agentActionOf(approval);
   const reason = reasonOf(approval);
   const locked = pending !== null || stamp !== null;
   const headingId = `approval-${approval.id}`;
@@ -78,17 +85,31 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
       className="glaze relative z-10 flex flex-col gap-5 rounded-card p-5 sm:p-6"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <TileAvatar name={requester.name} color={requester.tile_color} />
-          <div className="flex min-w-0 flex-col">
-            <h2 id={headingId} className="text-lg text-fg">
-              {requester.name}
-            </h2>
-            <p className="text-sm text-fg-muted">
-              {requester.title}, {requester.department.name}
-            </p>
+        {proposal ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-tile border border-lapis/40 bg-lapis/12">
+              <AgentMark className="size-4" />
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <h2 id={headingId} className="text-lg text-fg">
+                {PROPOSED_BY_VERA}
+              </h2>
+              <p className="text-sm text-fg-muted">Only you can decide it.</p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex min-w-0 items-center gap-3">
+            <TileAvatar name={requester.name} color={requester.tile_color} />
+            <div className="flex min-w-0 flex-col">
+              <h2 id={headingId} className="text-lg text-fg">
+                {requester.name}
+              </h2>
+              <p className="text-sm text-fg-muted">
+                {requester.title}, {requester.department.name}
+              </p>
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <span className="text-sm text-fg-muted">{position}</span>
           <Badge tone={due.overdue ? "danger" : "neutral"}>
@@ -108,8 +129,8 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
       <BriefOf approval={approval} detail={detail} />
 
       <TextAreaField
-        label={`Note to ${firstNameOf(requester.name, requester.preferred_name)} (optional)`}
-        hint="Sent with your decision."
+        label={proposal ? "Note (optional)" : `Note to ${firstNameOf(requester.name, requester.preferred_name)} (optional)`}
+        hint={proposal ? "Kept with your decision." : "Sent with your decision."}
         rows={2}
         maxLength={NOTE_MAX}
         value={note}
@@ -134,13 +155,17 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
 }
 
 /**
- * What the request would mean: a payroll run's people, preparers and open
- * anomalies (with HR's totals), a bank change's new account, a job opening's
- * role and openings, or a leave's impact brief once it has loaded.
- * Corrections to attendance have none.
+ * What the request would mean: what Vera's proposal would change, a payroll
+ * run's people, preparers and open anomalies (with HR's totals), a bank
+ * change's new account, a job opening's role and openings, or a leave's
+ * impact brief once it has loaded. Corrections to attendance have none.
  */
 function BriefOf({ approval, detail }: { approval: Approval; detail: UseQueryResult<ApprovalDetail> }) {
   const { payroll_run: payrollRun, bank_change: bankChange, requisition } = approval;
+  const proposal = agentActionOf(approval);
+  if (proposal) {
+    return <AgentActionBrief subject={agentActionSubjectOf(proposal)} />;
+  }
   if (payrollRun) {
     return <PayrollCardBrief approval={{ ...approval, payroll_run: payrollRun }} />;
   }
