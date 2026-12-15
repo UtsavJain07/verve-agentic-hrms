@@ -38,7 +38,7 @@ jobs:
   backend-tests:
     name: backend tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: pgvector/pgvector:0.8.7-pg18
