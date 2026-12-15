@@ -29,6 +29,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:${PYTHON_VERSION}-slim AS runtime
 ARG APP_COMMIT=unknown
+# All rights reserved: the image says so itself, whoever builds it (see LICENSE).
+LABEL org.opencontainers.image.licenses="LicenseRef-Proprietary"
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -38,6 +40,7 @@ RUN groupadd --system --gid 10001 verve \
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=build /app/backend /app/backend
+COPY LICENSE /app/LICENSE
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \

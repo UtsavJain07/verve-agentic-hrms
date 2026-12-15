@@ -18,6 +18,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
 FROM node:${NODE_VERSION}-alpine AS runtime
+# All rights reserved: the image says so itself, whoever builds it (see LICENSE).
+LABEL org.opencontainers.image.licenses="LicenseRef-Proprietary"
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
@@ -27,6 +29,7 @@ WORKDIR /app
 COPY --from=build --chown=10001:10001 /app/.next/standalone ./
 COPY --from=build --chown=10001:10001 /app/.next/static ./.next/static
 COPY --from=build --chown=10001:10001 /app/public ./public
+COPY LICENSE /app/LICENSE
 USER 10001:10001
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=5 \
