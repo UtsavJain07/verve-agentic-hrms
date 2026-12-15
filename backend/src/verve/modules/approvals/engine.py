@@ -8,7 +8,8 @@ For leave and attendance corrections the approver is the person's manager. When 
 manager, or the manager is on approved leave that day (or cannot approve: no active user with a
 role that approves leave), it is the manager's manager (skip level); when that fails too, HR
 decides as a group. Payroll runs and bank-account changes always go to HR as a group. Nobody
-ever decides their own request.
+ever decides their own request, but for the actions the assistant proposes for a person, which
+that person alone confirms (rule `requester`).
 """
 
 import uuid
@@ -36,6 +37,8 @@ from verve.modules.org.models import Employee, EmployeeStatus
 
 # A decision is expected within two days; reminders start one day before that.
 APPROVAL_SLA: Final = timedelta(hours=48)
+# The assistant's proposals wait a day for their asker, then expire.
+AGENT_ACTION_SLA: Final = timedelta(hours=24)
 APPROVER_ROLES: Final = tuple(
     role for role in Role if Permission.LEAVE_APPROVE in permissions_for(role)
 )
@@ -135,31 +138,40 @@ async def open_approval(
 ) -> Approval:
     """Open a pending approval for a request, choosing its approver as of today.
 
+    An action the assistant proposed (`SubjectType.AGENT_ACTION`, rule `requester`) waits for
+    its asker's own confirmation for a day; every other request for its approver's, two days.
+
     Args:
         session: The session of the request.
         subject_type: What is decided.
         subject_id: The request's id.
         employee: The person the request is for, or who asked for it.
-        rule: `ApproverRule.HR` to leave the decision to HR as a group; by default the
-            approver is chosen from the reporting line.
+        rule: `ApproverRule.HR` to leave the decision to HR as a group, `ApproverRule.REQUESTER`
+            for a proposed action; by default the approver is chosen from the reporting line.
 
     Returns:
         The new approval.
 
     Raises:
-        ValueError: If `rule` names someone other than HR, which only the reporting line can.
+        ValueError: If `rule` names the reporting line directly, or a proposed action and the
+            rule `requester` do not go together.
     """
     clock = session_clock(session)
+    proposed = subject_type is SubjectType.AGENT_ACTION
+    if proposed != (rule is ApproverRule.REQUESTER):
+        raise ValueError("Only a proposed action, and every proposed action, is the requester's.")
     if rule is None:
         resolution = await resolve_approver(session, employee, clock.today())
     elif rule is ApproverRule.HR:
         resolution = Resolution(ApproverRule.HR, None)
+    elif rule is ApproverRule.REQUESTER:
+        resolution = Resolution(ApproverRule.REQUESTER, employee.id)
     else:
         raise ValueError(f"An approval cannot be opened for {rule} directly.")
     approval = Approval(
         subject_type=subject_type,
         subject_id=subject_id,
-        kind=ApprovalKind.BUSINESS,
+        kind=ApprovalKind.AGENT_ACTION if proposed else ApprovalKind.BUSINESS,
         requested_by=employee.id,
         approver_rule=resolution.rule,
         approver_id=resolution.approver_id,
@@ -167,7 +179,7 @@ async def open_approval(
         decision_note=None,
         decided_by=None,
         decided_at=None,
-        due_at=clock.now() + APPROVAL_SLA,
+        due_at=clock.now() + (AGENT_ACTION_SLA if proposed else APPROVAL_SLA),
         reminded_on=None,
     )
     # Approvals are written only by the services, never directly by a user's role.

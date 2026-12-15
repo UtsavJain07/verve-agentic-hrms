@@ -1,4 +1,4 @@
-"""The approvals table (migration 0008)."""
+"""The approvals table (migration 0008, widened for the assistant's proposals by 0024)."""
 
 import uuid
 from datetime import date, datetime
@@ -18,12 +18,15 @@ class SubjectType(StrEnum):
     PAYROLL_RUN = "payroll_run"
     BANK_CHANGE = "bank_change"
     REQUISITION = "requisition"
+    # An action the assistant proposed; its asker confirms it (`ApprovalKind.AGENT_ACTION`).
+    AGENT_ACTION = "agent_action"
 
 
 class ApprovalKind(StrEnum):
-    """Who asked: a person's business request (later, also actions proposed by the assistant)."""
+    """Who asked: a person's business request, or an action the assistant proposed for them."""
 
     BUSINESS = "business"
+    AGENT_ACTION = "agent_action"
 
 
 class ApproverRule(StrEnum):
@@ -32,6 +35,8 @@ class ApproverRule(StrEnum):
     MANAGER = "manager"
     SKIP_LEVEL = "skip_level"
     HR = "hr"
+    # The asker confirms an action the assistant proposed for them.
+    REQUESTER = "requester"
 
 
 class ApprovalStatus(StrEnum):

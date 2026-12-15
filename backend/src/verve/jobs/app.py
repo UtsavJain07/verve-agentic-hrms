@@ -85,7 +85,10 @@ SCHEDULES: Final = (
     Schedule("verve.apply_exits", "50 18 * * *", schedules.exits),
     # Hourly: reminders, at most one per approval per day.
     Schedule("verve.remind_approvals", "5 * * * *", schedules.remind),
-    # Daily at 03:00 IST: old idempotency keys, events and finished jobs, and orphan files.
+    # Hourly: the assistant's proposals nobody decided within a day expire, and their runs end.
+    Schedule("verve.agent_expire", "15 * * * *", schedules.expire_agent_actions),
+    # Daily at 03:00 IST: old idempotency keys, events and finished jobs, orphan files, and
+    # assistant conversations untouched for longer than their retention.
     Schedule("verve.prune", "30 21 * * *", schedules.prune),
     # Every five minutes: scheduled announcements that are due.
     Schedule("verve.publish_announcements", "*/5 * * * *", schedules.publish_announcements),

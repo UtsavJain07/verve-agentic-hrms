@@ -9,7 +9,8 @@ longer pending).
 Who decides depends on the subject. Leave and attendance corrections: the named approver, or HR
 and admins. Payroll runs: HR, but never whoever computed or submitted the run (four eyes).
 Bank-account changes and job openings (requisitions): HR. Admins decide none of these, and
-nobody decides their own request.
+nobody decides their own request, except an action the assistant proposed for them: its asker
+alone confirms it, and its decision locks the run first, then the approval, then the action.
 """
 
 import uuid
@@ -21,12 +22,12 @@ from typing import Any, Final
 from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from verve.ai.copilot.models import AgentActionRow, AgentRunRow
 from verve.core.clock import COMPANY_TZ
 from verve.core.context import RequestContext
 from verve.core.db import session_clock, transaction
 from verve.core.errors import (
     PROBLEM_TYPE_PREFIX,
-    Conflict,
     DomainError,
     Forbidden,
     NotFound,
@@ -36,10 +37,24 @@ from verve.core.etag import check_version
 from verve.core.pagination import decode_cursor, key_uuid, page_of
 from verve.core.rls import system_role
 from verve.core.security import Principal, Role
+from verve.modules.approvals.agent_actions import (
+    AgentActionChecks,
+    lock_run_of,
+    settle_agent_action,
+)
+from verve.modules.approvals.errors import ApprovalDecided, ApprovalNotYours
 from verve.modules.approvals.impact import impact_brief
 from verve.modules.approvals.models import Approval as ApprovalRow
-from verve.modules.approvals.models import ApprovalStatus, ApproverRule, Decision, SubjectType
+from verve.modules.approvals.models import (
+    ApprovalKind,
+    ApprovalStatus,
+    ApproverRule,
+    Decision,
+    SubjectType,
+)
 from verve.modules.approvals.schemas import (
+    AgentActionPreview,
+    AgentActionSubject,
     Approval,
     ApprovalDetail,
     BankChangeSubject,
@@ -87,19 +102,7 @@ DECIDED_TOPIC: Final = {
 # Subjects only HR decides, as a group; admins decide none of them.
 HR_SUBJECTS: Final = (SubjectType.PAYROLL_RUN, SubjectType.BANK_CHANGE, SubjectType.REQUISITION)
 
-
-class ApprovalNotYours(Forbidden):
-    """The caller may not decide this approval (403)."""
-
-    slug = "approval-not-yours"
-    title = "Not your approval"
-
-
-class ApprovalDecided(Conflict):
-    """The approval was already decided, cancelled or expired (409)."""
-
-    slug = "approval-decided"
-    title = "Approval already decided"
+__all__ = ["ApprovalDecided", "ApprovalNotYours"]
 
 
 # Reading
@@ -198,14 +201,17 @@ async def _visible(session: AsyncSession, approval_id: uuid.UUID) -> ApprovalRow
 
 
 async def may_decide(session: AsyncSession, principal: Principal, approval: ApprovalRow) -> bool:
-    """Whether the caller may decide an approval; never their own request.
+    """Whether the caller may decide an approval; never their own request, but one exception.
 
     Leave and attendance corrections: the named approver, or HR and admins. A payroll run: HR
-    who neither computed nor submitted it. A bank-account change or a job opening: HR.
+    who neither computed nor submitted it. A bank-account change or a job opening: HR. An action
+    the assistant proposed: its asker, and nobody else (the one request a person decides).
     """
-    if approval.requested_by == principal.employee_id:
-        return False
     match approval.subject_type:
+        case SubjectType.AGENT_ACTION:
+            return approval.requested_by == principal.employee_id
+        case _ if approval.requested_by == principal.employee_id:
+            return False
         case SubjectType.PAYROLL_RUN:
             # Only HR sees a run in review, so for anyone else there is nothing to decide.
             run = await session.get(PayrollRun, approval.subject_id)
@@ -221,6 +227,8 @@ async def may_decide(session: AsyncSession, principal: Principal, approval: Appr
 
 def _refusal(principal: Principal, approval: ApprovalRow) -> Forbidden:
     """Return the problem that says why the caller may not decide an approval."""
+    if approval.subject_type is SubjectType.AGENT_ACTION:
+        return ApprovalNotYours("Only the person it was proposed for decides a proposed action.")
     if approval.subject_type in HR_SUBJECTS and principal.role is not Role.HR:
         return ApprovalNotYours(
             "Only HR decides payroll runs, bank-account changes and job openings."
@@ -246,6 +254,7 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
     runs = await _payroll_subjects(session, _subjects_of(rows, SubjectType.PAYROLL_RUN))
     changes = await _bank_subjects(session, _subjects_of(rows, SubjectType.BANK_CHANGE))
     openings = await requisition_subjects(session, _subjects_of(rows, SubjectType.REQUISITION))
+    proposals = await _agent_action_subjects(session, rows)
     return [
         Approval(
             id=row.id,
@@ -266,6 +275,7 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
             payroll_run=runs.get(row.subject_id),
             bank_change=changes.get(row.subject_id),
             requisition=openings.get(row.subject_id),
+            agent_action=proposals.get(row.id),
             version=row.version,
         )
         for row in rows
@@ -353,6 +363,41 @@ def _preparers(run: PayrollRun) -> tuple[uuid.UUID | None, uuid.UUID | None]:
     return run.computed_by, run.submitted_by
 
 
+async def _agent_action_subjects(
+    session: AsyncSession, rows: Sequence[ApprovalRow]
+) -> dict[uuid.UUID, AgentActionSubject]:
+    """The proposed actions approvals confirm, by approval; due when the proposal expires.
+
+    A conversation deleted with its runs takes their actions along, and leaves their approvals
+    without a subject: those have none here.
+    """
+    approvals = {
+        row.subject_id: row for row in rows if row.subject_type is SubjectType.AGENT_ACTION
+    }
+    if not approvals:
+        return {}
+    found = await session.execute(
+        select(AgentActionRow, AgentRunRow.thread_id)
+        .join(AgentRunRow, AgentRunRow.id == AgentActionRow.run_id)
+        .where(AgentActionRow.id.in_(approvals))
+    )
+    return {
+        approvals[action.id].id: AgentActionSubject.model_validate(
+            {
+                "tool": action.tool,
+                "summary": action.summary,
+                "preview": AgentActionPreview.model_validate(action.preview),
+                "preview_sha256": action.preview_sha256,
+                "risk": action.risk,
+                "run_id": action.run_id,
+                "thread_id": thread_id,
+                "expires_at": approvals[action.id].due_at,
+            }
+        )
+        for action, thread_id in found
+    }
+
+
 async def _bank_subjects(
     session: AsyncSession, ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, BankChangeSubject]:
@@ -374,7 +419,7 @@ async def _bank_subjects(
 # Deciding
 
 
-async def decide(  # noqa: PLR0913 - the decision, its version and the loaded payroll rules
+async def decide(  # noqa: PLR0913 - the decision, its version, the rules and the checks
     session: AsyncSession,
     principal: Principal,
     approval_id: uuid.UUID,
@@ -382,6 +427,7 @@ async def decide(  # noqa: PLR0913 - the decision, its version and the loaded pa
     expected_versions: frozenset[int],
     *,
     rules: RulesBook,
+    checks: AgentActionChecks | None = None,
 ) -> Approval:
     """Approve or reject a request, and apply the decision to it.
 
@@ -392,6 +438,8 @@ async def decide(  # noqa: PLR0913 - the decision, its version and the loaded pa
         body: The decision and its note.
         expected_versions: The versions the caller read (`If-Match`).
         rules: The payroll rules loaded at startup; finalizing a run checks its rules version.
+        checks: The assistant's checks of a proposed action, run before anything is locked
+            (an overdue proposal expires, a changed preview is sent to the chat's card).
 
     Raises:
         NotFound: If the caller may not see the approval.
@@ -402,20 +450,30 @@ async def decide(  # noqa: PLR0913 - the decision, its version and the loaded pa
         PreconditionFailed: If it changed since the caller read it.
         InsufficientBalance: If the balance no longer covers approved leave.
         RulesChanged: If a run was computed under other rules than those loaded.
+        PreviewChanged: If a proposed action's preview changed since it was shown.
     """
     approval = await _visible(session, approval_id)
     if not await may_decide(session, principal, approval):
         raise _refusal(principal, approval)
-    if approval.subject_type is SubjectType.LEAVE_REQUEST:
-        await lock_balance(session, approval.requested_by)
-    elif approval.subject_type is SubjectType.PAYROLL_RUN:
-        await lock_run(session, approval.subject_id)
+    approved = body.decision is Decision.APPROVE
+    match approval.subject_type:
+        case SubjectType.LEAVE_REQUEST:
+            await lock_balance(session, approval.requested_by)
+        case SubjectType.PAYROLL_RUN:
+            await lock_run(session, approval.subject_id)
+        case SubjectType.AGENT_ACTION:
+            if checks is not None and approval.status is ApprovalStatus.PENDING:
+                await checks.before_inbox_decision(
+                    principal, approval.subject_id, approved=approved
+                )
+            await lock_run_of(session, approval.subject_id)
+        case _:
+            pass
     async with system_role(session):
         await session.refresh(approval, with_for_update=True)
     if approval.status is not ApprovalStatus.PENDING:
         raise ApprovalDecided(f"This approval is already {approval.status}.")
     check_version(expected_versions, approval.version)
-    approved = body.decision is Decision.APPROVE
     payload = await _settle(
         session, principal, approval, approved=approved, note=body.note, rules=rules
     )
@@ -432,12 +490,14 @@ async def decide(  # noqa: PLR0913 - the decision, its version and the loaded pa
         before={"status": ApprovalStatus.PENDING},
         after={"status": approval.status, "note": body.note},
     )
-    await record_event(
-        session,
-        DECIDED_TOPIC[approval.subject_type],
-        Aggregate(approval.subject_type, approval.subject_id),
-        payload | {"approval_id": approval.id},
-    )
+    # A proposed action's decision is the asker's own and tells nobody (no topic of its own).
+    if (topic := DECIDED_TOPIC.get(approval.subject_type)) is not None:
+        await record_event(
+            session,
+            topic,
+            Aggregate(approval.subject_type, approval.subject_id),
+            payload | {"approval_id": approval.id},
+        )
     return (await to_approvals(session, [approval]))[0]
 
 
@@ -464,15 +524,20 @@ async def _settle(  # noqa: PLR0913 - the approval, its decider and the decision
             return await settle_bank_change(session, subject, approved=approved, note=note)
         case SubjectType.REQUISITION:
             return await settle_requisition(session, subject, approved=approved, note=note)
+        case SubjectType.AGENT_ACTION:
+            return await settle_agent_action(
+                session, subject, approved=approved, note=note, principal=principal
+            )
 
 
-async def decide_many(
+async def decide_many(  # noqa: PLR0913 - the decisions, who takes them, the rules and the checks
     sessions: async_sessionmaker[AsyncSession],
     context: RequestContext,
     principal: Principal,
     body: BulkDecisionRequest,
     *,
     rules: RulesBook,
+    checks: AgentActionChecks | None = None,
 ) -> BulkDecisionResult:
     """Take the same decision on several approvals, each in its own transaction.
 
@@ -485,7 +550,13 @@ async def decide_many(
         try:
             async with transaction(sessions, context) as session:
                 approval = await decide(
-                    session, principal, item.id, decision, frozenset({item.version}), rules=rules
+                    session,
+                    principal,
+                    item.id,
+                    decision,
+                    frozenset({item.version}),
+                    rules=rules,
+                    checks=checks,
                 )
         except Exception as exc:  # noqa: BLE001 - each failure becomes that item's result
             results.append(_failure(item.id, exc))
@@ -529,6 +600,8 @@ async def remind_approvals(session: AsyncSession, now: datetime) -> int:
         await session.execute(
             update(ApprovalRow)
             .where(
+                # A proposed action expires instead (`expire_actions`); nobody is reminded.
+                ApprovalRow.kind == ApprovalKind.BUSINESS,
                 ApprovalRow.status == ApprovalStatus.PENDING,
                 ApprovalRow.due_at <= now + REMIND_BEFORE,
                 or_(ApprovalRow.reminded_on.is_(None), ApprovalRow.reminded_on < today),

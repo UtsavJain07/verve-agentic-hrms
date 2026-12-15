@@ -128,6 +128,13 @@ def test_announcements_are_published_every_five_minutes() -> None:
     assert publisher.run is schedules.publish_announcements
 
 
+def test_undecided_assistant_proposals_expire_every_hour() -> None:
+    (expiry,) = [s for s in SCHEDULES if s.name == "verve.agent_expire"]
+
+    assert expiry.cron == "15 * * * *"
+    assert expiry.run is schedules.expire_agent_actions
+
+
 def test_overdue_onboarding_tasks_are_reminded_every_morning() -> None:
     (reminder,) = [s for s in SCHEDULES if s.name == "verve.remind_onboarding"]
 
@@ -325,6 +332,27 @@ async def test_the_reminder_reminds_what_is_overdue_at_its_scheduled_time(
     assert seen == [((deps, "remind_onboarding"), JUST_AFTER_MIDNIGHT)]
 
 
+async def test_the_expiry_ends_the_proposals_undecided_at_its_scheduled_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def expire_actions(session: Any, when: datetime) -> int:
+        seen.append((session, when))
+        return 2
+
+    @contextlib.asynccontextmanager
+    async def system(deps: Any, reason: str) -> Any:
+        yield (deps, reason)
+
+    monkeypatch.setattr(schedules, "expire_actions", expire_actions)
+    monkeypatch.setattr(schedules, "_system", system)
+    deps: Any = object()
+
+    assert await schedules.expire_agent_actions(deps, JUST_AFTER_MIDNIGHT) == 2
+    assert seen == [((deps, "agent_expire"), JUST_AFTER_MIDNIGHT)]
+
+
 class Deleted:
     """The result of a statement that deleted some rows."""
 
@@ -339,7 +367,7 @@ class Deleting:
         return Deleted(1)
 
 
-async def test_the_prune_also_removes_files_nothing_has_pointed_to_for_a_day(
+async def test_the_prune_also_removes_orphan_files_and_untouched_conversations(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen: list[Any] = []
@@ -352,18 +380,27 @@ async def test_the_prune_also_removes_files_nothing_has_pointed_to_for_a_day(
     async def prune_published(used: Any, cutoff: datetime) -> int:  # noqa: ARG001
         return 2
 
+    async def prune_threads(used: Any, before: datetime) -> int:
+        seen.append(("threads", used, before))
+        return 3
+
     @contextlib.asynccontextmanager
     async def system(deps: Any, reason: str) -> Any:  # noqa: ARG001
         yield session
 
     monkeypatch.setattr(PostgresStorage, "prune_orphans", prune_orphans)
     monkeypatch.setattr(schedules, "prune_published", prune_published)
+    monkeypatch.setattr(schedules, "prune_threads", prune_threads)
     monkeypatch.setattr(schedules, "_system", system)
+    deps: Any = type("Deps", (), {"thread_retention": timedelta(days=30)})()
 
-    pruned = await schedules.prune(object(), JUST_AFTER_MIDNIGHT)  # type: ignore[arg-type]
+    pruned = await schedules.prune(deps, JUST_AFTER_MIDNIGHT)
 
-    assert pruned == Pruned(idempotency_keys=1, events=2, jobs=1, files=4, llm_calls=1)
-    assert seen == [(PostgresStorage, session, JUST_AFTER_MIDNIGHT - timedelta(days=1))]
+    assert pruned == Pruned(idempotency_keys=1, events=2, jobs=1, files=4, llm_calls=1, threads=3)
+    assert seen == [
+        (PostgresStorage, session, JUST_AFTER_MIDNIGHT - timedelta(days=1)),
+        ("threads", session, JUST_AFTER_MIDNIGHT - timedelta(days=30)),
+    ]
 
 
 async def test_stalled_jobs_are_put_back_in_the_queue_due_at_the_databases_time() -> None:
@@ -535,6 +572,8 @@ def test_job_dependencies_are_found_in_the_job_context(tmp_path: Path) -> None:
     context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
 
     assert jobs_app.deps_of(context) is deps
+    # Conversations are kept 90 days unless the worker's settings say otherwise.
+    assert deps.thread_retention == timedelta(days=90)
 
 
 class StartedQueue:
@@ -587,13 +626,14 @@ async def test_the_worker_hands_its_jobs_a_gateway_and_closes_it_when_it_stops(
     monkeypatch.setattr(worker_module, "make_job_app", job_app)
     monkeypatch.setattr(worker_module, "refuse_unsafe_roles", safe_roles)
     monkeypatch.setattr(worker_module, "Relay", IdleRelay)
-    settings = worker_settings()
+    settings = worker_settings(agent_thread_retention_days=30)
 
     await run_worker(settings)
 
     (options,) = queue.runs
     deps = options["additional_context"][DEPS_KEY]
     assert deps.gateway is gateway
+    assert deps.thread_retention == timedelta(days=30)
     ((used_settings, parts),) = built
     assert used_settings is settings
     assert parts["sessions"] is deps.sessions

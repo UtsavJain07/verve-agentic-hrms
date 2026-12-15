@@ -4,7 +4,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -134,6 +134,62 @@ class RequisitionSubject(BaseModel):
     hiring_manager_name: str
 
 
+class AgentActionPreviewRow(BaseModel):
+    """One value a proposed action changes.
+
+    Attributes:
+        label: What changes, such as `Balance`.
+        before: The value before, when there is one.
+        after: The value after.
+    """
+
+    label: str
+    before: str | None = None
+    after: str
+
+
+class AgentActionPreview(BaseModel):
+    """What a proposed action changes, as its asker reads it before deciding.
+
+    Attributes:
+        title: One line saying what the action does.
+        rows: The values it changes, before and after.
+        flags: Warnings, such as an overlap or a negative balance.
+        notes: Anything else worth knowing.
+    """
+
+    title: str
+    rows: list[AgentActionPreviewRow] = Field(default_factory=list)
+    flags: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class AgentActionSubject(BaseModel):
+    """The action an approval of kind `agent_action` decides: proposed by Vera at your request.
+
+    The preview is its brief; the asker decides it here or on the chat's card, never anyone else.
+
+    Attributes:
+        tool: The change it makes, such as `request_leave`.
+        summary: One line saying what it does.
+        preview: What it changes.
+        preview_sha256: The preview's digest.
+        risk: How much could go wrong.
+        run_id: The run that proposed it.
+        thread_id: The conversation it was proposed in.
+        expires_at: When it expires if nobody decides.
+    """
+
+    tool: str
+    summary: str
+    preview: AgentActionPreview
+    preview_sha256: str
+    risk: Literal["low", "medium", "high"]
+    run_id: uuid.UUID
+    thread_id: uuid.UUID
+    expires_at: Instant
+
+
 class Approval(BaseModel):
     """One approval in the inbox.
 
@@ -143,7 +199,8 @@ class Approval(BaseModel):
         subject_id: The request's id.
         kind: Whose request it is.
         requested_by: The person the request is for.
-        approver_rule: How the approver was chosen: `manager`, `skip_level` or `hr`.
+        approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or
+            `requester` for an action the assistant proposed (its asker confirms it).
         approver: The approver; `null` when HR decides as a group.
         status: Where it stands.
         decision_note: The decider's note.
@@ -156,6 +213,7 @@ class Approval(BaseModel):
         payroll_run: The run, for payroll approvals.
         bank_change: The change, for bank-account changes.
         requisition: The job opening, for requisition approvals.
+        agent_action: The proposed action, for approvals of kind `agent_action`.
         version: For `If-Match`.
     """
 
@@ -177,6 +235,7 @@ class Approval(BaseModel):
     payroll_run: PayrollRunSubject | None = None
     bank_change: BankChangeSubject | None = None
     requisition: RequisitionSubject | None = None
+    agent_action: AgentActionSubject | None = None
     version: int
 
 
@@ -232,7 +291,8 @@ class ApprovalDetail(Approval):
     """One approval with its impact brief (leave approvals only).
 
     Attributes:
-        impact: The impact brief; `null` for attendance corrections.
+        impact: The impact brief; `null` for every other subject (a proposed action's preview is
+            its brief).
     """
 
     impact: ImpactBrief | None = None

@@ -525,18 +525,35 @@ async def test_a_bulk_decision_reports_each_item_on_its_own(
     ) == [("pending",)]
 
 
-async def test_a_bulk_decision_needs_the_approving_permission(
+async def test_a_bulk_decision_decides_only_what_is_the_callers_to_decide(
     api: httpx.AsyncClient, as_: SignIn, company: Database
 ) -> None:
-    _, approval_id = request_and_approval(company.owner_url, "LV-0154")
+    # Anyone signed in may send one (the assistant's proposals wait for their askers), but
+    # Priya's own leave request is not theirs to decide, and a teammate's is not even visible.
+    _, own = request_and_approval(company.owner_url, "LV-0154")
+    _, teammates = request_and_approval(company.owner_url, "LV-0153")
 
     response = await api.post(
         "/api/v1/approvals/decide",
-        json={"items": [{"id": approval_id, "version": 1}], "decision": "approve"},
+        json={
+            "items": [{"id": own, "version": 1}, {"id": teammates, "version": 1}],
+            "decision": "approve",
+        },
         headers=as_(Persona.PRIYA),
     )
 
-    assert (response.status_code, response.json()["type"]) == (403, PROBLEM + "forbidden")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["succeeded"], body["failed"]) == (0, 2)
+    assert [(item["status"], item["problem_type"]) for item in body["results"]] == [
+        (403, PROBLEM + "approval-not-yours"),
+        (404, PROBLEM + "not-found"),
+    ]
+    assert fetch_all(
+        company.owner_url,
+        "SELECT DISTINCT status FROM app.approvals WHERE id IN (%s, %s)",
+        (own, teammates),
+    ) == [("pending",)]
 
 
 # Payroll runs and bank-account changes

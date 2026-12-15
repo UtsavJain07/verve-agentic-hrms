@@ -14,6 +14,8 @@ from typing import Final
 from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from verve.ai.copilot.actions import expire_actions
+from verve.ai.copilot.threads import prune_threads
 from verve.ai.llm.ledger import LlmCallRow
 from verve.core.clock import COMPANY_TZ
 from verve.core.context import system_context
@@ -57,6 +59,8 @@ class Pruned:
         jobs: Jobs that succeeded more than a week ago.
         files: Uploaded files older than a day that no record points to.
         llm_calls: Model calls logged more than 90 days ago.
+        threads: Assistant conversations untouched for longer than their retention, with their
+            runs, events, actions and checkpoints.
     """
 
     idempotency_keys: int
@@ -64,6 +68,7 @@ class Pruned:
     jobs: int
     files: int
     llm_calls: int
+    threads: int
 
 
 def local_date(when: datetime) -> date:
@@ -113,6 +118,12 @@ async def publish_announcements(deps: JobDeps, when: datetime) -> int:
         return await publish_due(session, when)
 
 
+async def expire_agent_actions(deps: JobDeps, when: datetime) -> int:
+    """Expire the assistant's proposals nobody decided in time, and end the runs waiting on them."""
+    async with _system(deps, "agent_expire") as session:
+        return await expire_actions(session, when)
+
+
 async def embed_knowledge(deps: JobDeps, when: datetime) -> int:
     """Embed the passages still without a vector; the job opens its own transactions."""
     return await ingest.embed_pending(deps, when)
@@ -125,7 +136,7 @@ async def supersede_knowledge(deps: JobDeps, when: datetime) -> int:
 
 
 async def prune(deps: JobDeps, when: datetime) -> Pruned:
-    """Delete old idempotency keys, events, finished jobs, orphan files and model-call rows."""
+    """Delete old keys, events, jobs, orphan files, model calls and untouched conversations."""
     async with _system(deps, "prune") as session:
         keys = await session.execute(
             delete(IdempotencyRecord).where(IdempotencyRecord.created_at < when - IDEMPOTENCY_TTL),
@@ -138,12 +149,14 @@ async def prune(deps: JobDeps, when: datetime) -> Pruned:
             delete(LlmCallRow).where(LlmCallRow.created_at < when - LLM_CALLS_KEPT),
             execution_options={"synchronize_session": False},
         )
+        threads = await prune_threads(session, when - deps.thread_retention)
         return Pruned(
             idempotency_keys=rows_changed(keys),
             events=events,
             jobs=rows_changed(jobs),
             files=files,
             llm_calls=rows_changed(calls),
+            threads=threads,
         )
 
 

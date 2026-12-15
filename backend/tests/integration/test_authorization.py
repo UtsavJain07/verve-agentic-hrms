@@ -87,8 +87,8 @@ REQUIRED: dict[str, Permission | None] = {
     "list_availability": P.DIRECTORY_READ,
     "list_approvals": None,
     "get_approval": None,
-    "decide_approval": P.LEAVE_APPROVE,
-    "decide_approvals": P.LEAVE_APPROVE,
+    "decide_approval": None,
+    "decide_approvals": None,
     "list_notifications": None,
     "read_notification": None,
     "read_all_notifications": None,
@@ -212,6 +212,21 @@ REQUIRED: dict[str, Permission | None] = {
     "download_version_file": None,
     "publish_document_version": P.KNOWLEDGE_MANAGE,
     "discard_document_version": P.KNOWLEDGE_MANAGE,
+    # The assistant: every signed-in person; its tools carry the permissions.
+    "start_thread": None,
+    "list_threads": None,
+    "get_thread": None,
+    "delete_thread": None,
+    "start_run": None,
+    "list_runs": None,
+    "get_run": None,
+    "stream_run_events": None,
+    "decide_run_actions": None,
+    "cancel_run": None,
+    "resume_run": None,
+    "replay_run": None,
+    "give_run_feedback": None,
+    "list_suggestions": None,
 }
 # A stream that ends almost at once, so a test that opens one does not wait ten minutes.
 SHORT_STREAM: Final = timedelta(milliseconds=50)
