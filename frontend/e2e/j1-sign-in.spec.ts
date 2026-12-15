@@ -9,24 +9,19 @@ import { chooseDemoPerson, expectAccessible, type Persona } from "./support";
  * on to the page they asked for.
  */
 
-/** Attendance and leave are everyone's; the approvals inbox belongs to the roles that decide. */
-const TIME_LINKS = ["Attendance", "Leave"];
-const TIME_LINKS_FOR_APPROVERS = [...TIME_LINKS, "Approvals"];
+/** Attendance, leave and the approvals inbox are everyone's: what Vera proposes waits in each person's own inbox. */
+const TIME_LINKS = ["Attendance", "Leave", "Approvals"];
 
-const ROLES: ReadonlyArray<{ persona: Persona; role: string; timeLinks: string[]; adminLinks: string[] }> = [
-  { persona: "priya", role: "Employee", timeLinks: TIME_LINKS, adminLinks: [] },
-  { persona: "arjun", role: "Manager", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: [] },
-  { persona: "meera", role: "HR", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: ["Audit log", "AI usage"] },
-  { persona: "rohan", role: "HR", timeLinks: TIME_LINKS_FOR_APPROVERS, adminLinks: ["Audit log", "AI usage"] },
-  {
-    persona: "kabir",
-    role: "Admin",
-    timeLinks: TIME_LINKS_FOR_APPROVERS,
-    adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"],
-  },
+const ROLES: ReadonlyArray<{ persona: Persona; role: string; adminLinks: string[] }> = [
+  { persona: "priya", role: "Employee", adminLinks: [] },
+  { persona: "arjun", role: "Manager", adminLinks: [] },
+  { persona: "meera", role: "HR", adminLinks: ["Audit log", "AI usage"] },
+  { persona: "rohan", role: "HR", adminLinks: ["Audit log", "AI usage"] },
+  { persona: "kabir", role: "Admin", adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"] },
 ];
 
-const WORKSPACE_LINKS = ["Command Center", "People", "Org chart", "Departments"];
+/** Vera, the AI copilot, is a page of its own for everyone, right below the Command Center. */
+const WORKSPACE_LINKS = ["Command Center", "Vera", "People", "Org chart", "Departments"];
 
 async function expectCommandCenterFor(page: Page, name: string) {
   await expect(page).toHaveURL(/\/app$/);
@@ -35,7 +30,7 @@ async function expectCommandCenterFor(page: Page, name: string) {
   await expect(page.getByRole("button", { name: new RegExp(`account menu for ${name}$`) })).toBeVisible();
 }
 
-for (const { persona, role, timeLinks, adminLinks } of ROLES) {
+for (const { persona, role, adminLinks } of ROLES) {
   test(`${persona} (${role}) signs in from the role picker and sees the ${role} navigation`, async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { level: 1, name: "Step in as anyone." })).toBeVisible();
@@ -46,7 +41,10 @@ for (const { persona, role, timeLinks, adminLinks } of ROLES) {
 
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("list", { name: "Workspace" }).getByRole("link")).toHaveText(WORKSPACE_LINKS);
-    await expect(nav.getByRole("list", { name: "Time and leave" }).getByRole("link")).toHaveText(timeLinks);
+    await expect(nav.getByRole("link", { name: "Vera", exact: true })).toHaveAttribute("href", "/app/vera");
+    await expect(nav.getByRole("list", { name: "Time and leave" }).getByRole("link")).toHaveText(TIME_LINKS);
+    // Nothing is left to arrive: the sidebar's "Arriving next" block is gone.
+    await expect(page.getByRole("list", { name: "Arriving next" })).toHaveCount(0);
     if (adminLinks.length === 0) {
       await expect(nav.getByRole("list", { name: "System" })).toBeVisible();
       await expect(nav.getByRole("list", { name: "Admin" })).toHaveCount(0);

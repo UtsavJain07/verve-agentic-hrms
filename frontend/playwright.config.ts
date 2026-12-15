@@ -1,5 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+/** The journeys that talk to Vera: J7 and J8. */
+const VERA_JOURNEYS = /j[78]-vera-[a-z-]+\.spec\.ts$/;
+const J7 = /j7-vera-[a-z-]+\.spec\.ts$/;
+const J8 = /j8-vera-[a-z-]+\.spec\.ts$/;
+
 /**
  * Browser smoke tests. They run against a web app that is already up: the
  * whole stack (`make up`, then `make e2e`) or a local `pnpm build && pnpm start`.
@@ -20,5 +25,13 @@ export default defineConfig({
     actionTimeout: 30_000,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: VERA_JOURNEYS },
+    // Vera's journeys start once every other spec has finished, and run one after the other in file
+    // order. Their model calls are recorded and replayed against the data the stack holds: J3 books
+    // casual leave for Priya too, and J7 files Priya's leave and notifies Arjun, whom J8 signs in
+    // as, so no other journey may change that data while one of them runs.
+    { name: "vera", use: { ...devices["Desktop Chrome"] }, testMatch: J7, dependencies: ["chromium"] },
+    { name: "vera-j8", use: { ...devices["Desktop Chrome"] }, testMatch: J8, dependencies: ["vera"] },
+  ],
 });

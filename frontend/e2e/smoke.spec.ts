@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { expectAccessible } from "./support";
+import { chooseDemoPerson, expectAccessible, openVera } from "./support";
 
 const HEADLINE = "Every person, one piece of the whole.";
 const CHECK_NAMES = ["Web", "API", "Database", "Migrations", "Redis", "Jobs"];
+
+/** A run id no run has, for the Run Inspector's "not found" state. */
+const UNKNOWN_RUN = "0193a7c2-0000-7000-8000-0000000000ff";
 
 /** What the web app's proxy answers when the API is down. */
 const UPSTREAM_DOWN = {
@@ -84,6 +87,44 @@ test("sends a visitor without a session from the app to sign in", async ({ page 
   await expect(page).toHaveURL(/\/login\?next=%2Fapp$/);
   await expect(page.getByRole("heading", { level: 1, name: "Step in as anyone." })).toBeVisible();
   await expect(page.getByRole("list", { name: "Demo people" }).getByRole("button")).toHaveCount(5);
+});
+
+test("shows the copyright notice, linked to the licence, on the public pages and in the app", async ({ page }) => {
+  const notice = { name: "© 2026 Utsav Jain. All rights reserved.", exact: true };
+  const licence = "https://github.com/UtsavJain07/verve-agentic-hrms/blob/main/LICENSE";
+
+  await page.goto("/");
+  await expect(page.getByRole("contentinfo").getByRole("link", notice)).toHaveAttribute("href", licence);
+
+  await chooseDemoPerson(page, "arjun");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("link", notice)).toHaveAttribute("href", licence);
+  // Below the fold: the app's page fills the viewport under the topbar before the footer starts.
+  const top = (await footer.boundingBox())?.y ?? 0;
+  expect(top).toBeGreaterThanOrEqual(page.viewportSize()?.height ?? Number.POSITIVE_INFINITY);
+});
+
+test.describe("Vera", () => {
+  test("opens from the keyboard on any app page, and on its own pages", async ({ page }) => {
+    await chooseDemoPerson(page, "priya");
+    const drawer = await openVera(page);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    await page.goto("/app/vera");
+    await expect(page.getByRole("heading", { level: 1, name: "Vera" })).toBeVisible();
+    await expect(page.getByTestId("vera-composer-page")).toBeVisible();
+
+    await page.goto("/app/vera/runs");
+    await expect(page.getByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
+    // Once loaded, the list shows Priya's runs, or its empty state when Priya has asked Vera nothing.
+    const runs = page.getByTestId("runs-list");
+    await expect(runs.getByTestId("run-row").or(runs.getByTestId("runs-empty")).first()).toBeVisible();
+
+    await page.goto(`/app/vera/runs/${UNKNOWN_RUN}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Run Inspector" })).toBeVisible();
+    await expect(page.getByTestId("run-missing")).toBeVisible();
+  });
 });
 
 test.describe("accessibility", () => {
