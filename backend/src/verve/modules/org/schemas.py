@@ -425,7 +425,8 @@ class Department(BaseModel):
         parent_id: The department it belongs to, if any.
         head: The person who leads it.
         hue: Its colour, 0-7.
-        headcount: How many people (not exited) are in it.
+        headcount: How many people it employs today, as the Command Center counts them.
+        joining: How many people hired into it have not started yet.
         version: Its version, to send back in `If-Match`.
     """
 
@@ -436,6 +437,7 @@ class Department(BaseModel):
     head: EmployeeCard | None
     hue: int
     headcount: int
+    joining: int
     version: int
 
 
@@ -487,7 +489,7 @@ class Location(BaseModel):
         city: Its city.
         state_code: Its two-letter state code.
         timezone: Its IANA time zone.
-        headcount: How many people (not exited) work there.
+        headcount: How many people work there today, as the Command Center counts them.
     """
 
     id: uuid.UUID

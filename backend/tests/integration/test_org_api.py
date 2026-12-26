@@ -154,9 +154,10 @@ async def test_an_org_without_people_has_no_chart(
 
 
 async def test_departments_are_listed_by_name_with_heads_and_headcounts(
-    api: httpx.AsyncClient, company: Database
+    api: httpx.AsyncClient, company: Database, company_app: FastAPI
 ) -> None:
     headers = await sign_in_as(api, "priya")
+    today = company_app.state.clock.today()
 
     response = await api.get(f"{V1}/departments", headers=headers)
 
@@ -164,12 +165,26 @@ async def test_departments_are_listed_by_name_with_heads_and_headcounts(
     expected = rows(
         company,
         "SELECT d.id::text, d.name, d.code, d.head_employee_id::text, d.hue, d.version, "
-        "(SELECT count(*) FROM app.employees e "
-        "WHERE e.department_id = d.id AND e.status <> 'exited') "
+        "(SELECT count(*) FROM app.employees e WHERE e.department_id = d.id "
+        "AND e.join_date <= %s AND (e.exit_date IS NULL OR e.exit_date > %s)), "
+        "(SELECT count(*) FROM app.employees e WHERE e.department_id = d.id "
+        "AND e.join_date > %s AND e.status <> 'exited') "
         "FROM app.departments d ORDER BY d.name",
+        today,
+        today,
+        today,
     )
     assert [
-        (d["id"], d["name"], d["code"], d["head"]["id"], d["hue"], d["version"], d["headcount"])
+        (
+            d["id"],
+            d["name"],
+            d["code"],
+            d["head"]["id"],
+            d["hue"],
+            d["version"],
+            d["headcount"],
+            d["joining"],
+        )
         for d in response.json()
     ] == expected
 
@@ -192,7 +207,7 @@ async def test_hr_creates_a_department(api: httpx.AsyncClient, company: Database
     assert response.status_code == 201, response.text
     body = response.json()
     assert (body["code"], body["parent_id"], body["head"]["id"]) == ("QA", engineering, head)
-    assert (body["headcount"], body["version"]) == (0, 1)
+    assert (body["headcount"], body["joining"], body["version"]) == (0, 0, 1)
     assert response.headers["etag"] == '"1"'
     assert (
         value(company, "SELECT action FROM audit.audit_log WHERE entity_id = %s", body["id"])
@@ -431,7 +446,9 @@ async def test_a_department_move_waits_for_one_in_progress_and_sees_the_loop_the
 
     async with change_in_progress(company, Persona.MEERA, company_app.state.clock) as session:
         under_qb = DepartmentUpdate(parent_id=uuid.UUID(qb["id"]))
-        await structure.update_department(session, uuid.UUID(qa["id"]), under_qb, frozenset({1}))
+        await structure.update_department(
+            session, uuid.UUID(qa["id"]), under_qb, frozenset({1}), company_app.state.clock.today()
+        )
         move = asyncio.create_task(
             api.patch(
                 f"{V1}/departments/{qb['id']}",
@@ -483,7 +500,7 @@ async def test_an_exit_waits_for_a_head_being_named_and_sees_it(
     today = company_app.state.clock.today()
 
     async with change_in_progress(company, Persona.MEERA, company_app.state.clock) as session:
-        await structure.create_department(session, headed)
+        await structure.create_department(session, headed, today)
         leave = asyncio.create_task(
             api.post(
                 f"{V1}/people/{priya}/exit",
@@ -512,18 +529,21 @@ async def test_updating_an_unknown_department_is_not_found(api: httpx.AsyncClien
 
 
 async def test_offices_are_listed_by_name_with_headcounts(
-    api: httpx.AsyncClient, company: Database
+    api: httpx.AsyncClient, company: Database, company_app: FastAPI
 ) -> None:
     headers = await sign_in_as(api, "priya")
+    today = company_app.state.clock.today()
 
     response = await api.get(f"{V1}/locations", headers=headers)
 
     expected = rows(
         company,
         "SELECT l.id::text, l.name, l.city, l.state_code, l.timezone, "
-        "(SELECT count(*) FROM app.employees e "
-        "WHERE e.location_id = l.id AND e.status <> 'exited') "
+        "(SELECT count(*) FROM app.employees e WHERE e.location_id = l.id "
+        "AND e.join_date <= %s AND (e.exit_date IS NULL OR e.exit_date > %s)) "
         "FROM app.locations l ORDER BY l.name",
+        today,
+        today,
     )
     assert [
         (o["id"], o["name"], o["city"], o["state_code"], o["timezone"], o["headcount"])

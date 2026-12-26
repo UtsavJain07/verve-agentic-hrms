@@ -93,10 +93,11 @@ def tool_context(
     task_id: str = "t1",
     faults: AgentFaults = NO_AGENT_FAULTS,
     gateway: Gateway | None = None,
+    today: date = TODAY,
 ) -> ToolContext:
-    """Return a run's tool context for `principal`, on the agent channel."""
+    """Return a run's tool context for `principal`, on the agent channel, on `today`."""
     run = run_id or uuid.uuid4()
-    clock = FrozenClock(TODAY)
+    clock = FrozenClock(today)
     return ToolContext(
         sessions=sessions,
         context=agent_context(principal, run),
@@ -104,7 +105,7 @@ def tool_context(
         ids=IdFactory(clock, random.Random(9), "tools"),
         gateway=gateway or fake_gateway(),
         rules=load_payroll_rules(None),
-        today=TODAY,
+        today=today,
         run_id=run,
         task_id=task_id,
         faults=faults,

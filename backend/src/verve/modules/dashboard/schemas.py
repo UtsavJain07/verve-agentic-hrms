@@ -15,7 +15,7 @@ class DepartmentHeadcount(BaseModel):
 
     Attributes:
         department: The department.
-        headcount: People in it who have not left.
+        headcount: People in it employed today, as the summary's headcount counts.
     """
 
     department: DepartmentRef
@@ -27,20 +27,35 @@ class LocationHeadcount(BaseModel):
 
     Attributes:
         location: The office.
-        headcount: People there who have not left.
+        headcount: People there employed today, as the summary's headcount counts.
     """
 
     location: LocationRef
     headcount: int
 
 
+class JoiningDay(BaseModel):
+    """People hired who start on one day after today; they count in the headcount from it.
+
+    Attributes:
+        day: Their start date.
+        people: How many start that day.
+    """
+
+    day: date
+    people: int
+
+
 class DashboardSummary(BaseModel):
     """The Command Center's headline numbers; all of them are public directory facts.
 
     Attributes:
-        headcount: People who have not left (active or on notice).
-        active: People who are active (not on notice).
+        headcount: People employed today: joined, and their last day not reached (active or on
+            notice), as Analytics counts.
+        active: People employed today who are active (not on notice).
         joiners_last_30_days: People who joined in the last 30 days, newest first.
+        joining: People hired who have not started yet, by start date, soonest first (up to ten
+            dates).
         by_department: Headcount per department, largest first.
         by_location: Headcount per office, largest first.
         as_of: The day the numbers describe.
@@ -49,6 +64,7 @@ class DashboardSummary(BaseModel):
     headcount: int
     active: int
     joiners_last_30_days: list[EmployeeCard]
+    joining: list[JoiningDay]
     by_department: list[DepartmentHeadcount]
     by_location: list[LocationHeadcount]
     as_of: date

@@ -27,8 +27,8 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 const DEPARTMENTS = [
-  { id: "dept-eng", name: "Engineering", code: "ENG", head: null, headcount: 30, hue: 4, parent_id: null, version: 1 },
-  { id: "dept-sales", name: "Sales", code: "SAL", head: null, headcount: 12, hue: 0, parent_id: null, version: 1 },
+  { id: "dept-eng", name: "Engineering", code: "ENG", head: null, headcount: 30, joining: 0, hue: 4, parent_id: null, version: 1 },
+  { id: "dept-sales", name: "Sales", code: "SAL", head: null, headcount: 12, joining: 0, hue: 0, parent_id: null, version: 1 },
 ];
 const OFFICES = [
   { id: "loc-blr", name: "Bengaluru", city: "Bengaluru", headcount: 40, state_code: "KA", timezone: "Asia/Kolkata" },

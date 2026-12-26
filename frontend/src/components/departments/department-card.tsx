@@ -18,9 +18,10 @@ interface DepartmentCardProps {
 }
 
 /**
- * One department: its headcount as the large figure, its share of the
- * company as a thin meter, and who leads it. The colour tile beside the name
- * is the department's colour across Verve; the meter is one colour for all.
+ * One department: its headcount as the large figure (with the hires who have
+ * not started yet beside it), its share of the company as a thin meter, and
+ * who leads it. The colour tile beside the name is the department's colour
+ * across Verve; the meter is one colour for all.
  */
 export function DepartmentCard({ department, parent, total }: DepartmentCardProps) {
   const share = total === 0 ? 0 : department.headcount / total;
@@ -49,6 +50,7 @@ export function DepartmentCard({ department, parent, total }: DepartmentCardProp
               <NumberTicker value={department.headcount} />
             </span>
             <span className="text-md text-fg-muted">{department.headcount === 1 ? "person" : "people"}</span>
+            {department.joining > 0 && <span className="text-sm text-fg-muted">+{department.joining} joining</span>}
           </p>
           <div className="flex items-center gap-3">
             <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-chip bg-surface-3">

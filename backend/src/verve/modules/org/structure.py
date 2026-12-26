@@ -11,6 +11,7 @@ locks their row, as an exit does, so the two cannot pass each other.
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Final
 
 from sqlalchemy import func, select
@@ -26,6 +27,7 @@ from verve.modules.org.cards import (
     CURRENT_STATUSES,
     card_from_row,
     card_query,
+    employed_on,
     load_cards,
     sort_name,
 )
@@ -122,14 +124,16 @@ async def top_of_org(session: AsyncSession) -> uuid.UUID | None:
     )
 
 
-async def list_departments(session: AsyncSession) -> list[Department]:
-    """Return every department by name, with its head and headcount."""
+async def list_departments(session: AsyncSession, today: date) -> list[Department]:
+    """Return every department by name, with its head and its headcount on `today`."""
     rows = (await session.scalars(select(DepartmentRow).order_by(DepartmentRow.name))).all()
-    return await _departments(session, rows)
+    return await _departments(session, rows, today)
 
 
-async def get_department(session: AsyncSession, department_id: uuid.UUID) -> Department:
-    """Return one department.
+async def get_department(
+    session: AsyncSession, department_id: uuid.UUID, today: date
+) -> Department:
+    """Return one department, with its headcount on `today`.
 
     Raises:
         NotFound: If there is no such department.
@@ -137,10 +141,12 @@ async def get_department(session: AsyncSession, department_id: uuid.UUID) -> Dep
     row = await session.get(DepartmentRow, department_id)
     if row is None:
         raise NotFound(NO_SUCH_DEPARTMENT)
-    return (await _departments(session, [row]))[0]
+    return (await _departments(session, [row], today))[0]
 
 
-async def create_department(session: AsyncSession, new: DepartmentCreate) -> Department:
+async def create_department(
+    session: AsyncSession, new: DepartmentCreate, today: date
+) -> Department:
     """Create a department.
 
     Raises:
@@ -173,7 +179,7 @@ async def create_department(session: AsyncSession, new: DepartmentCreate) -> Dep
         entity_id=department.id,
         after=new.model_dump(),
     )
-    return await get_department(session, department.id)
+    return await get_department(session, department.id, today)
 
 
 async def update_department(
@@ -181,6 +187,7 @@ async def update_department(
     department_id: uuid.UUID,
     change: DepartmentUpdate,
     expected_versions: frozenset[int],
+    today: date,
 ) -> Department:
     """Rename a department, move it, change its head or its colour.
 
@@ -217,13 +224,13 @@ async def update_department(
             before=old,
             after=new,
         )
-    return await get_department(session, department.id)
+    return await get_department(session, department.id, today)
 
 
-async def list_locations(session: AsyncSession) -> list[Location]:
-    """Return every office by name, with its headcount."""
+async def list_locations(session: AsyncSession, today: date) -> list[Location]:
+    """Return every office by name, with its headcount on `today`."""
     rows = (await session.scalars(select(LocationRow).order_by(LocationRow.name))).all()
-    counts = await _headcounts(session, Employee.location_id)
+    counts = await _headcounts(session, Employee.location_id, today)
     return [_location(row, counts.get(row.id, 0)) for row in rows]
 
 
@@ -244,8 +251,11 @@ async def create_location(session: AsyncSession, new: LocationCreate) -> Locatio
     return _location(location, 0)
 
 
-async def _departments(session: AsyncSession, rows: Sequence[DepartmentRow]) -> list[Department]:
-    counts = await _headcounts(session, Employee.department_id)
+async def _departments(
+    session: AsyncSession, rows: Sequence[DepartmentRow], today: date
+) -> list[Department]:
+    counts = await _headcounts(session, Employee.department_id, today)
+    joining = await _joining(session, today)
     heads = await load_cards(
         session, [row.head_employee_id for row in rows if row.head_employee_id is not None]
     )
@@ -258,6 +268,7 @@ async def _departments(session: AsyncSession, rows: Sequence[DepartmentRow]) -> 
             head=heads.get(row.head_employee_id) if row.head_employee_id is not None else None,
             hue=row.hue,
             headcount=counts.get(row.id, 0),
+            joining=joining.get(row.id, 0),
             version=row.version,
         )
         for row in rows
@@ -265,11 +276,21 @@ async def _departments(session: AsyncSession, rows: Sequence[DepartmentRow]) -> 
 
 
 async def _headcounts(
-    session: AsyncSession, column: InstrumentedAttribute[uuid.UUID]
+    session: AsyncSession, column: InstrumentedAttribute[uuid.UUID], today: date
 ) -> dict[uuid.UUID, int]:
-    """Return how many people who still work here each department or office has."""
+    """Return how many people each department or office employs on `today` (`employed_on`)."""
     rows = await session.execute(
-        select(column, func.count()).where(Employee.status.in_(CURRENT_STATUSES)).group_by(column)
+        select(column, func.count()).where(employed_on(today)).group_by(column)
+    )
+    return dict(rows.all())
+
+
+async def _joining(session: AsyncSession, today: date) -> dict[uuid.UUID, int]:
+    """Return how many people hired into each department start after `today`."""
+    rows = await session.execute(
+        select(Employee.department_id, func.count())
+        .where(Employee.join_date > today, Employee.status.in_(CURRENT_STATUSES))
+        .group_by(Employee.department_id)
     )
     return dict(rows.all())
 

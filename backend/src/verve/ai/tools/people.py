@@ -85,7 +85,11 @@ class PeopleFound(ToolOutput):
 async def find_people(ctx: ToolContext, args: FindPeopleArgs) -> PeopleFound:
     """Search the company directory by name, code, email, job title or skill."""
     async with ctx.transaction() as session:
-        department = await resolve_department(session, args.department) if args.department else None
+        department = (
+            await resolve_department(session, args.department, ctx.today)
+            if args.department
+            else None
+        )
         cards, next_cursor = await list_people(
             session,
             PeopleFilters(q=args.query, department_id=department.id if department else None),
@@ -287,7 +291,7 @@ async def list_departments(ctx: ToolContext, args: NoArgs) -> Departments:
     """List the departments with their codes, heads and headcounts."""
     del args
     async with ctx.transaction() as session:
-        departments = await all_departments(session)
+        departments = await all_departments(session, ctx.today)
     return Departments(
         departments=[
             DepartmentLine(

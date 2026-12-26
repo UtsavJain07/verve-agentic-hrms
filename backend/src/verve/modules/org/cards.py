@@ -7,6 +7,7 @@ everywhere.
 
 import uuid
 from collections.abc import Iterable
+from datetime import date
 from typing import Any, Final
 
 from sqlalchemy import ColumnElement, Row, Select, Text, func, literal_column, select
@@ -23,6 +24,17 @@ CURRENT_STATUSES: Final = (EmployeeStatus.ACTIVE, EmployeeStatus.NOTICE)
 # SQL literals rather than bound values, so the expressions below are exactly the indexed ones.
 _SPACE: Final = literal_column("' '", Text)
 _EMPTY: Final = literal_column("''", Text)
+
+
+def employed_on(day: date) -> ColumnElement[bool]:
+    """Whether a person counts in the headcount on `day`.
+
+    Every count (the Command Center, departments, offices, the assistant's tools) uses this, and
+    Analytics' `headcount_monthly` counts the same way: joined on or before `day`, and no last day
+    on or before it. A hire with a later start date counts from that date; a leaver no longer
+    counts from their last day, whether or not the nightly job has marked them exited yet.
+    """
+    return (Employee.join_date <= day) & (Employee.exit_date.is_(None) | (Employee.exit_date > day))
 
 
 def full_name(first_name: str, last_name: str) -> str:

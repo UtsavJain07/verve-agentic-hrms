@@ -1,6 +1,7 @@
 import { Tile, type TileAccent } from "@/components/verve/tile";
 import { NumberTicker } from "@/components/verve/number-ticker";
 import type { DashboardSummary } from "@/lib/api/types";
+import { joiningNote } from "@/lib/org/joining";
 import { cn } from "@/lib/utils";
 
 interface Kpi {
@@ -17,12 +18,19 @@ function percentOf(part: number, whole: number): string {
 /**
  * The four headline counts. Headcount leads as the page's one large figure;
  * the others are smaller stat tiles. Every count rolls up to its value on
- * arrival (once, CSS only).
+ * arrival (once, CSS only). Hires who have not started yet are not in the
+ * headcount; its note names them and their first start date.
  */
 export function KpiRow({ summary }: { summary: DashboardSummary }) {
   const onNotice = Math.max(0, summary.headcount - summary.active);
+  const joining = joiningNote(summary.joining);
   const kpis: Kpi[] = [
-    { label: "Headcount", value: summary.headcount, note: "People employed today", accent: "terracotta" },
+    {
+      label: "Headcount",
+      value: summary.headcount,
+      note: joining ? `Employed today; ${joining}` : "People employed today",
+      accent: "terracotta",
+    },
     { label: "Active", value: summary.active, note: `${percentOf(summary.active, summary.headcount)} of headcount` },
     { label: "Serving notice", value: onNotice, note: "Leaving on a set date" },
     {

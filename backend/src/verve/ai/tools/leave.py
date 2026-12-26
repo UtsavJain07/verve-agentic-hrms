@@ -324,7 +324,11 @@ async def who_is_out(ctx: ToolContext, args: WhoIsOutArgs) -> Absences:
     """List who is out between two dates, company-wide or in one department."""
     end = args.end_date or args.start_date
     async with ctx.transaction() as session:
-        department = await resolve_department(session, args.department) if args.department else None
+        department = (
+            await resolve_department(session, args.department, ctx.today)
+            if args.department
+            else None
+        )
         found = await leave_service.who_is_out(
             session,
             ctx.principal,

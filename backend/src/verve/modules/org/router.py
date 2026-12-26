@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse
 
+from verve.core.clock import ClockDep
 from verve.core.context import CurrentPrincipal
 from verve.core.db import SessionDep
 from verve.core.etag import IfMatchDep, set_etag
@@ -269,9 +270,11 @@ async def get_org_tree(
 
 
 @org_router.get("/departments", name="list_departments")
-async def list_departments(_reader: Reader, session: SessionDep) -> list[Department]:
+async def list_departments(
+    _reader: Reader, session: SessionDep, clock: ClockDep
+) -> list[Department]:
     """List departments with their heads and headcounts."""
-    return await structure.list_departments(session)
+    return await structure.list_departments(session, clock.today())
 
 
 @org_router.post(
@@ -286,12 +289,13 @@ async def create_department(
     session: SessionDep,
     idempotency: IdempotencyDep,
     response: Response,
+    clock: ClockDep,
 ) -> Department | JSONResponse:
     """Create a department."""
     replayed = await idempotency.replay(session, body)
     if replayed is not None:
         return replayed
-    department = await structure.create_department(session, body)
+    department = await structure.create_department(session, body, clock.today())
     await idempotency.save(session, HTTPStatus.CREATED, department)
     set_etag(response, department.version)
     return department
@@ -305,17 +309,20 @@ async def update_department(
     if_match: IfMatchDep,
     session: SessionDep,
     response: Response,
+    clock: ClockDep,
 ) -> Department:
     """Rename, move or recolour a department, or change its head; needs `If-Match`."""
-    department = await structure.update_department(session, department_id, body, if_match)
+    department = await structure.update_department(
+        session, department_id, body, if_match, clock.today()
+    )
     set_etag(response, department.version)
     return department
 
 
 @org_router.get("/locations", name="list_locations")
-async def list_locations(_reader: Reader, session: SessionDep) -> list[Location]:
+async def list_locations(_reader: Reader, session: SessionDep, clock: ClockDep) -> list[Location]:
     """List offices with their headcounts."""
-    return await structure.list_locations(session)
+    return await structure.list_locations(session, clock.today())
 
 
 @org_router.post(

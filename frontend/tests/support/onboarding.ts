@@ -235,8 +235,8 @@ export const DEPARTMENTS = [
 /** The departments as GET /departments answers. */
 export function departmentSources(): Department[] {
   return [
-    { ...ENGINEERING, code: "ENG", head: null, headcount: 42, parent_id: null, version: 1 },
-    { ...DESIGN, code: "DES", head: null, headcount: 9, parent_id: null, version: 1 },
+    { ...ENGINEERING, code: "ENG", head: null, headcount: 42, joining: 0, parent_id: null, version: 1 },
+    { ...DESIGN, code: "DES", head: null, headcount: 9, joining: 0, parent_id: null, version: 1 },
   ];
 }
 
