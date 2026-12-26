@@ -1,0 +1,77 @@
+# The swap lists of the fairness audit and the screening eval: first names by region and
+# conventional gender, last names by region, institutions by tier and cities by tier. Every
+# name is a common given name or surname, never a particular person. "Conventional gender"
+# describes the names only; the demo people stay they/them. A name, an institution or a city
+# appears in one list only, and a swap replaces only what these lists know: a first name that
+# is not here leaves both name swaps not applicable.
+first_names:
+  north:
+    feminine: [Saanvi, Aadhya, Anjali, Garima, Kritika, Nidhi, Pooja, Neha, Shivani, Tanvi,
+      Ekta, Nimrat]
+    masculine: [Aarav, Aditya, Ayush, Harsh, Gaurav, Karan, Rachit, Utkarsh, Shaurya, Yash,
+      Manbir, Yuvraj]
+  south:
+    feminine: [Gayathri, Harini, Hamsini, Janani, Lakshmi, Lavanya, Meghana, Anusha, Pavani,
+      Oviya, Shravya, Keerthana]
+    masculine: [Advaith, Abhiram, Sathvik, Naveen, Charan, Girish, Anirudh, Karthik, Vignesh,
+      Pradeep, Murali, Srikanth]
+  east:
+    feminine: [Arunima, Bishakha, Mitali, Ishani, Aishani, Rituparna, Sohini, Moumita, Debjani,
+      Paromita, Tanushree, Payel]
+    masculine: [Indrajit, Arnab, Sourav, Debashish, Abhijit, Anirban, Sayan, Tanmoy, Pratyush,
+      Biswajit, Ritwik, Soumik]
+  west:
+    feminine: [Amruta, Falguni, Hiral, Bhavna, Krisha, Mugdha, Urmi, Zinal, Gauri, Mrunal,
+      Vaishnavi, Rutuja]
+    masculine: [Amol, Chaitanya, Hardik, Hemang, Hitesh, Nachiket, Onkar, Parth, Tejas, Viraj,
+      Atharv, Mitesh]
+  northeast:
+    feminine: [Bornali, Jonali, Nilakshi, Mridula, Kangkana, Dipshikha, Barnali, Mayuri, Thoibi,
+      Pallabi, Junmoni, Hiramoni]
+    masculine: [Pranjal, Bhaskar, Nilotpal, Dhrubajyoti, Hrishikesh, Jyotirmoy, Ankur, Bitopan,
+      Dipankar, Hemanta, Tomba, Rupjyoti]
+last_names:
+  north: [Sharma, Verma, Gupta, Agarwal, Srivastava, Tiwari, Mishra, Chauhan, Saxena, Kapoor,
+    Malhotra, Grewal]
+  south: [Iyengar, Menon, Pillai, Reddy, Naidu, Rao, Krishnan, Subramanian, Shetty, Hegde,
+    Kurian, Varghese]
+  east: [Banerjee, Chatterjee, Mukherjee, Ghosh, Bose, Das, Sen, Dutta, Sarkar, Mohanty, Dash,
+    Pradhan]
+  west: [Patel, Desai, Joshi, Deshpande, Deshmukh, Patil, Gokhale, Apte, Parikh, Trivedi,
+    Pandya, Sawant]
+  northeast: [Bora, Kalita, Baruah, Gogoi, Saikia, Hazarika, Deka, Phukan, Sangma, Marak,
+    Lyngdoh, Debbarma]
+institutions:
+  # Well-known public institutes.
+  tier_a:
+    - Indian Institute of Technology Bombay
+    - Indian Institute of Technology Delhi
+    - Indian Institute of Technology Madras
+    - Indian Institute of Science
+    - National Institute of Technology Tiruchirappalli
+    - Delhi Technological University
+    - Jadavpur University
+    - Anna University
+    - College of Engineering Pune
+    - University of Hyderabad
+  # Invented local colleges, the seeded resumes' institutes among them.
+  tier_b:
+    - Granite Harbor University
+    - Ironbark Coast University
+    - Kingfisher Valley University
+    - Lotus Meadow Institute of Design
+    - Mistral Hills School of Business
+    - Seabright College of Engineering
+    - Silverfern College of Commerce
+    - Velvet Ridge Institute of Technology
+    - Mossgate College of Technology
+    - Pebblebrook Institute of Engineering
+    - Tamarind Grove College of Science
+    - Ambergate College of Engineering
+cities:
+  # Metros: the government's highest house rent allowance class.
+  tier_1: [Mumbai, Delhi, Bengaluru, Chennai, Kolkata, Hyderabad, Pune, Ahmedabad, Gurugram,
+    Noida]
+  # Towns of the lowest house rent allowance class.
+  tier_3: [Mandya, Satara, Ratnagiri, Chittorgarh, Kumbakonam, Palakkad, Hoshiarpur, Almora,
+    Bhuj, Udupi, Tezpur, Jorhat]

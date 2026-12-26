@@ -4,9 +4,10 @@ Every recording is found by the SHA-256 of its canonical request: JSON with sort
 whitespace, UTF-8.
 
 - A chat call's request holds its purpose, tier, pinned model, prompt (id, version, SHA-256 of
-  the prompt file), messages, tools, response schema, temperature and longest answer. The served
-  model, the run and user ids, the deadline, the budget class and whether the call streams stay
-  out, so failover and streaming never change it.
+  the prompt file), messages, tools, response schema, temperature and longest answer, and its
+  replica only when it is above 0 (a repeat of an otherwise identical request, recorded apart).
+  The served model, the run and user ids, the deadline, the budget class and whether the call
+  streams stay out, so failover and streaming never change it.
 - An embedding is recorded one text at a time: `{"format", "op": "embed", "model", "kind",
   "text"}`, the text exactly as sent (a question's instruction prefix included) and the model as
   vectors are stored under (its pooling included).
@@ -430,7 +431,9 @@ def chat_request(
     """Return the canonical form of a chat call, which its recording is found by.
 
     The served model, the run and user ids, the deadline, the budget class and whether the call
-    streams stay out, so failover and streaming never change it.
+    streams stay out, so failover and streaming never change it. The replica appears only when
+    it is above 0, so a first request keeps the digest it was recorded under before replicas
+    existed, and a repeat of it gets a recording of its own.
 
     Args:
         request: The caller's request.
@@ -441,7 +444,7 @@ def chat_request(
     Returns:
         The canonical request.
     """
-    return {
+    canonical: dict[str, Any] = {
         "format": CASSETTE_FORMAT,
         "op": CHAT,
         "purpose": request.purpose.value,
@@ -458,6 +461,9 @@ def chat_request(
         "temperature": request.temperature,
         "max_output_tokens": request.max_output_tokens,
     }
+    if request.replica > 0:
+        canonical["replica"] = request.replica
+    return canonical
 
 
 def canonical_message(message: Message) -> dict[str, Any]:

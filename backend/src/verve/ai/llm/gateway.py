@@ -794,6 +794,7 @@ class Gateway:
             retries=trace.retries,
             failover_from=trace.failover_from,
             latency_ms=self._since(prepared.started),
+            request_sha256=prepared.request_sha256,
         )
 
     def _recorded_response(self, prepared: _Prepared, recording: ChatRecording) -> LLMResponse:
@@ -807,6 +808,7 @@ class Gateway:
             cassette=CassetteUse.HIT.value,
             source=recording.source,
             latency_ms=self._since(prepared.started),
+            request_sha256=prepared.request_sha256,
         )
 
     # Streams.

@@ -39,7 +39,7 @@ from verve.ai.llm.types import (
 REPOSITORY: Final = Path(__file__).resolve().parents[3]
 CASSETTES: Final = REPOSITORY / "evals" / "cassettes"
 # The suites recorded before the assistant's tool turns existed (`e2e` now holds J7's and J8's
-# tool turns as well).
+# tool turns and the fairness audit's repeats as well).
 EARLIER_SUITES: Final = ("rag-dev", "e2e", "memory")
 MODEL: Final = load_registry().models["openai/gpt-oss-120b"]
 BALANCES: Final = ToolCall(id="call_1", name="get_leave_balances", args={"person": "me"})
@@ -176,6 +176,7 @@ def test_every_earlier_recording_is_found_under_its_digest(path: Path) -> None:
         temperature=stored["temperature"],
         max_output_tokens=stored["max_output_tokens"],
         budget_class=BudgetClass.INTERACTIVE,
+        replica=stored.get("replica", 0),
     )
     messages = [Message.model_validate(message) for message in stored["messages"]]
 
