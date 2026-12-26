@@ -59,6 +59,8 @@ CHAT_REQUEST_FIELDS: Final = frozenset(
         "max_output_tokens",
     }
 )
+# A repeat of an otherwise identical request adds its replica (1, 2, ...); a first request has none.
+REPLICA: Final = "replica"
 PROMPT_FIELDS: Final = frozenset({"id", "version", "sha256"})
 MESSAGE_FIELDS: Final = frozenset({"role", "content"})
 # A tool turn adds one key, only when it carries something: an assistant's calls, or the call a
@@ -101,9 +103,12 @@ def chat_problems(path: Path, prompts: Path) -> list[str]:
         return [str(error)]
     request = recorded.request
     problems = []
-    if set(request) != CHAT_REQUEST_FIELDS:
+    if set(request) - {REPLICA} != CHAT_REQUEST_FIELDS:
         problems.append(f"its request has the fields {sorted(request)}")
         return problems
+    replica = request.get(REPLICA, 1)
+    if isinstance(replica, bool) or not isinstance(replica, int) or replica < 1:
+        problems.append("its replica is not a whole number from 1")
     if canonical_sha256(request) != path.stem:
         problems.append("its request does not hash to its name")
     if request["format"] != 1 or request["op"] != CHAT:
@@ -365,6 +370,24 @@ def test_a_malformed_tool_turn_is_found(
     problems = suite_problems(tmp_path / "agent-dev", prompts)
 
     assert any("its messages are not role and content" in issue for issue in problems)
+
+
+def test_a_repeated_request_with_its_replica_passes(tmp_path: Path, prompts: Path) -> None:
+    store = FileCassetteStore(tmp_path, "agent-dev", source=RecordSource.FAKE)
+    store.put_chat(chat_request(prompts) | {"replica": 1}, RECORDING)
+
+    assert suite_problems(tmp_path / "agent-dev", prompts) == []
+
+
+@pytest.mark.parametrize("replica", [0, -1, "1", True, 1.5])
+def test_a_replica_that_is_not_a_whole_number_from_1_is_found(
+    tmp_path: Path, prompts: Path, replica: object
+) -> None:
+    store = FileCassetteStore(tmp_path, "agent-dev", source=RecordSource.FAKE)
+    store.put_chat(chat_request(prompts) | {"replica": replica}, RECORDING)
+
+    problems = suite_problems(tmp_path / "agent-dev", prompts)
+    assert any("its replica is not a whole number from 1" in issue for issue in problems)
 
 
 def test_an_extra_field_in_a_request_is_found(suite: Path, prompts: Path) -> None:

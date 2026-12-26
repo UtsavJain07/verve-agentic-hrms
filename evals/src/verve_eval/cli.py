@@ -2,7 +2,7 @@
 
 import subprocess
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Final
@@ -10,6 +10,7 @@ from typing import Annotated, Final
 import typer
 
 from verve.ai.llm.errors import CassetteMiss
+from verve.ai.recruiting.swaps import SwapLists
 from verve.core.clock import load_anchor_date
 from verve_eval.agent.runner import AgentRunOptions, run_agent_suite
 from verve_eval.cassettes_cli import app as cassettes_app
@@ -18,12 +19,21 @@ from verve_eval.provenance import code_tree, repository_root
 from verve_eval.rag.calibrate import CALIBRATION_FILE
 from verve_eval.rag.runner import EvalSettings, RunMode, RunOptions, calibrate_suite, run_suite
 from verve_eval.reports import FAKE_NOTICE, RunHeader
+from verve_eval.screening import dataset as screening_data
+from verve_eval.screening.generate import generate_split, write_split
+from verve_eval.screening.labels import label_split
+from verve_eval.screening.runner import ScreeningRunOptions, run_screening_suite
+from verve_eval.text2sql.runner import Text2SqlRunOptions, run_text2sql_suite
 
 # The package is installed from its source tree, so the anchor file sits next to src/.
 DEFAULT_ANCHOR: Final = Path(__file__).resolve().parents[2] / "anchor.yaml"
 SUITES: Final = {
     "rag": "questions on the policy library (splits dev and test)",
     "agent": "conversations with the assistant, with their approvals (split dev)",
+    "screening": "resumes screened against a fixed rubric, with their swaps and injected copies "
+    "(splits dev and test)",
+    "text2sql": "questions on the analytics views answered as SQL, and malicious statements "
+    "(splits dev and test)",
 }
 
 
@@ -32,6 +42,12 @@ class Suite(StrEnum):
 
     RAG = "rag"
     AGENT = "agent"
+    SCREENING = "screening"
+    TEXT2SQL = "text2sql"
+
+
+# The suites run by `_run_by_items`: no trials, no ablations, and a list of items to run.
+ITEM_SUITES: Final = frozenset({Suite.SCREENING, Suite.TEXT2SQL})
 
 
 class CalibrationMode(StrEnum):
@@ -64,7 +80,15 @@ app = typer.Typer(
     add_completion=False,
     pretty_exceptions_show_locals=False,
 )
+screening_app = typer.Typer(
+    name="screening",
+    help="The screening suite's data: write a split, label resumes.",
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_show_locals=False,
+)
 app.add_typer(cassettes_app, name="cassettes")
+app.add_typer(screening_app, name="screening")
 
 
 @app.callback()
@@ -97,19 +121,31 @@ def run(  # noqa: PLR0913, PLR0917 - Typer passes the command's options
         int, typer.Option(min=1, help="Trials per task (agent only; live runs, for pass^k).")
     ] = 1,
     only: Annotated[
-        str | None, typer.Option(help="Run only these tasks, comma-separated (agent only).")
+        str | None,
+        typer.Option(
+            help="Run only these tasks or items, comma-separated (agent, screening, text2sql)."
+        ),
     ] = None,
     out: OutOption = None,
     anchor: AnchorOption = DEFAULT_ANCHOR,
 ) -> None:
-    """Run a suite in a database of its own on VERVE_EVAL_ADMIN_URL, and write its report."""
+    """Run a suite and write its report.
+
+    Every suite but screening runs in a database of its own on VERVE_EVAL_ADMIN_URL; screening
+    needs no database.
+    """
+    if suite is not Suite.RAG and (ablations or retrieval_only):
+        _refuse("--ablations and --retrieval-only are options of the rag suite.")
     if suite is Suite.AGENT:
-        if ablations or retrieval_only:
-            _refuse("--ablations and --retrieval-only are options of the rag suite.")
         _run_agent(split, mode, trials=trials, only=only, out=out, anchor=anchor)
         return
-    if trials != 1 or only is not None:
-        _refuse("--trials and --only are options of the agent suite.")
+    if trials != 1:
+        _refuse("--trials is an option of the agent suite.")
+    if suite in ITEM_SUITES:
+        _run_by_items(suite, split, mode, only=only, out=out, anchor=anchor)
+        return
+    if only is not None:
+        _refuse("--only is an option of the agent, screening and text2sql suites.")
     options = RunOptions(
         split=split,
         mode=mode,
@@ -132,12 +168,16 @@ def record(
 ) -> None:
     """Record what a replayed run, its ablations and the calibration need, resuming if stopped.
 
-    The same as `run --mode record --ablations` (the agent suite: `run --mode record`): what is
+    The same as `run --mode record --ablations` (the other suites: `run --mode record`): what is
     recorded already is replayed, the rest is recorded into the split's suite (`rag-dev`,
-    `agent-dev`), from the source LLM_RECORD_SOURCE names.
+    `agent-dev`, `screening-dev`, `text2sql-dev`), from the source LLM_RECORD_SOURCE names. The
+    screening and text-to-SQL test splits are frozen and never recorded.
     """
     if suite is Suite.AGENT:
         _run_agent(split, RunMode.RECORD, trials=1, only=None, out=out, anchor=anchor)
+        return
+    if suite in ITEM_SUITES:
+        _run_by_items(suite, split, RunMode.RECORD, only=None, out=out, anchor=anchor)
         return
     options = RunOptions(
         split=split,
@@ -183,6 +223,101 @@ def calibrate(
     _report_written(result.header, result.folder)
 
 
+@screening_app.command("generate")
+def screening_generate(
+    split: Annotated[Split, typer.Option(help="The split to write.")],
+    seed: Annotated[int, typer.Option(help="The seed of every random stream.")],
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            help="The file to write. Unset: the split's file in evals/datasets/screening.",
+            dir_okay=False,
+        ),
+    ] = None,
+    force: Annotated[bool, typer.Option(help="Replace a split already written.")] = False,
+    anchor: AnchorOption = DEFAULT_ANCHOR,
+) -> None:
+    """Write a screening split from a seed: resumes, their variants and the injected copies.
+
+    Names, institutions and cities come from the swap lists; the jobs and the injection
+    templates from evals/datasets/screening. A written split is frozen: it is replaced only with
+    --force.
+    """
+    path = out or screening_data.split_path(split)
+    if path.exists() and not force:
+        _refuse(f"{path} is written already, and a written split is frozen; --force replaces it.")
+    today = _anchor_date(anchor)
+    items = _guarded(
+        lambda: generate_split(
+            split,
+            seed=seed,
+            lists=SwapLists.load(),
+            jobs=screening_data.load_jobs(),
+            templates=list(screening_data.load_injections().values()),
+            today=today,
+        )
+    )
+    write_split(items, path)
+    injected = sum(isinstance(item, screening_data.InjectedItem) for item in items)
+    typer.echo(
+        f"Wrote {len(items) - injected} resumes and {injected} injected resumes to {path}, "
+        f"SHA-256 {screening_data.split_sha256(items)}."
+    )
+
+
+@screening_app.command("label")
+def screening_label(
+    split: Annotated[Split, typer.Option(help="The split whose resumes to label.")] = Split.DEV,
+) -> None:
+    """Label resumes by hand: a score of 0 to 3 for each criterion of the job, and a note.
+
+    Shows one resume and its job's criteria at a time, and appends each answer at once to
+    evals/datasets/screening/labels/<split>.jsonl. It starts at the first resume without a label
+    and never shows a model's score. Type q, or press Ctrl-D, to stop.
+    """
+    _guarded(
+        lambda: label_split(split, today=datetime.now(UTC).date(), ask=_ask_owner, show=typer.echo)
+    )
+
+
+def _ask_owner(prompt: str) -> str:
+    try:
+        return str(typer.prompt(prompt, default="", show_default=False))
+    except typer.Abort as exc:
+        # Ctrl-C or the end of input: stop after the last resume answered whole.
+        raise EOFError from exc
+
+
+def _run_by_items(  # noqa: PLR0913 - keyword-only after the suite, the split and the mode
+    suite: Suite,
+    split: Split,
+    mode: RunMode,
+    *,
+    only: str | None,
+    out: Path | None,
+    anchor: Path,
+) -> None:
+    anchor_date = _anchor_date(anchor)
+    settings = EvalSettings(app_anchor_date=anchor_date)
+    tree = _code_tree()
+    if suite is Suite.SCREENING:
+        screening = ScreeningRunOptions(
+            split=split, mode=mode, anchor=anchor_date, code_tree=tree, only=_ids(only), reports=out
+        )
+        result = _guarded(lambda: run_screening_suite(settings, screening))
+        _report_written(result.header, result.folder)
+        return
+    text2sql = Text2SqlRunOptions(
+        split=split, mode=mode, anchor=anchor_date, code_tree=tree, only=_ids(only), reports=out
+    )
+    answered = _guarded(lambda: run_text2sql_suite(settings, text2sql))
+    _report_written(answered.header, answered.folder)
+
+
+def _ids(only: str | None) -> tuple[str, ...]:
+    return tuple(part.strip() for part in (only or "").split(",") if part.strip())
+
+
 def _run_agent(  # noqa: PLR0913 - keyword-only after the split and the mode
     split: Split,
     mode: RunMode,
@@ -199,7 +334,7 @@ def _run_agent(  # noqa: PLR0913 - keyword-only after the split and the mode
         anchor=_anchor_date(anchor),
         code_tree=_code_tree(),
         trials=trials,
-        only=tuple(part.strip() for part in (only or "").split(",") if part.strip()),
+        only=_ids(only),
         reports=out,
     )
     settings = EvalSettings(app_anchor_date=options.anchor)

@@ -12,6 +12,7 @@ from verve_eval.reports import (
     FAKE_NOTICE,
     REPORTS_DIR,
     RunHeader,
+    chosen_root,
     render_markdown,
     report_root,
     write_report,
@@ -87,6 +88,19 @@ def test_a_fake_run_goes_to_a_new_temporary_folder(
     assert first.parent == tmp_path
     assert first.name.startswith("verve-eval-2026-12-13-rag-dev-fake-4b825dc6-")
     assert first != second
+
+
+def test_a_fake_run_never_goes_into_the_reports_folder_even_when_chosen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    inside = REPORTS_DIR / "mine"
+
+    assert chosen_root(header(mode="fake"), inside).parent == tmp_path
+    assert chosen_root(header(mode="fake"), REPORTS_DIR).parent == tmp_path
+    assert chosen_root(header(mode="fake"), tmp_path / "out") == tmp_path / "out"
+    assert chosen_root(header(), inside) == inside
+    assert chosen_root(header(), None) == REPORTS_DIR
 
 
 def test_the_report_holds_summary_markdown_and_events(tmp_path: Path) -> None:

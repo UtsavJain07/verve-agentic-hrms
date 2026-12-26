@@ -4,12 +4,15 @@
 and the parser's child process together. It reports the peak resident memory of the process and
 of its largest child, and of its control group when the system says; CI runs it in the API image
 under a 512 MiB limit, and it fails when the process and its child together pass 450 MiB, when a
-question goes unanswered or when the assistant's turn does not end with its action carried out.
+question goes unanswered, when the assistant's turn does not end with its action carried out or
+when Ask your data does not answer.
 
 The probe talks to the API in its own process: Meera uploads the policy, the ingestion job reads
 it right there, Meera publishes it, and Priya asks each question and reads the answer's stream to
 its end. Then Priya asks Vera for casual leave, approves the request Vera proposes, and waits for
-the run to file it. Model calls are answered from the recordings (`LLM_MODE=replay`).
+the run to file it. Last, Meera asks Ask your data about attrition, which drafts SQL, validates it
+and runs it on the analytics views. Model calls are answered from the recordings
+(`LLM_MODE=replay`).
 """
 
 import asyncio
@@ -55,6 +58,9 @@ RUN_STOPPED: Final = frozenset(
 RUN_POLL_SECONDS: Final = 0.25
 RUN_WAIT_SECONDS: Final = 120.0
 COPILOT_EXECUTED: Final = "executed"
+# Ask your data: the question Meera asks in the browser tests, and how an answer that ran ends.
+ANALYTICS_QUESTION: Final = "Attrition by department, last two quarters"
+ANALYTICS_ANSWERED: Final = "answered"
 
 
 class ProbeError(RuntimeError):
@@ -75,6 +81,7 @@ class MemoryReport:
         chunks: How many passages the policy became.
         copilot_outcome: How the assistant's turn ended (`executed` when its action was carried
             out), or `None` when it failed or was cancelled.
+        analytics_status: How the Ask your data question ended (`answered` when its SQL ran).
     """
 
     peak_rss_mib: float
@@ -85,13 +92,15 @@ class MemoryReport:
     answers_abstained: int
     chunks: int
     copilot_outcome: str | None
+    analytics_status: str
 
     @property
     def ok(self) -> bool:
-        """Whether every question was answered and the assistant acted, within the memory limit."""
+        """Whether every step succeeded, within the memory limit."""
         within = self.peak_rss_mib + self.children_peak_rss_mib <= MEMORY_LIMIT_MIB
         answered = self.questions > 0 and self.answers_completed == self.questions
-        return within and answered and self.copilot_outcome == COPILOT_EXECUTED
+        acted = self.copilot_outcome == COPILOT_EXECUTED
+        return within and answered and acted and self.analytics_status == ANALYTICS_ANSWERED
 
     def as_dict(self) -> dict[str, Any]:
         """Return the report as JSON-ready values."""
@@ -104,6 +113,7 @@ class MemoryReport:
             "answers_abstained": self.answers_abstained,
             "chunks": self.chunks,
             "copilot_outcome": self.copilot_outcome,
+            "analytics_status": self.analytics_status,
             "limit_mib": MEMORY_LIMIT_MIB,
             "ok": self.ok,
         }
@@ -126,8 +136,8 @@ async def run_probe(
     Raises:
         ValueError: If the questions file holds no list of questions.
         OSError: If a file cannot be read.
-        ProbeError: If a step failed: the upload, the ingestion, publishing, a question or the
-            assistant's turn.
+        ProbeError: If a step failed: the upload, the ingestion, publishing, a question, the
+            assistant's turn or Ask your data.
     """
     asked = await asyncio.to_thread(load_questions, questions)
     policy = await asyncio.to_thread(document.read_bytes)
@@ -144,6 +154,7 @@ async def run_probe(
             priya = await sign_in(client, "priya")
             outcomes = [await ask(client, priya, question) for question in asked]
             copilot_outcome = await copilot_turn(client, priya)
+            analytics_status = await ask_data(client, meera)
     return MemoryReport(
         peak_rss_mib=peak_rss_mib(resource.RUSAGE_SELF),
         children_peak_rss_mib=peak_rss_mib(resource.RUSAGE_CHILDREN),
@@ -153,6 +164,7 @@ async def run_probe(
         answers_abstained=sum(1 for outcome in outcomes if outcome is True),
         chunks=chunks,
         copilot_outcome=copilot_outcome,
+        analytics_status=analytics_status,
     )
 
 
@@ -262,6 +274,15 @@ async def copilot_turn(client: httpx.AsyncClient, headers: dict[str, str]) -> st
         _expect(response, "approval")
         run = await stopped_run(client, headers, run_id)
     return run["outcome"] if run["status"] == "completed" else None
+
+
+async def ask_data(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
+    """Ask Ask your data its question and return how it ended (`answered` when its SQL ran)."""
+    response = await client.post(
+        f"{API_PREFIX}/analytics/questions", headers=headers, json={"question": ANALYTICS_QUESTION}
+    )
+    _expect(response, "Ask your data question")
+    return str(response.json()["status"])
 
 
 async def stopped_run(

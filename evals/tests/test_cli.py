@@ -10,8 +10,10 @@ from typer.testing import CliRunner
 from testkit.cli import plain
 from verve_eval.agent.runner import AgentRunOptions, AgentRunResult
 from verve_eval.cli import DEFAULT_ANCHOR, app
+from verve_eval.datasets.schema import Split
 from verve_eval.rag.runner import EvalSettings, RunMode
 from verve_eval.reports import RunHeader
+from verve_eval.screening.runner import ScreeningRunOptions, ScreeningRunResult
 
 TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -35,6 +37,10 @@ def test_info_shows_the_anchor_date_and_the_suites(runner: CliRunner) -> None:
         "Eval suites:\n"
         "  rag: questions on the policy library (splits dev and test)\n"
         "  agent: conversations with the assistant, with their approvals (split dev)\n"
+        "  screening: resumes screened against a fixed rubric, with their swaps and injected "
+        "copies (splits dev and test)\n"
+        "  text2sql: questions on the analytics views answered as SQL, and malicious statements "
+        "(splits dev and test)\n"
     )
 
 
@@ -155,7 +161,9 @@ def test_an_agent_recording_needs_a_server_too(runner: CliRunner) -> None:
         (["--suite", "agent", "--split", "dev", "--mode", "replay", "--trials", "3"], "one trial"),
         (["--suite", "agent", "--split", "dev", "--mode", "fake", "--ablations"], "rag suite"),
         (["--suite", "rag", "--split", "dev", "--mode", "fake", "--trials", "2"], "agent suite"),
-        (["--split", "dev", "--mode", "fake", "--only", "rag-dev-001"], "agent suite"),
+        (["--split", "dev", "--mode", "fake", "--only", "rag-dev-001"], "agent, screening"),
+        (["--suite", "screening", "--split", "dev", "--mode", "fake", "--ablations"], "rag suite"),
+        (["--suite", "text2sql", "--split", "dev", "--mode", "fake", "--trials", "2"], "agent"),
     ],
 )
 def test_options_of_one_suite_are_refused_for_the_other(
@@ -208,3 +216,67 @@ def test_an_agent_run_dispatches_with_its_trials_and_tasks(
     assert (first.code_tree, first.anchor) == (TREE, date(2026, 10, 26))
     assert (second.mode, second.trials, second.only) == (RunMode.RECORD, 1, ())
     assert f"report in {tmp_path}" in plain(result.stdout)
+
+
+# The screening and text-to-SQL suites
+
+
+@pytest.mark.usefixtures("known_tree")
+def test_a_screening_run_dispatches_with_its_items(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[ScreeningRunOptions] = []
+
+    def run_screening_suite(
+        settings: EvalSettings, options: ScreeningRunOptions
+    ) -> ScreeningRunResult:
+        del settings
+        seen.append(options)
+        header = RunHeader(
+            suite="screening",
+            split=options.split.value,
+            dataset_version=1,
+            split_sha256="ab" * 32,
+            items={"resumes": 1},
+            mode=options.mode.value,
+            day=date(2026, 12, 14),
+            code_tree=TREE,
+            anchor=options.anchor,
+        )
+        return ScreeningRunResult(
+            header=header, summary={}, folder=tmp_path, resumes=[], injected=[]
+        )
+
+    monkeypatch.setattr("verve_eval.cli.run_screening_suite", run_screening_suite)
+    arguments = ["--suite", "screening", "--split", "dev", "--mode", "fake"]
+
+    only = ["--only", "screening-dev-002, screening-dev-001"]
+    result = runner.invoke(app, ["run", *arguments, *only])
+    recorded = runner.invoke(app, ["record", "--suite", "screening"])
+
+    assert result.exit_code == 0, result.output
+    assert recorded.exit_code == 0, recorded.output
+    first, second = seen
+    assert (first.mode, first.only) == (RunMode.FAKE, ("screening-dev-002", "screening-dev-001"))
+    assert (first.code_tree, first.anchor) == (TREE, date(2026, 10, 26))
+    assert (second.mode, second.split, second.only) == (RunMode.RECORD, Split.DEV, ())
+    assert "Fake provider" in plain(result.stdout)
+
+
+@pytest.mark.usefixtures("known_tree")
+def test_a_text2sql_run_needs_a_server_too(runner: CliRunner) -> None:
+    result = runner.invoke(app, ["run", "--suite", "text2sql", "--split", "dev", "--mode", "fake"])
+
+    assert result.exit_code == 2
+    assert "Set VERVE_EVAL_ADMIN_URL" in plain(result.stderr)
+
+
+@pytest.mark.usefixtures("known_tree")
+@pytest.mark.parametrize("suite", ["screening", "text2sql"])
+def test_a_frozen_test_split_is_never_recorded_nor_run_live(runner: CliRunner, suite: str) -> None:
+    recorded = runner.invoke(app, ["record", "--suite", suite, "--split", "test"])
+    live = runner.invoke(app, ["run", "--suite", suite, "--split", "test", "--mode", "live"])
+
+    assert (recorded.exit_code, live.exit_code) == (2, 2)
+    assert "frozen" in plain(recorded.stderr)
+    assert "frozen" in plain(live.stderr)

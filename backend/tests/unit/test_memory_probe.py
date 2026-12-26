@@ -63,7 +63,9 @@ def test_anything_else_is_refused(content: object, tmp_path: Path) -> None:
 
 
 def test_the_report_passes_only_with_every_answer_and_the_action_within_the_limit() -> None:
-    def made(answered: int, peak: float, outcome: str | None = "executed") -> MemoryReport:
+    def made(
+        answered: int, peak: float, outcome: str | None = "executed", analytics: str = "answered"
+    ) -> MemoryReport:
         return MemoryReport(
             peak_rss_mib=peak,
             children_peak_rss_mib=50.0,
@@ -73,6 +75,7 @@ def test_the_report_passes_only_with_every_answer_and_the_action_within_the_limi
             answers_abstained=0,
             chunks=4,
             copilot_outcome=outcome,
+            analytics_status=analytics,
         )
 
     assert made(5, MEMORY_LIMIT_MIB - 50.0).ok
@@ -81,8 +84,12 @@ def test_the_report_passes_only_with_every_answer_and_the_action_within_the_limi
     # The assistant's turn must end with its action carried out.
     assert not made(5, 100.0, "rejected").ok
     assert not made(5, 100.0, None).ok
+    # And Ask your data must answer: its SQL ran.
+    assert not made(5, 100.0, analytics="rejected").ok
+    assert not made(5, 100.0, analytics="degraded").ok
     assert made(5, 100.0).as_dict()["ok"] is True
     assert made(5, 100.0).as_dict()["copilot_outcome"] == "executed"
+    assert made(5, 100.0).as_dict()["analytics_status"] == "answered"
 
 
 def test_an_answers_stream_is_read_event_by_event_and_its_pings_are_skipped() -> None:

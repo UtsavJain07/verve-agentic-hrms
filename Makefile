@@ -21,8 +21,8 @@ FROZEN_STACK = APP_ANCHOR_DATE=$(ANCHOR_DATE) VERVE_SEED_ANCHOR_DATE=$(ANCHOR_DA
 LLM_RECORD_SOURCE ?= fake
 # The same for `make cassettes` and `make eval-record`.
 SOURCE ?= fake
-# What `make eval` and `make eval-record` run: the suite (rag or agent), its split and how the
-# models are reached.
+# What `make eval` and `make eval-record` run: the suite (rag, agent, screening or text2sql), its
+# split and how the models are reached.
 SUITE ?= rag
 SPLIT ?= dev
 MODE ?= replay
@@ -84,11 +84,12 @@ up-record: env ## The same, recording what the recordings lack: make up-record L
 	@echo "Verve is up on $(ANCHOR_DATE), recording model answers ($(LLM_RECORD_SOURCE)) into evals/cassettes: web http://localhost:$(WEB_PORT)  api http://localhost:$(API_PORT)/health/ready"
 
 # The single-process demo's memory: on the anchor date, the API image under 512 MiB without swap
-# uploads evals/memory/policy.md, ingests it and answers evals/memory/questions.json from the
-# recordings, all in one process, and fails above 450 MiB. It needs only the database and Redis;
-# the worker is stopped so that it does not ingest the same upload. It adds a policy to the
-# database, so run it on a stack you can reset (`make destroy`).
-memory-probe: env ## Measure the API's memory under 512 MiB: one upload, ingestion and five answers
+# uploads evals/memory/policy.md, ingests it, answers evals/memory/questions.json, takes one turn
+# with Vera and asks Ask your data one question, from the recordings, all in one process, and fails
+# above 450 MiB. It needs only the database and Redis; the worker is stopped so that it does not
+# ingest the same upload. It adds a policy to the database, so run it on a stack you can reset
+# (`make destroy`).
+memory-probe: env ## Measure the API's memory under 512 MiB: an upload, its ingestion, answers, Vera and Ask your data
 	@$(check_anchor)
 	mkdir -p evals/cassettes
 	-$(COMPOSE) stop worker
@@ -121,6 +122,8 @@ cassettes: env ## Record what every suite's recordings lack, then tidy them: mak
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" uv run verve-eval calibrate --mode replay
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" uv run verve-eval calibrate --mode fake
 	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=agent
+	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=screening
+	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=text2sql
 	$(COMPOSE) down --volumes
 	$(MAKE) up-record LLM_RECORD_SOURCE=$(SOURCE)
 	$(MAKE) e2e
@@ -135,11 +138,12 @@ eval: env ## Run an eval suite on the anchor date, in a database of its own: mak
 	$(COMPOSE) up --detach --wait db
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" uv run verve-eval run --suite $(SUITE) --split $(SPLIT) --mode $(MODE)
 
-# The dev split of SUITE (rag or agent) is recorded into its own recordings, rag-dev or agent-dev.
-eval-record: env ## Record what replaying a suite's dev split lacks, resuming a stopped run: make eval-record SUITE=rag|agent SOURCE=fake|live
+# The dev split of SUITE (rag, agent, screening or text2sql) is recorded into its own recordings,
+# such as rag-dev or screening-dev; the screening and text2sql test splits are never recorded.
+eval-record: env ## Record what replaying a suite's dev split lacks, resuming a stopped run: make eval-record SUITE=rag|agent|screening|text2sql SOURCE=fake|live
 	@$(check_anchor)
 	@case "$(SOURCE)" in fake|live) ;; *) echo "SOURCE must be fake or live." >&2; exit 1;; esac
-	@case "$(SUITE)" in rag|agent) ;; *) echo "SUITE must be rag or agent." >&2; exit 1;; esac
+	@case "$(SUITE)" in rag|agent|screening|text2sql) ;; *) echo "SUITE must be rag, agent, screening or text2sql." >&2; exit 1;; esac
 	mkdir -p evals/cassettes
 	$(COMPOSE) up --detach --wait db
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" LLM_RECORD_SOURCE=$(SOURCE) uv run verve-eval record --suite $(SUITE) --split dev

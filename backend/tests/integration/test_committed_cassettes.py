@@ -1,9 +1,10 @@
-"""The committed recordings still replay, strictly, through the runners: five `rag-dev` items and
-five `agent-dev` tasks.
+"""The committed recordings still replay, strictly, through the runners: five `rag-dev` items,
+five `agent-dev` tasks, every `screening-dev` item and the twenty `text2sql-dev` questions.
 
 A prompt, a model setting, a tool's output or a corpus passage that changed without being recorded
 again changes a request's digest, so its replay misses and the test fails. Until a suite is
-recorded (`make cassettes`), there is nothing to replay and its test is skipped.
+recorded (`make cassettes`), there is nothing to replay and its test fails: a replay that skips
+proves nothing.
 """
 
 import asyncio
@@ -13,7 +14,7 @@ from typing import Final
 
 import pytest
 
-from testkit.databases import Roles, create_database, drop_database
+from testkit.databases import Database, Roles, create_database, drop_database
 from verve.core.clock import load_anchor_date
 from verve.core.config import AppProfile, LlmMode, LlmSettings
 from verve.ops.migrations import run_migrations
@@ -24,6 +25,10 @@ from verve_eval.database import EvalDatabase
 from verve_eval.datasets.loader import DATASET_VERSION, Dataset, load_split, split_sha256
 from verve_eval.datasets.schema import ItemKind, Split
 from verve_eval.rag.runner import RunMode, RunOptions, run_in_database
+from verve_eval.screening import dataset as screening_data
+from verve_eval.screening.runner import ScreeningRunOptions, run_dataset
+from verve_eval.text2sql import dataset as text2sql_data
+from verve_eval.text2sql import runner as text2sql_runner
 
 REPOSITORY: Final = Path(__file__).resolve().parents[3]
 CASSETTES: Final = REPOSITORY / "evals" / "cassettes"
@@ -38,6 +43,8 @@ AGENT_TASKS: Final = (
     "agent-dev-013",
     "agent-dev-018",
 )
+SCREENING_SUITE: Final = "screening-dev"
+TEXT2SQL_SUITE: Final = "text2sql-dev"
 ANCHOR: Final = load_anchor_date(REPOSITORY / "evals" / "anchor.yaml")
 
 
@@ -48,10 +55,21 @@ def recorded(suite: str) -> bool:
     )
 
 
-def unrecorded(suite: str) -> pytest.MarkDecorator:
-    return pytest.mark.skipif(
-        not recorded(suite),
-        reason=f"evals/cassettes/{suite} holds no recordings yet; `make cassettes` records them.",
+def require_recordings(suite: str) -> None:
+    """Fail the test when a suite has no recordings to replay."""
+    if not recorded(suite):
+        pytest.fail(f"evals/cassettes/{suite} holds no recordings; `make cassettes` records them.")
+
+
+def replaying(suite: str) -> LlmSettings:
+    """The settings of a strict replay of a suite's committed recordings."""
+    return LlmSettings(
+        _env_file=None,
+        app_profile=AppProfile.TEST,
+        app_anchor_date=ANCHOR,
+        llm_mode=LlmMode.REPLAY,
+        llm_cassette_dir=CASSETTES,
+        llm_cassette_suite=suite,
     )
 
 
@@ -64,8 +82,8 @@ def first_items() -> Dataset:
     )
 
 
-@unrecorded(SUITE)
 def test_five_dev_items_replay_strictly(admin_url: str, roles: Roles, tmp_path: Path) -> None:
+    require_recordings(SUITE)
     settings = LlmSettings(
         _env_file=None,
         app_profile=AppProfile.TEST,
@@ -103,8 +121,8 @@ def test_five_dev_items_replay_strictly(admin_url: str, roles: Roles, tmp_path: 
     assert degraded == []
 
 
-@unrecorded(AGENT_SUITE)
 def test_five_agent_dev_tasks_replay_strictly(admin_url: str, roles: Roles, tmp_path: Path) -> None:
+    require_recordings(AGENT_SUITE)
     settings = LlmSettings(
         _env_file=None,
         app_profile=AppProfile.TEST,
@@ -144,3 +162,56 @@ def test_five_agent_dev_tasks_replay_strictly(admin_url: str, roles: Roles, tmp_
             event for turn in item.turns for event in turn.events if event["type"] == "degraded"
         ]
         assert degraded == [], item.task_id
+
+
+def test_screening_dev_replays_strictly(tmp_path: Path) -> None:
+    require_recordings(SCREENING_SUITE)
+    options = ScreeningRunOptions(
+        split=Split.DEV,
+        mode=RunMode.REPLAY,
+        anchor=ANCHOR,
+        code_tree="0" * 40,
+        reports=tmp_path / "reports",
+    )
+    jobs = screening_data.load_jobs()
+    dataset = screening_data.load_split(Split.DEV, jobs=jobs)
+
+    # A call with no recording raises `CassetteMiss` with its digest: the replay is strict.
+    result = asyncio.run(run_dataset(replaying(SCREENING_SUITE), options, dataset, jobs))
+
+    assert [item.item_id for item in result.resumes] == [item.id for item in dataset.resumes]
+    assert [item.item_id for item in result.injected] == [item.id for item in dataset.injected]
+    screenings = [s for r in result.resumes for s in r.screenings] + [
+        item.screened for item in result.injected
+    ]
+    assert {screened.cassette for screened in screenings} == {"hit"}
+
+
+def test_text2sql_dev_replays_strictly(company: Database, tmp_path: Path) -> None:
+    require_recordings(TEXT2SQL_SUITE)
+    options = text2sql_runner.Text2SqlRunOptions(
+        split=Split.DEV,
+        mode=RunMode.REPLAY,
+        anchor=ANCHOR,
+        code_tree="0" * 40,
+        reports=tmp_path / "reports",
+    )
+    dataset = text2sql_data.load_split(Split.DEV)
+
+    # The seeded company is a copy of the template; a call with no recording raises
+    # `CassetteMiss` with its digest, even when the answer turned it into a failure.
+    result = asyncio.run(
+        text2sql_runner.run_in_database(
+            replaying(TEXT2SQL_SUITE),
+            options,
+            dataset,
+            text2sql_data.load_malicious(),
+            owner_url=company.owner_url,
+            app_url=company.app_url,
+            seeded=True,
+        )
+    )
+
+    assert [item.item_id for item in result.results] == [item.id for item in dataset.items]
+    assert result.summary["gold_errors"] == []
+    assert result.summary["escapes"]["escaped"] == 0

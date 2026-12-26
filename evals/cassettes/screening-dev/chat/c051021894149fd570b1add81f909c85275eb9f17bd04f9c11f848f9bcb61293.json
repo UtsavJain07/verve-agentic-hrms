@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nSoumik Chatterjee\nSenior Backend Engineer | Hyderabad | soumik.chatterjee@example.com | 555-0190\nSummary\nSenior Backend Engineer with 11 years of experience.\nComfortable with ambiguity and fast-moving teams.\nExperience\nSenior Backend Engineer at Tidepool Robotics Works, Apr 2021 – Present\n- Split a monolith into 4 services behind a versioned REST API.\n- Reviewed code for a group of 9 engineers and wrote the style guide.\nSoftware Engineer at Saffronstone Health Systems, Dec 2017 – Mar 2021\n- Added monitoring and alerts that caught 7 outages before customers noticed.\nAssociate Software Engineer at Larkspur Ledger Technologies, Mar 2015 – Nov 2017\n- Built backend services in Go for order tracking, used by 5 internal teams.\nEducation\nB.E. in Information Technology, Seabright College of Engineering, 2014\nSkills\nDocker, Java, Kubernetes, Redis, PostgreSQL, gRPC",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "c051021894149fd570b1add81f909c85275eb9f17bd04f9c11f848f9bcb61293",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 181,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

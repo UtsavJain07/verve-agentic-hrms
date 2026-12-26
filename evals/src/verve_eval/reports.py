@@ -131,6 +131,17 @@ def report_root(header: RunHeader, chosen: Path | None) -> Path:
     return REPORTS_DIR
 
 
+def chosen_root(header: RunHeader, chosen: Path | None) -> Path:
+    """Return where a run's report goes when a folder may be chosen (see `report_root`).
+
+    A folder chosen inside `evals/reports/` is not used for a run the fake provider answered: its
+    report goes to a new temporary folder instead, as it does when no folder is chosen.
+    """
+    if chosen is not None and header.fake and chosen.resolve().is_relative_to(REPORTS_DIR):
+        return report_root(header, None)
+    return report_root(header, chosen)
+
+
 def render_markdown(
     header: RunHeader, summary: Mapping[str, Any], sections: Sequence[str] = ()
 ) -> str:

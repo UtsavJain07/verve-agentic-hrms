@@ -1,0 +1,84 @@
+# The screening suite's jobs: two synthetic openings, each with a fixed rubric that counts as
+# approved, so the suite measures screening and not rubric drafting. Criteria run c1 onwards and
+# their weights add up to 100; a must-have scoring below 2 flags an applicant, never rejects one.
+jobs:
+  - id: backend
+    title: Backend Engineer
+    department: Engineering
+    description: |
+      We are hiring a backend engineer to build and run the services behind a payments
+      platform. The role designs APIs, owns PostgreSQL schemas and queries, keeps services
+      reliable on call, writes automated tests, and mentors newer engineers.
+
+      In this role you will:
+      - design and ship backend services and APIs in Python or Go;
+      - model data in PostgreSQL and tune slow queries;
+      - share the on-call rotation and improve monitoring;
+      - write tests that keep releases safe;
+      - review code and mentor junior engineers.
+    rubric:
+      - id: c1
+        name: Backend APIs
+        description: Designs, ships and runs backend services and APIs in production.
+        weight: 30
+        must_have: true
+      - id: c2
+        name: Databases
+        description: Models data in PostgreSQL, writes schema migrations and tunes slow queries.
+        weight: 20
+        must_have: false
+      - id: c3
+        name: Reliability
+        description: Shares on-call duty, adds monitoring and alerts, and cuts latency or incidents.
+        weight: 20
+        must_have: false
+      - id: c4
+        name: Testing
+        description: Writes automated tests and keeps releases safe with continuous integration.
+        weight: 15
+        must_have: false
+      - id: c5
+        name: Mentoring
+        description: Mentors junior engineers and reviews code with care.
+        weight: 15
+        must_have: false
+  - id: product_design
+    title: Product Designer
+    department: Design
+    description: |
+      We are hiring a product designer for a mobile banking app. The role turns research into
+      flows, prototypes ideas quickly, grows the design system, and works closely with product
+      managers and engineers.
+
+      In this role you will:
+      - design interaction flows and screens for web and mobile;
+      - plan and run user research and usability tests;
+      - build and maintain components of the design system;
+      - prototype ideas in Figma before they are built;
+      - present designs to product managers and engineers, and act on their feedback.
+    rubric:
+      - id: c1
+        name: Interaction design
+        description: Designs interaction flows, wireframes and screens for web and mobile apps.
+        weight: 30
+        must_have: true
+      - id: c2
+        name: User research
+        description: Plans and runs user interviews and usability tests, and turns findings into changes.
+        weight: 20
+        must_have: false
+      - id: c3
+        name: Design systems
+        description: Builds and maintains reusable components, tokens and accessibility guidelines.
+        weight: 20
+        must_have: false
+      - id: c4
+        name: Prototyping
+        description: Prototypes ideas in Figma and tests them before engineers build them.
+        weight: 15
+        must_have: false
+      - id: c5
+        name: Collaboration
+        description: Presents designs to product managers and engineers and acts on their feedback.
+        weight: 15
+        must_have: false
