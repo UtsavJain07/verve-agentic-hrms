@@ -139,7 +139,7 @@ async def test_an_admin_may_not_decide_a_job_opening(
     assert (refused.status_code, refused.json()["type"]) == (403, f"{PROBLEM}approval-not-yours")
     assert (
         refused.json()["detail"]
-        == "Only HR decides payroll runs, bank-account changes and job openings."
+        == "Only HR decides payroll runs, bank-account changes, job openings and screening rubrics."
     )
 
 

@@ -3,9 +3,10 @@
 Anyone signed in may list and read the approvals they may see (their own requests' too), and
 decide the ones that are theirs to decide: managers what is named to them, HR and admins leave
 and attendance corrections, only HR payroll runs (never the run's preparer or submitter),
-bank-account changes and job openings, and nobody their own request, except the actions the
-assistant proposed for them, which they alone confirm. A decision needs `If-Match` with the
-approval's version; a bulk decision carries each item's version in the body instead.
+bank-account changes, job openings and screening rubrics, and nobody their own request, except
+the actions the assistant proposed for them, which they alone confirm. A decision needs
+`If-Match` with the approval's version; a bulk decision carries each item's version in the body
+instead.
 """
 
 import uuid

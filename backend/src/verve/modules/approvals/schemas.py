@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from verve.ai.recruiting.rubric import RubricCriterion
 from verve.core.schemas import Instant
 from verve.core.workdays import Half
 from verve.modules.approvals.models import (
@@ -134,6 +135,26 @@ class RequisitionSubject(BaseModel):
     hiring_manager_name: str
 
 
+class RubricSubject(BaseModel):
+    """The rubric revision an approval decides: the criteria a job's applications are screened on.
+
+    Attributes:
+        id: The rubric revision's id.
+        requisition_id: The job.
+        job_title: The job's title.
+        revision: The revision's number.
+        drafted_by_ai: Whether a model drafted it (HR may have edited it since).
+        criteria: Its criteria, in order, with their weights and must-haves.
+    """
+
+    id: uuid.UUID
+    requisition_id: uuid.UUID
+    job_title: str
+    revision: int
+    drafted_by_ai: bool
+    criteria: list[RubricCriterion]
+
+
 class AgentActionPreviewRow(BaseModel):
     """One value a proposed action changes.
 
@@ -213,6 +234,7 @@ class Approval(BaseModel):
         payroll_run: The run, for payroll approvals.
         bank_change: The change, for bank-account changes.
         requisition: The job opening, for requisition approvals.
+        rubric: The screening rubric, for rubric approvals.
         agent_action: The proposed action, for approvals of kind `agent_action`.
         version: For `If-Match`.
     """
@@ -235,6 +257,7 @@ class Approval(BaseModel):
     payroll_run: PayrollRunSubject | None = None
     bank_change: BankChangeSubject | None = None
     requisition: RequisitionSubject | None = None
+    rubric: RubricSubject | None = None
     agent_action: AgentActionSubject | None = None
     version: int
 

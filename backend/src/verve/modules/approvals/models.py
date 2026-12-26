@@ -1,4 +1,4 @@
-"""The approvals table (migration 0008, widened for the assistant's proposals by 0024)."""
+"""The approvals table (migration 0008, widened by 0024 for the assistant's proposals and 0029)."""
 
 import uuid
 from datetime import date, datetime
@@ -20,6 +20,8 @@ class SubjectType(StrEnum):
     REQUISITION = "requisition"
     # An action the assistant proposed; its asker confirms it (`ApprovalKind.AGENT_ACTION`).
     AGENT_ACTION = "agent_action"
+    # A job's screening rubric; HR decides it, never its author.
+    RUBRIC = "rubric"
 
 
 class ApprovalKind(StrEnum):
