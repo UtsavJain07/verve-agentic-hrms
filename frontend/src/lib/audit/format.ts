@@ -32,9 +32,11 @@ const ENTITY_LABELS = {
   checklist: "Checklist",
   checklist_task: "Checklist task",
   checklist_template: "Checklist template",
+  analytics_query: "Data question",
   seed: "Demo data",
   department: "Department",
   employee: "Employee",
+  fairness_audit: "Fairness audit",
   goal: "Goal",
   interview: "Interview",
   requisition: "Job opening",
@@ -48,6 +50,7 @@ const ENTITY_LABELS = {
   compensation: "Pay",
   payroll_anomaly: "Payroll anomaly",
   payroll_run: "Payroll run",
+  analytics_pin: "Pinned chart",
   document: "Policy",
   document_version: "Policy version",
   employee_private: "Private record",
@@ -56,6 +59,8 @@ const ENTITY_LABELS = {
   review_cycle: "Review cycle",
   salary_structure: "Salary structure",
   scorecard: "Scorecard",
+  screening_batch: "Screening batch",
+  rubric: "Screening rubric",
   user: "User",
   agent_action: "Vera action",
   agent_run: "Vera run",
@@ -78,6 +83,10 @@ export interface AuditActionGroup {
  * API's code records, so a new action cannot be left out.
  */
 export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
+  {
+    label: "Analytics",
+    actions: ["analytics.query_rejected", "analytics.scope_tampered", "analytics_pin.created", "analytics_pin.deleted"],
+  },
   {
     label: "Announcements",
     actions: [
@@ -203,6 +212,8 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
       "application.moved",
       "candidate.created",
       "candidate.updated",
+      "fairness_audit.finished",
+      "fairness_audit.requested",
       "interview.cancelled",
       "interview.scheduled",
       "interview.updated",
@@ -213,6 +224,7 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
       "offer.updated",
       "offer.withdrawn",
       "requisition.approved",
+      "requisition.blind_screening_changed",
       "requisition.closed",
       "requisition.created",
       "requisition.deleted",
@@ -224,7 +236,16 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
       "requisition.withdrawn",
       "resume.replaced",
       "resume.uploaded",
+      "rubric.approved",
+      "rubric.created",
+      "rubric.drafted",
+      "rubric.rejected",
+      "rubric.submitted",
+      "rubric.superseded",
+      "rubric.updated",
       "scorecard.submitted",
+      "screening.finished",
+      "screening.requested",
     ],
   },
   {

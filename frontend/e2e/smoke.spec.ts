@@ -127,6 +127,38 @@ test.describe("Vera", () => {
   });
 });
 
+test.describe("insight pages", () => {
+  test("Analytics and the AI tabs of a job open for HR", async ({ page }) => {
+    await chooseDemoPerson(page, "meera");
+    await expect(page.locator('nav[aria-label="Main"] a[href="/app/analytics"]').first()).toBeAttached();
+    await page.goto("/app/analytics");
+    await expect(page.getByRole("heading", { level: 1, name: "Analytics" })).toBeVisible();
+
+    await page.goto("/app/recruiting");
+    await page.getByTestId("job-card").getByRole("link", { name: "Senior Backend Engineer", exact: true }).first().click();
+    const jobPages = page.getByRole("navigation", { name: "Job pages" });
+    for (const name of ["Rubric", "Screening", "Fairness"]) {
+      const tab = jobPages.getByRole("link", { name, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+  });
+
+  test("an employee gets a polite refusal on Analytics and no link to it", async ({ page }) => {
+    await chooseDemoPerson(page, "priya");
+    await expect(page.locator('a[href="/app/analytics"]')).toHaveCount(0);
+    await page.goto("/app/analytics");
+    // Streaming can briefly keep a hidden copy of the refusal in the page, so these look only at what is shown.
+    await expect(page.getByRole("heading", { name: "This page is not part of your role" })).toBeVisible();
+    await expect(page.getByText("Analytics is for managers, HR and admins.").filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to the Command Center" })).toBeVisible();
+    // The question box is for those who may ask: once its code has loaded, an employee gets nothing there.
+    await expect(page.getByText("Loading the question box")).toHaveCount(0);
+    await expect(page.getByTestId("ask-data")).toHaveCount(0);
+  });
+});
+
 test.describe("accessibility", () => {
   for (const theme of ["dark", "light"] as const) {
     for (const path of ["/", "/status", "/login"]) {

@@ -1,0 +1,63 @@
+/*
+ * What every chart shares: the drawing's box, recessive axes and gridlines,
+ * text in the theme's text colours (never a series colour), and the fade
+ * that replaces each chart's entrance when motion is reduced.
+ */
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--grout-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+  opacity: 0.6;
+}
+
+.baseline {
+  stroke: var(--grout-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.tick {
+  font-size: 11px;
+  fill: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.value {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--text);
+  font-variant-numeric: tabular-nums;
+  animation: chart-fade var(--transition-duration-ui) ease-out both;
+  animation-delay: calc(450ms + var(--stagger, 0) * 45ms);
+}
+
+/* The pointer target of a category or a point: invisible, but it shows the tooltip. */
+.hit {
+  fill: transparent;
+}
+
+.hit:hover {
+  fill: var(--surface-3);
+  fill-opacity: 0.35;
+}
+
+@keyframes chart-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .value {
+    animation-duration: 150ms;
+    animation-delay: 0ms;
+  }
+}

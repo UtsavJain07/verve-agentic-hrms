@@ -39,6 +39,10 @@ const TOOL_LABELS: Record<string, string> = {
   get_pipeline: "Read a hiring pipeline",
   list_my_interviews: "Read your interviews",
   search_policies: "Searched the policies",
+  list_screenings: "Read a screening ranking",
+  get_screening: "Read a screening scorecard",
+  ask_data: "Asked the analytics views",
+  get_dashboard: "Read a dashboard",
 };
 
 /** "team_out" → "Team out": a code in words, its first letter capital. */

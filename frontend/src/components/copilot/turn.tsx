@@ -18,6 +18,7 @@ import { renderMarkdown } from "@/lib/markdown/render";
 
 import { Announcer } from "./announcer";
 import { ApprovalCard } from "./approval-card";
+import { ChartCards } from "./chart-card";
 import { RunFeedbackPrompt } from "./feedback";
 import { InterruptedCard } from "./interrupted-card";
 import { MiniGraphSlot } from "./mini-graph-slot";
@@ -140,6 +141,7 @@ export function LiveTurn({ runId, question, status, view, fresh }: LiveTurnProps
             Vera is working on it…
           </p>
         )}
+        {turn.charts.length > 0 && <ChartCards charts={turn.charts} />}
         <StreamingMarkdown sentences={turn.sentences} sources={turn.sources} streaming={turn.status === "running"} />
         {turn.degraded && <PausedCard links={turn.degraded.links} />}
         {hasActions && (

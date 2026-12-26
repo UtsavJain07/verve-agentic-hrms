@@ -12,6 +12,7 @@ import { DepartmentBars } from "./department-bars";
 import { JoinersStrip } from "./joiners-strip";
 import { KpiRow } from "./kpi-row";
 import { LocationSplit } from "./location-split";
+import { PinnedCharts } from "./pinned-charts";
 import { QuickActions } from "./quick-actions";
 import { TimeAndLeave, loadTimeAndLeave } from "./time-and-leave";
 
@@ -61,6 +62,7 @@ export async function CommandCenter() {
       </div>
       <JoinersStrip joiners={summary.joiners_last_30_days} asOf={summary.as_of} />
       {viewer && <QuickActions viewer={viewer} />}
+      {viewer && <PinnedCharts viewer={viewer} api={api} />}
     </>
   );
 }

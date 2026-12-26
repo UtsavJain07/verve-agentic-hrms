@@ -1,0 +1,54 @@
+/*
+ * Lines draw themselves from left to right: each path has a length of 1
+ * (pathLength), one dash of that length, and the dash slides into place.
+ * The area under a line washes in after it, and the end dot lands last.
+ * With reduced motion all of it fades in over 150 ms instead.
+ */
+
+.line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: draw var(--transition-duration-hero) var(--ease-soft) both;
+  animation-delay: calc(var(--stagger, 0) * 120ms);
+}
+
+.area {
+  fill: var(--series);
+  fill-opacity: 0.12;
+  animation: fade var(--transition-duration-enter) ease-out both;
+  animation-delay: calc(300ms + var(--stagger, 0) * 120ms);
+}
+
+/* The end dot carries a ring in the surface colour, so it stays clear where lines cross. */
+.dot {
+  fill: var(--series);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+  animation: fade var(--transition-duration-ui) ease-out both;
+  animation-delay: calc(700ms + var(--stagger, 0) * 120ms);
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line,
+  .area,
+  .dot {
+    animation: fade 150ms ease-out both;
+  }
+}

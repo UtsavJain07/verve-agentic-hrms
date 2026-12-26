@@ -1,0 +1,40 @@
+/*
+ * Bars grow up out of their baseline one after another (set --stagger), on
+ * the soft spring; a bar below zero grows down. Only transform animates.
+ * With reduced motion they fade in over 150 ms instead.
+ */
+
+.bar {
+  fill: var(--series);
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: grow-y var(--transition-duration-hero) var(--ease-soft) both;
+  animation-delay: calc(var(--stagger, 0) * 45ms);
+}
+
+.down {
+  transform-origin: center top;
+}
+
+/* A stack grows as one column; each segment keeps its own series colour. */
+.segment {
+  fill: var(--series);
+}
+
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: fade 150ms ease-out both;
+  }
+}

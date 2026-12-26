@@ -3,7 +3,7 @@
 import { Suspense, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { CalendarRange, CornerDownLeft, Grid3x3, LogOut, Monitor, Moon, Search, Sun, UserPlus, UserRound, UsersRound, type LucideIcon } from "lucide-react";
+import { CalendarRange, ChartColumn, CornerDownLeft, Grid3x3, LogOut, Monitor, Moon, Search, Sun, UserPlus, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 
 import { useViewer } from "@/components/session/viewer-provider";
@@ -32,7 +32,10 @@ function ActionIcon({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-/** What the palette offers: people (from the API, as you type), pages, and quick actions, Vera's drawer first among them. */
+/**
+ * What the palette offers: people (from the API, as you type), the pages the
+ * viewer may use, and quick actions, Vera's drawer first among them.
+ */
 function PaletteBody({ onDone }: { onDone: () => void }) {
   const viewer = useViewer();
   const router = useRouter();
@@ -42,7 +45,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
   const { people, searching } = usePeopleSearch(search);
 
   const pages: NavLink[] = [
-    ...WORKSPACE_NAV,
+    ...visibleTo(viewer, WORKSPACE_NAV),
     { href: "/app/people/mosaic", label: "People mosaic", icon: Grid3x3 },
     ...(viewer.employee ? [{ href: `/app/people/${viewer.employee.id}`, label: "Your profile", icon: UserRound }] : []),
     ...visibleTo(viewer, TIME_NAV),
@@ -123,6 +126,13 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
             </ItemIcon>
             <span className="text-md">Ask Vera</span>
           </Command.Item>
+          {can(viewer, "analytics.query") && (
+            // Opens the Analytics page with its question field ready to type in.
+            <Command.Item value="action ask your data analytics question chart sql" onSelect={() => go("/app/analytics?ask=1")}>
+              <ActionIcon icon={ChartColumn} />
+              <span className="text-md">Ask your data</span>
+            </Command.Item>
+          )}
           {can(viewer, "employee.write") && (
             <Command.Item value="action add employee hire" onSelect={() => go("/app/people?add=true")}>
               <ActionIcon icon={UserPlus} />

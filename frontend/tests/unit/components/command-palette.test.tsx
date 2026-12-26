@@ -19,6 +19,15 @@ const EMPLOYEE: Viewer = {
   employee: null,
 };
 
+/** A manager may question the company's data, within their own team. */
+const MANAGER: Viewer = {
+  userId: "user-2",
+  email: "manager@example.com",
+  role: "manager",
+  permissions: ["directory.read", "leave.apply", "leave.approve", "recruiting.read", "analytics.query"],
+  employee: null,
+};
+
 beforeAll(() => {
   // cmdk scrolls the highlighted item into view, which jsdom cannot do.
   Element.prototype.scrollIntoView = vi.fn();
@@ -30,12 +39,12 @@ beforeEach(() => {
   useCopilotStore.setState({ isOpen: false, threadId: null, lastRunId: null });
 });
 
-async function renderOpenPalette() {
+async function renderOpenPalette(viewer: Viewer = EMPLOYEE) {
   usePaletteStore.setState({ open: true, used: true });
   await act(async () => {
     render(
       <ThemeProvider>
-        <ViewerProvider viewer={Promise.resolve(EMPLOYEE)}>
+        <ViewerProvider viewer={Promise.resolve(viewer)}>
           <CommandPalette />
         </ViewerProvider>
       </ThemeProvider>,
@@ -76,5 +85,44 @@ describe("the command palette", () => {
     });
     expect(router.push).toHaveBeenCalledWith("/app/vera");
     expect(useCopilotStore.getState().isOpen).toBe(false);
+  });
+});
+
+describe("the command palette's analytics", () => {
+  /** The labels of the options in one of the palette's groups. */
+  function optionLabels(palette: HTMLElement, group: string): (string | null)[] {
+    return within(within(palette).getByRole("group", { name: group })).getAllByRole("option").map((option) => option.textContent);
+  }
+
+  it("offers a manager the Analytics page after Departments, and Ask your data right after Ask Vera", async () => {
+    const palette = await renderOpenPalette(MANAGER);
+    const pages = optionLabels(palette, "Go to");
+    expect(pages.slice(pages.indexOf("Departments"), pages.indexOf("Departments") + 2)).toEqual(["Departments", "Analytics"]);
+    expect(optionLabels(palette, "Actions").slice(0, 2)).toEqual(["Ask Vera", "Ask your data"]);
+  });
+
+  it("opens the Analytics page ready for a question when Ask your data is chosen", async () => {
+    const palette = await renderOpenPalette(MANAGER);
+    await act(async () => {
+      fireEvent.click(within(palette).getByRole("option", { name: "Ask your data" }));
+    });
+    expect(router.push).toHaveBeenCalledWith("/app/analytics?ask=1");
+    expect(usePaletteStore.getState().open).toBe(false);
+    expect(useCopilotStore.getState().isOpen).toBe(false);
+  });
+
+  it("goes to the Analytics page from the pages", async () => {
+    const palette = await renderOpenPalette(MANAGER);
+    await act(async () => {
+      fireEvent.click(within(within(palette).getByRole("group", { name: "Go to" })).getByRole("option", { name: "Analytics" }));
+    });
+    expect(router.push).toHaveBeenCalledWith("/app/analytics");
+  });
+
+  it("offers neither the Analytics page nor Ask your data to an employee", async () => {
+    const palette = await renderOpenPalette();
+    expect(optionLabels(palette, "Go to")).toContain("Departments");
+    expect(optionLabels(palette, "Go to")).not.toContain("Analytics");
+    expect(optionLabels(palette, "Actions")).not.toContain("Ask your data");
   });
 });

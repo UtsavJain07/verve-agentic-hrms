@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { act, render, screen, within } from "@testing-library/react";
+import { ChartColumn } from "lucide-react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewerProvider } from "@/components/session/viewer-provider";
@@ -30,7 +31,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
 /** The permissions the API grants each role, as far as the navigation cares. */
 const PERMISSIONS: Record<Role, Permission[]> = {
   employee: ["directory.read", "leave.apply"],
-  manager: ["directory.read", "leave.apply", "leave.approve", "employee.private.read", "recruiting.read"],
+  manager: ["directory.read", "leave.apply", "leave.approve", "employee.private.read", "recruiting.read", "analytics.query"],
   hr: [
     "directory.read",
     "leave.approve",
@@ -41,6 +42,7 @@ const PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.run",
     "payroll.finalize",
     "recruiting.read",
+    "analytics.query",
     "knowledge.manage",
     "audit.read",
     "ai.quality.read",
@@ -50,6 +52,7 @@ const PERMISSIONS: Record<Role, Permission[]> = {
     "leave.approve",
     "employee.write",
     "recruiting.read",
+    "analytics.query",
     "knowledge.manage",
     "audit.read",
     "admin.users",
@@ -60,7 +63,9 @@ const PERMISSIONS: Record<Role, Permission[]> = {
   ],
 };
 
+/** Everyone's workspace links; the roles that may question the company's data also get Analytics, last. */
 const WORKSPACE_LINKS = ["Command Center", "Vera", "People", "Org chart", "Departments"];
+const WORKSPACE_LINKS_WITH_ANALYTICS = [...WORKSPACE_LINKS, "Analytics"];
 const TIME_LINKS = ["Attendance", "Leave", "Approvals"];
 const HIRING_LINKS = ["Recruiting", "Interviews", "Onboarding"];
 const KNOWLEDGE_LINKS = ["Policies", "Ask policies"];
@@ -69,6 +74,8 @@ const ADMIN_LINKS = ["Audit log", "Users and roles", "Email outbox", "Background
 
 const DOCUMENT_ID = "0193a7c2-0000-7000-8000-000000000007";
 const RUN_ID = "0193a7c2-0000-7000-8000-000000000008";
+const JOB_ID = "0193a7c2-0000-7000-8000-000000000004";
+const SCREENING_ID = "0193a7c2-0000-7000-8000-000000000009";
 
 function viewer(role: Role): Viewer {
   return { userId: "user-1", email: `${role}@example.com`, role, permissions: PERMISSIONS[role], employee: null };
@@ -113,8 +120,20 @@ describe("visibleTo", () => {
     expect(visibleTo(viewer(role), TIME_NAV).map((link) => link.label)).toEqual(TIME_LINKS);
   });
 
-  it.each(["employee", "manager", "hr", "admin"] as const)("offers a %s Vera, right below the Command Center", (role) => {
-    expect(visibleTo(viewer(role), WORKSPACE_NAV).map((link) => link.label)).toEqual(WORKSPACE_LINKS);
+  it.each([
+    ["employee", WORKSPACE_LINKS],
+    ["manager", WORKSPACE_LINKS_WITH_ANALYTICS],
+    ["hr", WORKSPACE_LINKS_WITH_ANALYTICS],
+    ["admin", WORKSPACE_LINKS_WITH_ANALYTICS],
+  ] as const)("offers a %s Vera, right below the Command Center, and the workspace links %j", (role, expected) => {
+    expect(visibleTo(viewer(role), WORKSPACE_NAV).map((link) => link.label)).toEqual(expected);
+  });
+
+  it("links Analytics to its page with a column chart, for the holders of analytics.query only", () => {
+    const analytics = WORKSPACE_NAV.find((link) => link.label === "Analytics");
+    expect(analytics).toEqual({ href: "/app/analytics", label: "Analytics", icon: ChartColumn, requires: "analytics.query" });
+    // Every other workspace link stays everyone's.
+    expect(WORKSPACE_NAV.filter((link) => link.requires !== undefined)).toEqual([analytics]);
   });
 
   it("draws Vera with the agent mark instead of an icon, and every other link with an icon", () => {
@@ -167,12 +186,27 @@ describe("the sidebar", () => {
   ] as const)("shows a %s the admin links %j", async (role, expected) => {
     await renderSidebar(role);
     const main = screen.getByRole("navigation", { name: "Main" });
-    // The workspace links are the same for everyone.
-    const workspace = within(main).getByRole("list", { name: "Workspace" });
-    expect(within(workspace).getAllByRole("link").map((link) => link.textContent)).toEqual(WORKSPACE_LINKS);
     const admin = within(main).queryByRole("list", { name: "Admin" });
     const adminLabels = admin ? within(admin).getAllByRole("link").map((link) => link.textContent) : [];
     expect(adminLabels).toEqual(expected);
+  });
+
+  it.each([
+    ["employee", WORKSPACE_LINKS],
+    ["manager", WORKSPACE_LINKS_WITH_ANALYTICS],
+    ["hr", WORKSPACE_LINKS_WITH_ANALYTICS],
+    ["admin", WORKSPACE_LINKS_WITH_ANALYTICS],
+  ] as const)("shows a %s the workspace links %j", async (role, expected) => {
+    await renderSidebar(role);
+    const workspace = within(screen.getByRole("navigation", { name: "Main" })).getByRole("list", { name: "Workspace" });
+    expect(within(workspace).getAllByRole("link").map((link) => link.textContent)).toEqual(expected);
+  });
+
+  it("links Analytics to its page and draws it with an icon", async () => {
+    await renderSidebar("manager");
+    const analytics = within(screen.getByRole("list", { name: "Workspace" })).getByRole("link", { name: "Analytics" });
+    expect(analytics.getAttribute("href")).toBe("/app/analytics");
+    expect(analytics.querySelector("svg")).not.toBeNull();
   });
 
   it.each(["employee", "manager"] as const)("shows a %s the time and leave links, the approvals inbox included", async (role) => {
@@ -181,8 +215,8 @@ describe("the sidebar", () => {
     expect(within(time).getAllByRole("link").map((link) => link.textContent)).toEqual(TIME_LINKS);
   });
 
-  it("shows the workspace and time and leave links in the first paint, before the viewer is known", async () => {
-    // The viewer never arrives: only what needs no role is drawn.
+  it("shows everyone's workspace links and the time and leave links in the first paint, before the viewer is known", async () => {
+    // The viewer never arrives: only what needs no role is drawn, so Analytics waits.
     await act(async () => {
       render(
         <ViewerProvider viewer={new Promise(() => {})}>
@@ -280,6 +314,11 @@ describe("the sidebar", () => {
     ["/app/vera/runs", "Vera"],
     [`/app/vera/runs/${RUN_ID}`, "Vera"],
     ["/app/approvals", "Approvals"],
+    ["/app/analytics", "Analytics"],
+    [`/app/recruiting/jobs/${JOB_ID}/screening`, "Recruiting"],
+    [`/app/recruiting/jobs/${JOB_ID}/rubric`, "Recruiting"],
+    [`/app/recruiting/jobs/${JOB_ID}/fairness`, "Recruiting"],
+    [`/app/recruiting/screenings/${SCREENING_ID}`, "Recruiting"],
   ])("marks the page being shown at %s, and only that one", async (pathname, expected) => {
     location.pathname = pathname;
     await renderSidebar("hr");
@@ -311,6 +350,17 @@ describe("the account menu on phones", () => {
     await renderAs("hr", <UserMenu />);
     const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
     expect(labels.filter((label) => ADMIN_LINKS.includes(label))).toEqual(["Audit log", "AI usage"]);
+  });
+
+  it.each(["manager", "hr", "admin"] as const)("offers a %s the analytics page", async (role) => {
+    await renderAs(role, <UserMenu />);
+    expect(screen.getByRole("link", { name: "Analytics", hidden: true }).getAttribute("href")).toBe("/app/analytics");
+  });
+
+  it("keeps the analytics page out of an employee's menu", async () => {
+    await renderAs("employee", <UserMenu />);
+    expect(screen.getByRole("link", { name: "Departments", hidden: true })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Analytics", hidden: true })).toBeNull();
   });
 
   it("offers everyone Vera, drawn with the agent mark, and the approvals inbox", async () => {
@@ -356,6 +406,7 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(breadcrumbFor("/app/leave/calendar")).toEqual(["Leave", "Team calendar"]);
     expect(breadcrumbFor("/app/approvals")).toEqual(["Approvals"]);
     expect(breadcrumbFor("/app/admin/jobs")).toEqual(["Background jobs"]);
+    expect(breadcrumbFor("/app/analytics")).toEqual(["Analytics"]);
   });
 
   it("names Vera's page, the runs list and one run", () => {
@@ -402,6 +453,22 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(breadcrumbFor("/app/onboarding/templates")).toEqual(["Onboarding", "Templates"]);
   });
 
+  it("names a job's tabs and an AI scorecard", () => {
+    expect(breadcrumbFor(`/app/recruiting/jobs/${JOB_ID}`)).toEqual(["Recruiting", "Pipeline"]);
+    expect(breadcrumbFor(`/app/recruiting/jobs/${JOB_ID}/screening`)).toEqual(["Recruiting", "Screening"]);
+    expect(breadcrumbFor(`/app/recruiting/jobs/${JOB_ID}/rubric`)).toEqual(["Recruiting", "Rubric"]);
+    expect(breadcrumbFor(`/app/recruiting/jobs/${JOB_ID}/fairness`)).toEqual(["Recruiting", "Fairness"]);
+    expect(breadcrumbFor(`/app/recruiting/screenings/${SCREENING_ID}`)).toEqual(["Recruiting", "Scorecard"]);
+  });
+
+  it("reads a tab only after a job's id: a missing id is no tab", () => {
+    // The `*` in a tab's prefix stands for one whole, non-empty part of the address.
+    expect(breadcrumbFor("/app/recruiting/jobs//screening")).toEqual(["Recruiting", "Pipeline"]);
+    expect(breadcrumbFor(`/app/recruiting/jobs/${JOB_ID}/other/screening`)).toEqual(["Recruiting", "Pipeline"]);
+    expect(breadcrumbFor("/app/recruiting/jobs/screening")).toEqual(["Recruiting", "Pipeline"]);
+    expect(breadcrumbFor("/app/recruiting/screenings")).toEqual(["Recruiting"]);
+  });
+
   it("finds the closest link for an address below two of them", () => {
     expect(currentLink("/app/recruiting")?.label).toBe("Recruiting");
     expect(currentLink("/app/recruiting/interviews/0193a7c2-0000-7000-8000-000000000005")?.label).toBe("Interviews");
@@ -409,5 +476,7 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(currentLink("/login")).toBeUndefined();
     expect(currentLink("/app/knowledge/ask")?.label).toBe("Ask policies");
     expect(currentLink(`/app/knowledge/${DOCUMENT_ID}`)?.label).toBe("Policies");
+    expect(currentLink("/app/analytics")?.label).toBe("Analytics");
+    expect(currentLink("/app/analyticsx")).toBeUndefined();
   });
 });

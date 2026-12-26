@@ -1,5 +1,6 @@
 import type { components } from "@/lib/api/schema";
 import type { CopilotRunEvent } from "@/lib/api/types";
+import { chartSpecSchema, resultCellSchema, resultColumnSchema } from "@/lib/charts/spec";
 import type { SseMessage } from "@/lib/notifications/sse-parser";
 import { z } from "@/lib/zod";
 
@@ -14,6 +15,7 @@ type Schemas = components["schemas"];
  *   node.started/…      each step of the graph, and what it spent
  *   tool.called/…       each tool call, and what it gave back
  *   citation            a numbered source the answer may cite
+ *   chart               an analytics answer's chart, with its SQL and rows
  *   answer.delta        one sentence that passed its checks
  *   guard.flagged       a check failed, and what Vera did about it
  *   approval.required   proposed changes wait for the asker's decision
@@ -23,8 +25,7 @@ type Schemas = components["schemas"];
  *
  * Every event carries its type, its number in the run (`seq`, from 1) and
  * when it was recorded (`ts`). An event of a type this list does not know, or
- * whose data does not fit its schema, is ignored; `chart` is reserved for a
- * later version and carries nothing yet.
+ * whose data does not fit its schema, is ignored.
  */
 
 export const RUN_STATUSES = [
@@ -74,7 +75,7 @@ export const NODE_NAMES = [
 ] as const satisfies readonly Schemas["NodeName"][];
 export type NodeName = Schemas["NodeName"];
 
-export const SPECIALISTS = ["people", "time", "payroll", "recruiting", "knowledge"] as const satisfies readonly Schemas["Specialist"][];
+export const SPECIALISTS = ["people", "time", "payroll", "recruiting", "knowledge", "analytics"] as const satisfies readonly Schemas["Specialist"][];
 export type Specialist = Schemas["Specialist"];
 
 const ROUTE_KINDS = ["direct", "single", "multi"] as const satisfies readonly Schemas["RouteKind"][];
@@ -306,10 +307,24 @@ const cancelledSchema = z.object({
   ...sequenced,
 }) satisfies z.ZodType<Schemas["RunCancelledEvent"]>;
 
+/**
+ * An analytics answer's chart: the question the task asked, the SQL that ran,
+ * the checked spec, and the rows (at most 200) to draw it from.
+ */
 const chartSchema = z.object({
   type: z.literal("chart"),
   ...sequenced,
+  task_id: z.string(),
+  question: z.string(),
+  sql: z.string(),
+  chart: chartSpecSchema,
+  columns: z.array(resultColumnSchema),
+  rows: z.array(z.array(resultCellSchema)),
+  row_count: z.number().int().min(0),
 }) satisfies z.ZodType<Schemas["RunChartEvent"]>;
+
+/** A `chart` event, as its schema reads it. */
+export type RunChart = z.infer<typeof chartSchema>;
 
 const degradedSchema = z.object({
   type: z.literal("degraded"),
@@ -324,8 +339,11 @@ const feedbackRecordedSchema = z.object({
   rating: z.enum(FEEDBACK_RATINGS),
 }) satisfies z.ZodType<Schemas["FeedbackRecordedEvent"]>;
 
-/** A run's event, as the API declares it. */
-export type RunEvent = CopilotRunEvent;
+/**
+ * A run's event, as the API declares it; a `chart` event as its schema here
+ * reads it, so its fields are typed whatever the generated client says.
+ */
+export type RunEvent = Exclude<CopilotRunEvent, { type: "chart" }> | RunChart;
 export type RunEventType = RunEvent["type"];
 /** The event of one type. */
 export type RunEventOf<Type extends RunEventType> = Extract<RunEvent, { type: Type }>;

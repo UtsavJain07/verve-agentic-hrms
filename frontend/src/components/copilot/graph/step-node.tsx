@@ -6,6 +6,7 @@ import {
   BookOpen,
   Briefcase,
   CalendarClock,
+  ChartColumn,
   CheckCheck,
   ClipboardList,
   CloudOff,
@@ -61,6 +62,7 @@ const SPECIALIST_ICONS: Record<SpecialistName, LucideIcon> = {
   payroll: Wallet,
   recruiting: Briefcase,
   knowledge: BookOpen,
+  analytics: ChartColumn,
 };
 
 const POSITIONS: Record<Side, Position> = {

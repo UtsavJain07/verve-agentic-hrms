@@ -373,6 +373,7 @@ const SPECIALIST_LABELS: Record<SpecialistName, string> = {
   payroll: "Payroll specialist",
   recruiting: "Recruiting specialist",
   knowledge: "Knowledge",
+  analytics: "Analytics specialist",
 };
 
 /** "Route", "Time specialist", "Knowledge". */

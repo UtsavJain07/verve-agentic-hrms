@@ -5,6 +5,7 @@ import type {
   FeedbackRating,
   Notice,
   Route,
+  RunChart,
   RunCitation,
   RunEvent,
   RunEventOf,
@@ -58,6 +59,8 @@ export interface TurnState {
   sources: RunCitation[];
   /** The released sentences, in order. */
   sentences: AnswerSentence[];
+  /** The analytics answers' charts, one per task (a chart sent again for its task replaces it), in the order they came. */
+  charts: RunChart[];
   /** Checks that failed, and what was done about them. */
   flags: RunEventOf<"guard.flagged">[];
   /** The proposed changes, by ordinal; a card sent again (its preview changed) replaces the one with its id. */
@@ -86,6 +89,7 @@ export function emptyTurn(): TurnState {
     tools: [],
     sources: [],
     sentences: [],
+    charts: [],
     flags: [],
     actions: [],
     approvalSeq: null,
@@ -167,8 +171,7 @@ function apply(state: TurnState, event: RunEvent): TurnState {
     case "feedback.recorded":
       return { ...state, feedback: event.rating };
     case "chart":
-      // Reserved for a later version: nothing to show yet.
-      return state;
+      return { ...state, charts: upsert(state.charts, event, (other) => other.task_id === event.task_id, (chart) => chart.seq) };
   }
 }
 

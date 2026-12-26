@@ -1,0 +1,47 @@
+/*
+ * The ring sweeps round clockwise from 12 o'clock: each slice's dash grows
+ * from nothing to its length, starting when the slice before it has finished
+ * (--delay and --duration split one sweep between the slices), so the whole
+ * ring fills in one motion. With reduced motion it fades in over 150 ms.
+ */
+
+.slice {
+  fill: none;
+  stroke: var(--series);
+  animation: sweep var(--duration) linear var(--delay) backwards;
+}
+
+.track {
+  fill: none;
+  stroke: var(--surface-3);
+}
+
+.total {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.caption {
+  font-size: 6.5px;
+  fill: var(--text-muted);
+}
+
+@keyframes sweep {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slice {
+    animation: fade 150ms ease-out both;
+  }
+}
