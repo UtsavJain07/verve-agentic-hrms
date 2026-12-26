@@ -1,5 +1,6 @@
 """Migration lookups and the SQL the migrations produce, without a database."""
 
+import re
 import secrets
 from collections.abc import Iterator
 from pathlib import Path
@@ -8,6 +9,8 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from verve.modules.events.models import Topic
+from verve.modules.events.service import NOTIFIED_TOPICS
 from verve.ops import migrations
 from verve.ops.migrations import ALEMBIC_INI, alembic_config, head_revision, known_revisions
 
@@ -21,9 +24,9 @@ def uncached_revisions() -> Iterator[None]:
     known_revisions.cache_clear()
 
 
-def test_the_latest_migration_adds_stored_answers() -> None:
-    assert head_revision() == "0026"
-    assert known_revisions() == frozenset({f"{number:04d}" for number in range(1, 27)})
+def test_the_migrations_run_from_0001_to_the_analytics_questions() -> None:
+    assert head_revision() == "0035"
+    assert known_revisions() == frozenset({f"{number:04d}" for number in range(1, 36)})
 
 
 def test_alembic_config_points_at_the_url_when_given() -> None:
@@ -58,7 +61,7 @@ def test_offline_mode_prints_the_migration_sql(capsys: pytest.CaptureFixture[str
     assert "CREATE SCHEMA analytics AUTHORIZATION analytics_owner;" in output
     assert "GRANT SELECT ON public.alembic_version TO verve_app;" in output
     assert "INSERT INTO public.alembic_version (version_num) VALUES ('0001')" in output
-    assert "SET version_num='0026'" in output
+    assert "SET version_num='0035'" in output
     # The job queue's schema is printed as it is, inside its own schema.
     assert "SET LOCAL search_path = procrastinate;" in output
     assert "CREATE TABLE procrastinate_jobs" in output
@@ -74,3 +77,17 @@ def test_row_level_security_is_enabled_but_not_forced(capsys: pytest.CaptureFixt
     output = capsys.readouterr().out
     assert "ENABLE ROW LEVEL SECURITY" in output
     assert "FORCE ROW LEVEL SECURITY" not in output
+
+
+def test_the_recruiting_ai_topics_join_the_outbox_but_no_list_of_kinds(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    url = f"postgresql://verve_owner:{secrets.token_hex(8)}@127.0.0.1:1/verve"
+
+    command.upgrade(alembic_config(url), "0026:0027", sql=True)
+
+    output = capsys.readouterr().out
+    (topics,) = re.findall(r"ck_domain_events_topic CHECK \(topic IN \(([^)]*)\)\)", output)
+    (kinds,) = re.findall(r"ck_notifications_kind CHECK \(kind IN \(([^)]*)\)\)", output)
+    assert re.findall(r"'([^']*)'", topics) == list(Topic)
+    assert re.findall(r"'([^']*)'", kinds) == list(NOTIFIED_TOPICS)

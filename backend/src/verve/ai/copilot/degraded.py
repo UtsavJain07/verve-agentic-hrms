@@ -18,6 +18,8 @@ from typing import Final
 from verve.ai.tools.base import Specialist
 
 PAUSED_TEMPLATE: Final = "Vera is paused right now. You can do this on the {area} page."
+NUMBER_SLOT: Final = "<n>"
+NUMBER_WORDS: Final = r"(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
 PASSAGES_SENTENCE: Final = (
     "Vera is paused right now, so these passages from the company's policies are shown as found."
 )
@@ -34,6 +36,7 @@ class Area(StrEnum):
     RECRUITING = "recruiting"
     PERFORMANCE = "performance"
     KNOWLEDGE = "knowledge"
+    ANALYTICS = "analytics"
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,10 +62,35 @@ AREA_LINKS: Final[Mapping[Area, DegradedLink]] = MappingProxyType(
         Area.RECRUITING: DegradedLink("Recruiting", "/app/recruiting"),
         Area.PERFORMANCE: DegradedLink("Performance", "/app/performance"),
         Area.KNOWLEDGE: DegradedLink("Knowledge", "/app/knowledge"),
+        Area.ANALYTICS: DegradedLink("Analytics", "/app/analytics"),
     }
 )
-# The router's keywords by area. A trailing `*` matches any ending.
+# The router's keywords by area. A trailing `*` matches any ending, and `<n>` a number in
+# figures or words up to twelve.
 AREA_KEYWORDS: Final[tuple[tuple[Area, tuple[str, ...]], ...]] = (
+    (
+        Area.ANALYTICS,
+        (
+            "attrition",
+            "headcount",
+            "funnel",
+            "hiring funnel",
+            "utilisation",
+            "utilization",
+            "leave utilisation",
+            "trend",
+            "chart",
+            "graph",
+            "plot",
+            "dashboard",
+            "by department",
+            "by location",
+            "by month",
+            "per month",
+            "last <n> quarter",
+            "last <n> month",
+        ),
+    ),
     (
         Area.LEAVE,
         (
@@ -132,6 +160,7 @@ SPECIALIST_AREAS: Final[Mapping[Specialist, Area]] = MappingProxyType(
         Specialist.RECRUITING: Area.RECRUITING,
         Specialist.KNOWLEDGE: Area.KNOWLEDGE,
         Specialist.PEOPLE: Area.PEOPLE,
+        Specialist.ANALYTICS: Area.ANALYTICS,
     }
 )
 
@@ -170,4 +199,7 @@ def _phrases() -> tuple[tuple[Area, str], ...]:
 def _pattern(phrase: str) -> re.Pattern[str]:
     if phrase.endswith("*"):
         return re.compile(rf"\b{re.escape(phrase[:-1])}\w*")
+    if NUMBER_SLOT in phrase:
+        before, after = (re.escape(part.strip()) for part in phrase.split(NUMBER_SLOT))
+        return re.compile(rf"\b{before}\s+{NUMBER_WORDS}\s+{after}(?:s|es)?\b")
     return re.compile(rf"\b{re.escape(phrase)}(?:s|es)?\b")

@@ -4,6 +4,10 @@ Every `verve` module's imports are read from its source. Third-party packages co
 allow-list, so a model provider's SDK or another tracing package cannot slip in under a name this
 test never thought of. LangGraph is used for its graph, its types and its checkpoints only: never
 its prebuilt agents, and LangChain only for its base types, never a chat model or a tracer.
+
+Inside the application, the model gateway (`verve.ai.llm`) sits below everything that calls a
+model: it imports the core, the text helpers and three leaf modules its fake provider reads, and
+loading a leaf never loads the gateway back.
 """
 
 import ast
@@ -41,6 +45,7 @@ ALLOWED_PACKAGES: Final = frozenset(
         "pypdfium2",
         "redis",
         "sqlalchemy",
+        "sqlglot",
         "sse_starlette",
         "starlette",
         "structlog",
@@ -53,6 +58,16 @@ ALLOWED_PACKAGES: Final = frozenset(
 LANGGRAPH_MODULES: Final = ("langgraph.graph", "langgraph.types", "langgraph.checkpoint")
 # Parts of LangChain's core that wrap models or trace runs.
 LANGCHAIN_CORE_REFUSED: Final = ("langchain_core.language_models", "langchain_core.tracers")
+GATEWAY: Final = "verve.ai.llm"
+# The modules the fake provider reads besides the core and the text helpers: the resume layout,
+# the data marks and the heuristics for instructions aimed at an AI.
+LEAVES: Final = (
+    "verve.ai.recruiting.layout",
+    "verve.ai.guardrails.datamark",
+    "verve.ai.guardrails.untrusted",
+)
+TEXT_HELPERS: Final = "verve.ai.text"
+GATEWAY_MAY_IMPORT: Final = ("verve.core", TEXT_HELPERS, GATEWAY, *LEAVES)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +106,39 @@ def imports_of(path: Path) -> Iterator[Imported]:
             and isinstance(node.args[0].value, str)
         ):
             yield Imported(path, node.lineno, node.args[0].value)
+
+
+def module_file(module: str) -> Path | None:
+    """The file that defines a `verve` module or package, if `module` names one."""
+    relative = Path(*module.split(".")[1:])
+    for candidate in (SOURCE / relative / "__init__.py", (SOURCE / relative).with_suffix(".py")):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def verve_modules(path: Path) -> set[str]:
+    """The `verve` modules a file imports (not the names it takes from them)."""
+    return {
+        imported.module
+        for imported in imports_of(path)
+        if imported.module.split(".")[0] == "verve" and module_file(imported.module) is not None
+    }
+
+
+def loaded_by(module: str) -> set[str]:
+    """Every `verve` module that importing `module` loads, its packages included."""
+    seen: set[str] = set()
+    waiting = [module]
+    while waiting:
+        parts = waiting.pop().split(".")
+        for end in range(1, len(parts) + 1):
+            current = ".".join(parts[:end])
+            path = module_file(current)
+            if current not in seen and path is not None:
+                seen.add(current)
+                waiting.extend(verve_modules(path))
+    return seen
 
 
 def application_imports() -> list[Imported]:
@@ -160,6 +208,29 @@ def test_the_checks_catch_what_they_are_for(tmp_path: Path) -> None:
     assert "langchain_core.language_models.BaseChatModel" in modules
     assert {"langsmith", "langchain_community"} <= modules
     assert not {"langsmith", "langchain_community"} & ALLOWED_PACKAGES
+
+
+def test_the_gateway_imports_only_the_core_the_text_helpers_and_the_leaves() -> None:
+    gateway_files = sorted((SOURCE / "ai" / "llm").rglob("*.py"))
+    imported = {module for path in gateway_files for module in verve_modules(path)}
+
+    assert sorted(module for module in imported if not within(module, GATEWAY_MAY_IMPORT)) == []
+    assert any(within(module, ("verve.core",)) for module in imported)
+    assert any(within(module, (TEXT_HELPERS,)) for module in imported)
+
+
+def test_the_leaves_import_only_the_text_helpers_and_each_other() -> None:
+    present = [leaf for leaf in LEAVES if module_file(leaf) is not None]
+    assert "verve.ai.recruiting.layout" in present
+
+    for leaf in present:
+        path = module_file(leaf)
+        assert path is not None
+        outside = verve_modules(path) - {leaf}
+        assert sorted(m for m in outside if not within(m, (TEXT_HELPERS, *LEAVES))) == [], leaf
+        loaded = loaded_by(leaf)
+        assert {"verve", "verve.ai", leaf.rsplit(".", 1)[0]} <= loaded
+        assert sorted(m for m in loaded if within(m, (GATEWAY, "verve.modules"))) == [], leaf
 
 
 def test_loading_the_whole_application_loads_no_prebuilt_agent() -> None:

@@ -1,9 +1,11 @@
 """What a run may spend: chat calls and tokens per route, output caps per step, active time.
 
 A run starts with the multi route's budget for its routing call, then keeps what it spent and
-narrows to its route's limits. Each step's calls are capped in output tokens, which is what makes
-the routes fit: the gateway counts a call's input plus its cap against the budget. Active time
-runs on the ticker and leaves out the time a run waits for an approval.
+narrows to its route's limits. A route with the analytics specialist gets one call and 3,000
+tokens more (`widen_for_analytics`): `ask_data` drafts its SQL inside the tool, on the run's
+budget, with a catalogue of about 1,500 tokens. Each step's calls are capped in output tokens,
+which is what makes the routes fit: the gateway counts a call's input plus its cap against the
+budget. Active time runs on the ticker and leaves out the time a run waits for an approval.
 
 The numbers are provisional until the providers' rate limits are read again; they live here, in
 code, not in configuration.
@@ -76,6 +78,10 @@ START_BUDGET: Final = ROUTE_BUDGETS[RouteKind.MULTI]
 OUTPUT_CAPS: Final[Mapping[RouteKind, Mapping[NodeName, int]]] = MappingProxyType(
     {route: budget.output_caps for route, budget in ROUTE_BUDGETS.items()}
 )
+# What a route with the analytics specialist gets over its own limits: the SQL call `ask_data`
+# makes inside the tool (its output capped at 500 tokens).
+ANALYTICS_EXTRA_CALLS: Final = 1
+ANALYTICS_EXTRA_TOKENS: Final = 3000
 DEFAULT_ACTIVE_SECONDS: Final = 90.0
 # The notice of an answer cut short by the budget or the run's time.
 PARTIAL_NOTICE: Final = "This answer is partial: the run reached its limit."
@@ -102,6 +108,17 @@ def narrow(budget: RunBudget, route: RouteKind) -> None:
     """Narrow a run's budget to its route's limits, keeping what it spent."""
     limits = ROUTE_BUDGETS[route]
     budget.narrow(limits.calls, limits.tokens)
+
+
+def widen_for_analytics(budget: RunBudget, route: RouteKind) -> None:
+    """Give a route with the analytics specialist its extra call and tokens.
+
+    The limits become the route's plus the extra, so widening twice (two analytics tasks, or a
+    resumed run) gives the same limits; what was spent is kept.
+    """
+    limits = ROUTE_BUDGETS[route]
+    budget.max_calls = limits.calls + ANALYTICS_EXTRA_CALLS
+    budget.max_tokens = limits.tokens + ANALYTICS_EXTRA_TOKENS
 
 
 def restore(budget: RunBudget, usage: RunUsage) -> None:

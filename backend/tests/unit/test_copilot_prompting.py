@@ -64,6 +64,29 @@ def test_every_prompt_renders_with_its_blocks() -> None:
     assert "<intent>greeting</intent>" in users[4]
 
 
+def test_the_router_s_prompt_is_at_version_two_and_lists_the_analytics_specialist() -> None:
+    state = copilot_state("Attrition by department, last two quarters")
+    ref = prompting.route_prompt(state)
+
+    rendered = PROMPTS.render(ref)
+
+    assert (ref.id, ref.version) == ("copilot.route", 2)
+    assert {node: prompting.PROMPT_VERSIONS[node] for node in prompting.PROMPT_IDS} == {
+        NodeName.ROUTE: 2,
+        NodeName.PLAN: 1,
+        NodeName.SPECIALIST: 1,
+        NodeName.SYNTHESIZE: 1,
+        NodeName.RESPOND_DIRECT: 1,
+    }
+    system = next(
+        message.content for message in rendered.messages if message.role is MessageRole.SYSTEM
+    )
+    assert (
+        "- analytics: counts, trends, rates and charts over people, attrition, attendance, leave, "
+        "hiring and payroll cost." in system
+    )
+
+
 def test_the_compact_state_keeps_to_its_budget() -> None:
     long = "word " * 2000
     state = copilot_state("hello", last_turn=Turn(question=long, answer=long)).model_copy(

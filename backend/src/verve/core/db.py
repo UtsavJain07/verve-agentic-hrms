@@ -8,6 +8,10 @@ Every session carries the app's clock and id factory, and every transaction it b
 `RequestContext` that row-level security reads (see `core/rls.py`). Routes get a session for the
 signed-in user with `SessionDep`; code that needs another context, such as the sign-in
 endpoints, opens one with `transaction(sessions, context)`.
+
+Questions asked of the analytics views run on a second factory (`AnalyticsSessionsDep`) whose
+engine keeps no pool: each query gets a new connection, closed afterwards, so nothing a query
+sets or locks for its session can outlive it.
 """
 
 from collections.abc import AsyncIterator
@@ -25,6 +29,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from verve.core.clock import Clock
 from verve.core.config import POSTGRES_URL_SCHEMES, STATEMENT_TIMEOUT_MS, url_scheme
@@ -68,24 +73,32 @@ event.listen(AppSession, "after_begin", apply_context)
 event.listen(AppSession, "before_flush", stamp_entities)
 
 
-def make_engine(url: str) -> AsyncEngine:
-    """Create an engine with a small, pre-pinged pool.
+def make_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
+    """Create an engine with a small, pre-pinged pool, or with no pool at all.
 
     The engine connects on first use, so the API starts even while the database is down.
 
     Args:
         url: A PostgreSQL URL in any of the accepted forms.
+        pooled: Whether connections are kept for reuse. Without a pool every checkout opens a
+            new connection and every return closes it, so no session-level setting or lock is
+            ever handed on to the next user.
 
     Returns:
         The engine.
     """
+    connect_args = {"connect_timeout": CONNECT_TIMEOUT_SECONDS}
+    if not pooled:
+        return create_async_engine(
+            sqlalchemy_url(url), poolclass=NullPool, connect_args=connect_args
+        )
     return create_async_engine(
         sqlalchemy_url(url),
         pool_pre_ping=True,
         pool_size=POOL_SIZE,
         max_overflow=MAX_OVERFLOW,
         pool_timeout=POOL_TIMEOUT_SECONDS,
-        connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+        connect_args=connect_args,
     )
 
 
@@ -178,6 +191,18 @@ def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     return sessions
 
 
+def get_analytics_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """FastAPI dependency returning the factory whose sessions query the analytics views.
+
+    Raises:
+        ServiceUnavailable: If the database is not configured.
+    """
+    sessions = cast("async_sessionmaker[AsyncSession] | None", request.app.state.analytics_sessions)
+    if sessions is None:
+        raise ServiceUnavailable("The database is not configured.")
+    return sessions
+
+
 async def get_session(
     sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
     context: ContextDep,
@@ -194,6 +219,9 @@ async def get_session(
 
 EngineDep = Annotated[AsyncEngine | None, Depends(get_engine)]
 SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
+AnalyticsSessionsDep = Annotated[
+    async_sessionmaker[AsyncSession], Depends(get_analytics_session_factory)
+]
 # scope="function" commits before the response is sent, so a failed commit becomes an error
 # response instead of a success the client cannot trust.
 SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]

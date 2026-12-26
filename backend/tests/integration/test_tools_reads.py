@@ -24,7 +24,8 @@ from verve.modules.identity.schemas import Persona
 UUID: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 EMPLOYEE_CODE: Final = re.compile(r"^EMP-\d{4,}$")
 WHO: Final = ("priya", "pune", "arjun", "meera", "kabir")
-# What an employee does not bind: team views, approvals and recruiting's openings.
+# What an employee does not bind: team views, approvals, recruiting's openings and screenings,
+# and Ask your data.
 NOT_FOR_EMPLOYEES: Final = frozenset(
     {
         "team_calendar",
@@ -34,8 +35,15 @@ NOT_FOR_EMPLOYEES: Final = frozenset(
         "decide_approval",
         "list_requisitions",
         "get_pipeline",
+        "list_screenings",
+        "get_screening",
+        "ask_data",
+        "get_dashboard",
     }
 )
+# Reads with tests of their own, on data they set up: screenings (test_screening_tools) and Ask
+# your data, which calls a model (test_analytics_copilot).
+TESTED_APART: Final = frozenset({"list_screenings", "get_screening", "ask_data", "get_dashboard"})
 # Priya's pending casual leave, waiting for Arjun; Harrison's, waiting for Arjun too.
 PRIYA_PENDING: Final = "LV-0154"
 HARRISON_PENDING: Final = "LV-0145"
@@ -121,7 +129,7 @@ def test_each_person_binds_the_tools_their_role_allows(shop: Company, who: str) 
     every = {tool.name for tool in REGISTRY.tools}
     expected = every - NOT_FOR_EMPLOYEES if who in {"priya", "pune"} else every
 
-    assert len(every) == 30
+    assert len(every) == 34
     assert bound(shop.people[who]) == expected
 
 
@@ -138,6 +146,8 @@ async def test_every_bound_read_answers_with_compact_text_and_no_ids(
     failed: list[str] = []
     for name in reads:
         if name in {"get_leave_request", "get_impact_brief", "get_pipeline"} and name not in args:
+            continue
+        if name in TESTED_APART:
             continue
         result = await read(shop, who, name, args.get(name, {}))
         if not result.ok:

@@ -243,7 +243,8 @@ def event_of(row: AgentEventRow, *, masked: bool) -> RunEvent | None:
     data = dict(row.data)
     if masked:
         match row.type:
-            case RunEventType.CITATION:
+            # A chart of pay is dropped whole, as its numbered sources are.
+            case RunEventType.CITATION | RunEventType.CHART:
                 return None
             case RunEventType.TOOL_RETURNED:
                 data["summary"] = HIDDEN_PAY

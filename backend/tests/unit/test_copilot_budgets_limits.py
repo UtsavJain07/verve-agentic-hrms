@@ -55,6 +55,25 @@ def test_narrowing_never_raises_a_limit() -> None:
         budget.narrow(0, 10)
 
 
+@pytest.mark.parametrize(
+    ("route", "calls", "tokens"),
+    [(RouteKind.SINGLE, 6, 9000), (RouteKind.MULTI, 11, 15_000)],
+)
+def test_a_route_with_analytics_gets_one_call_and_3000_tokens_more(
+    route: RouteKind, calls: int, tokens: int
+) -> None:
+    budget = budgets.start_budget()
+    budgets.narrow(budget, route)
+    budget.calls, budget.tokens = 2, 1500
+
+    budgets.widen_for_analytics(budget, route)
+    budgets.widen_for_analytics(budget, route)
+
+    assert (budgets.ANALYTICS_EXTRA_CALLS, budgets.ANALYTICS_EXTRA_TOKENS) == (1, 3000)
+    assert (budget.max_calls, budget.max_tokens) == (calls, tokens)
+    assert (budget.calls, budget.tokens) == (2, 1500)
+
+
 def test_a_budget_is_exhausted_by_calls_or_tokens() -> None:
     by_calls = RunBudget(max_calls=2, max_tokens=1000)
     by_calls.calls = 2

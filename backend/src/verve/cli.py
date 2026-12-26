@@ -2,7 +2,8 @@
 
 It serves the API, runs the worker, migrates and seeds the database, manages users, checks the
 payroll rules, writes the client's schema, keeps the policy library's index, recovers the
-assistant's abandoned runs and runs the memory probe. Commands that change data (`seed`, `users
+assistant's abandoned runs, runs the memory probe and checks the analytics catalogue against the
+views. Commands that change data (`seed`, `users
 set-password`, `knowledge reindex`) connect with `DATABASE_URL_DIRECT` and run in an explicit
 `system` context, and what they change is recorded in the audit log; `copilot recover` connects as
 the API does, with `DATABASE_URL`. The seed and the reindex reach the AI models through a gateway
@@ -18,11 +19,14 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Final
 
+import psycopg
 import typer
 import uvicorn
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 
+from verve.ai.analytics.catalogue import SCHEMA as ANALYTICS_SCHEMA
+from verve.ai.analytics.catalogue import Catalogue
 from verve.ai.copilot.runs import recover_expired
 from verve.ai.llm import gateway_from_settings
 from verve.core.clock import SystemClock, clock_from_settings
@@ -36,7 +40,7 @@ from verve.core.config import (
     WorkerSettings,
     read_secret,
 )
-from verve.core.db import make_engine, make_session_factory
+from verve.core.db import CONNECT_TIMEOUT_SECONDS, libpq_url, make_engine, make_session_factory
 from verve.core.ids import ids_from_settings
 from verve.core.logging import configure_logging
 from verve.core.payroll_rules import rules_dir
@@ -66,6 +70,12 @@ DEFAULT_PREFLIGHT_URL_ENV: Final = "NEON_PREFLIGHT_URL"
 RESET_REFUSED_IN_PROD: Final = (
     "--reset deletes every person, user, session and audit event, so it is refused when "
     "APP_PROFILE is prod."
+)
+
+# The analytics views' columns, as the schema owner sees them.
+ANALYTICS_COLUMNS_SQL: Final = (
+    "SELECT table_name, column_name, data_type FROM information_schema.columns "
+    "WHERE table_schema = %s ORDER BY table_name, ordinal_position"
 )
 
 # Tracebacks never show local variables: they may hold URLs with passwords.
@@ -112,6 +122,12 @@ probe_app = typer.Typer(
     pretty_exceptions_show_locals=False,
 )
 app.add_typer(probe_app, name="probe")
+analytics_app = typer.Typer(
+    help="Check Ask your data's catalogue against the database.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(analytics_app, name="analytics")
 
 
 @app.command()
@@ -436,6 +452,36 @@ def probe_memory(
         report.write_text(text + "\n", encoding="utf-8")
     if not result.ok:
         raise typer.Exit(code=1)
+
+
+@analytics_app.command("check")
+def analytics_check() -> None:
+    """Compare the analytics catalogue with the database's views (DATABASE_URL_DIRECT)."""
+    settings = _load(OwnerSettings)
+    configure_logging(settings.app_profile)
+    live = analytics_columns(settings.database_url_direct.get_secret_value())
+    catalogue = Catalogue.load()
+    if not live and not catalogue.views:
+        typer.echo("The analytics views do not exist yet, and the catalogue lists none.")
+        return
+    problems = catalogue.differences(live)
+    for problem in problems:
+        typer.echo(f"FAIL  {problem}")
+    if problems:
+        raise typer.Exit(code=1)
+    for view in catalogue.views:
+        typer.echo(f"ok    {view.name}: {len(view.columns)} columns")
+
+
+def analytics_columns(url: str) -> dict[str, dict[str, str]]:
+    """Return each view of the analytics schema with its columns' Postgres types, in order."""
+    views: dict[str, dict[str, str]] = {}
+    with psycopg.connect(libpq_url(url), connect_timeout=CONNECT_TIMEOUT_SECONDS) as connection:
+        for view, column, data_type in connection.execute(
+            ANALYTICS_COLUMNS_SQL, (ANALYTICS_SCHEMA,)
+        ):
+            views.setdefault(view, {})[column] = data_type
+    return views
 
 
 @app.command()

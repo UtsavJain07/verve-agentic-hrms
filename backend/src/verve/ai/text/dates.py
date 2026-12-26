@@ -21,6 +21,16 @@ means, by the rules the prompts state:
 Short weekday names ("thu") count only after "next", "this", "last", "on" or "coming", or in a
 range, so words such as "sat" and "sun" are not read as days. Any dash reads as a hyphen. From
 Monday 26 October 2026, "next Thu-Fri" is Thursday 29 to Friday 30 October.
+
+For questions about the company's data, `period_block(today)` lists the periods the SQL prompt
+offers: today, the last four complete calendar quarters with their dates, this and last financial
+year (April to March) and the last 12 complete months. `resolve_period(text, today)` reads the
+first period phrase of a question by the same rules: "last N quarters" are the N most recent
+complete calendar quarters, "last N months" the N most recent complete months, "last quarter"
+and "last month" one of them; "this quarter", "this month", "this financial year" and "this
+year" are the whole period today falls in (a financial year runs April to March); "last
+financial year" and "last year" the one before; "Q3 2026" that quarter and "September 2026" that
+month. From Monday 26 October 2026, "the last two quarters" are 1 April to 30 September 2026.
 """
 
 import re
@@ -313,4 +323,214 @@ _READERS: Final[tuple[tuple[re.Pattern[str], _Reader], ...]] = (
         re.compile(r"\b(?:the\s+)?day after tomorrow\b|\btomorrow\b|\btoday\b|\byesterday\b"),
         _relative_day,
     ),
+)
+
+
+# Periods for questions about the company's data.
+
+QUARTERS_LISTED: Final = 4
+MONTHS_LISTED: Final = 12
+MONTHS_PER_QUARTER: Final = 3
+MONTHS_PER_YEAR: Final = 12
+# The financial year runs from April to March.
+FINANCIAL_YEAR_START: Final = 4
+# How many quarters or months a phrase may count back.
+MAX_PERIODS: Final = 24
+NUMBER_WORDS: Final[Mapping[str, int]] = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+}
+_COUNT: Final = rf"(?P<n>\d{{1,2}}|{'|'.join(NUMBER_WORDS)})"
+_BACK: Final = r"(?:last|past|previous|prior)"
+
+
+def month_start(day: date) -> date:
+    """Return the first day of the month `day` is in."""
+    return day.replace(day=1)
+
+
+def add_months(day: date, months: int) -> date:
+    """Return the first day of the month `months` after (or before) `day`'s."""
+    index = day.year * MONTHS_PER_YEAR + day.month - 1 + months
+    return date(index // MONTHS_PER_YEAR, index % MONTHS_PER_YEAR + 1, 1)
+
+
+def whole_month(day: date) -> DateRange:
+    """Return the calendar month `day` falls in, from its first day to its last."""
+    start = month_start(day)
+    return DateRange(start, add_months(start, 1) - timedelta(days=1))
+
+
+def quarter_start(day: date) -> date:
+    """Return the first day of the calendar quarter `day` is in."""
+    return date(day.year, (day.month - 1) // MONTHS_PER_QUARTER * MONTHS_PER_QUARTER + 1, 1)
+
+
+def quarter_label(start: date) -> str:
+    """Return a quarter's name from its first day, such as `Q3 2026`."""
+    return f"Q{(start.month - 1) // MONTHS_PER_QUARTER + 1} {start.year}"
+
+
+def complete_quarters(today: date, count: int) -> list[DateRange]:
+    """Return the `count` most recent complete calendar quarters before today, latest first."""
+    current = quarter_start(today)
+    return [
+        DateRange(
+            add_months(current, -MONTHS_PER_QUARTER * back),
+            add_months(current, -MONTHS_PER_QUARTER * (back - 1)) - timedelta(days=1),
+        )
+        for back in range(1, count + 1)
+    ]
+
+
+def complete_months(today: date, count: int) -> DateRange:
+    """Return the `count` most recent complete months before today's, as one range."""
+    current = month_start(today)
+    return DateRange(add_months(current, -count), current - timedelta(days=1))
+
+
+def financial_year(today: date, *, back: int = 0) -> DateRange:
+    """Return the financial year (April to March) today is in, or one `back` years before."""
+    first_year = today.year if today.month >= FINANCIAL_YEAR_START else today.year - 1
+    start = date(first_year - back, FINANCIAL_YEAR_START, 1)
+    return DateRange(start, add_months(start, MONTHS_PER_YEAR) - timedelta(days=1))
+
+
+def financial_year_label(year: DateRange) -> str:
+    """Return a financial year's name, such as `FY2026-27`."""
+    return f"FY{year.start.year}-{(year.start.year + 1) % 100:02d}"
+
+
+def period_block(today: date) -> str:
+    """Return the periods the SQL prompt offers, one a line, every date written out.
+
+    Args:
+        today: Business today.
+
+    Returns:
+        Today, the last four complete quarters (latest first), this and last financial year,
+        the last 12 complete months and this month.
+    """
+    this_year, last_year = financial_year(today), financial_year(today, back=1)
+    months = complete_months(today, MONTHS_LISTED)
+    lines = [
+        f"Today: {today.isoformat()} ({day_label(today)})",
+        "Last complete quarters, latest first:",
+        *(
+            f"- {quarter_label(quarter.start)}: {_span(quarter)}"
+            for quarter in complete_quarters(today, QUARTERS_LISTED)
+        ),
+        f"This financial year: {financial_year_label(this_year)}, {_span(this_year)}",
+        f"Last financial year: {financial_year_label(last_year)}, {_span(last_year)}",
+        f"Last {MONTHS_LISTED} complete months: {_span(months)}",
+        f"This month: {_span(whole_month(today))}",
+    ]
+    return "\n".join(lines)
+
+
+def resolve_period(phrase: str, today: date) -> DateRange | None:
+    """Return the days the first period phrase of a question means; `None` when it has none.
+
+    Args:
+        phrase: The question, such as "attrition by department, last two quarters".
+        today: Business today, which the periods count back from.
+
+    Returns:
+        The days, both ends included, or `None` when the question names no period.
+    """
+    text = DASHES.sub("-", phrase.lower())
+    found: list[tuple[int, int, DateRange]] = []
+    for pattern, read in _PERIOD_READERS:
+        for match in pattern.finditer(text):
+            days = read(match, today)
+            if days is not None:
+                found.append((match.start(), -(match.end() - match.start()), days))
+    if not found:
+        return None
+    return min(found, key=lambda item: (item[0], item[1]))[2]
+
+
+def _span(days: DateRange) -> str:
+    return f"{days.start.isoformat()} to {days.end.isoformat()}"
+
+
+def _count(match: re.Match[str]) -> int | None:
+    word = match.group("n")
+    count = NUMBER_WORDS[word] if word in NUMBER_WORDS else int(word)
+    return count if 1 <= count <= MAX_PERIODS else None
+
+
+def _quarters_back(match: re.Match[str], today: date) -> DateRange | None:
+    count = _count(match) if match.groupdict().get("n") else 1
+    if count is None:
+        return None
+    quarters = complete_quarters(today, count)
+    return DateRange(quarters[-1].start, quarters[0].end)
+
+
+def _months_back(match: re.Match[str], today: date) -> DateRange | None:
+    count = _count(match) if match.groupdict().get("n") else 1
+    return None if count is None else complete_months(today, count)
+
+
+def _this_quarter(match: re.Match[str], today: date) -> DateRange:
+    del match
+    start = quarter_start(today)
+    return DateRange(start, add_months(start, MONTHS_PER_QUARTER) - timedelta(days=1))
+
+
+def _this_month(match: re.Match[str], today: date) -> DateRange:
+    del match
+    return whole_month(today)
+
+
+def _financial(match: re.Match[str], today: date) -> DateRange:
+    which = match.group("which") or match.group("short")
+    return financial_year(today, back=0 if which in {"this", "current"} else 1)
+
+
+def _calendar_year(match: re.Match[str], today: date) -> DateRange:
+    year = today.year if match.group("which") in {"this", "current"} else today.year - 1
+    return DateRange(date(year, 1, 1), date(year, MONTHS_PER_YEAR, 31))
+
+
+def _named_quarter(match: re.Match[str], today: date) -> DateRange:
+    del today
+    start = date(int(match.group("year")), (int(match.group("q")) - 1) * MONTHS_PER_QUARTER + 1, 1)
+    return DateRange(start, add_months(start, MONTHS_PER_QUARTER) - timedelta(days=1))
+
+
+def _named_month(match: re.Match[str], today: date) -> DateRange:
+    del today
+    return whole_month(date(int(match.group("year")), MONTH_NUMBERS[match.group("name")], 1))
+
+
+_PeriodReader = Callable[[re.Match[str], date], DateRange | None]
+_PERIOD_READERS: Final[tuple[tuple[re.Pattern[str], _PeriodReader], ...]] = (
+    (re.compile(rf"\b{_BACK}\s+{_COUNT}\s+quarters?\b"), _quarters_back),
+    (re.compile(rf"\b{_BACK}\s+quarter\b"), _quarters_back),
+    (re.compile(rf"\b{_BACK}\s+{_COUNT}\s+months?\b"), _months_back),
+    (re.compile(rf"\b{_BACK}\s+month\b"), _months_back),
+    (re.compile(r"\b(?:this|current)\s+quarter\b"), _this_quarter),
+    (re.compile(r"\b(?:this|current)\s+month\b"), _this_month),
+    (
+        re.compile(
+            r"\b(?P<which>this|current|last|previous)\s+(?:financial|fiscal)\s+year\b"
+            r"|\b(?P<short>this|last)\s+fy\b"
+        ),
+        _financial,
+    ),
+    (re.compile(r"\b(?P<which>this|current|last|previous)\s+year\b"), _calendar_year),
+    (re.compile(r"\bq(?P<q>[1-4])\s*(?P<year>\d{4})\b"), _named_quarter),
+    (re.compile(rf"\b(?P<name>{_MON})\.?\s+(?P<year>\d{{4}})\b"), _named_month),
 )

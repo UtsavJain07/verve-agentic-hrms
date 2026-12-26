@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import NullPool
 
 from testkit import AppRunner, LogCapture, SettingsMaker
 from verve import main
@@ -20,13 +21,17 @@ from verve.ai.copilot.router import router as copilot_router
 from verve.ai.llm import Gateway, GatewayDep
 from verve.ai.llm.router import router as ai_usage_router
 from verve.core.clock import FrozenClock, SystemClock
-from verve.core.config import AppProfile, LlmMode, Settings
+from verve.core.config import ANALYTICS_STATEMENT_TIMEOUT_MS, AppProfile, LlmMode, Settings
+from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import IdFactory
 from verve.core.payroll_rules import PayrollRulesDep
 from verve.main import client_openapi, create_app
+from verve.modules.analytics.router import router as analytics_router
 from verve.modules.knowledge.ask_router import router as policy_answers_router
 from verve.modules.knowledge.router import router as knowledge_router
 from verve.modules.payroll.rules import RulesError
+from verve.modules.recruiting.fairness_router import router as fairness_router
+from verve.modules.recruiting.screening_router import router as screening_router
 
 
 class ClosedCount:
@@ -44,6 +49,19 @@ def watched_gateway(monkeypatch: pytest.MonkeyPatch) -> tuple[Gateway, ClosedCou
     gateway, count = Gateway.fake(), ClosedCount()
     monkeypatch.setattr(gateway, "aclose", count.aclose)
     return gateway, count
+
+
+def watched_disposals(monkeypatch: pytest.MonkeyPatch) -> list[AsyncEngine]:
+    """Record every engine that is disposed of, in order."""
+    disposed: list[AsyncEngine] = []
+    dispose = AsyncEngine.dispose
+
+    async def recorded(engine: AsyncEngine, close: bool = True) -> None:
+        disposed.append(engine)
+        await dispose(engine, close)
+
+    monkeypatch.setattr(AsyncEngine, "dispose", recorded)
+    return disposed
 
 
 def unreachable_database(make_settings: SettingsMaker, **values: Any) -> Settings:
@@ -132,7 +150,7 @@ async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0026"
+    assert started["migrations_head"] == "0035"
     assert started["clock_frozen"] is False
     assert started["payroll_rules"] == []
 
@@ -229,6 +247,47 @@ async def test_an_injected_copilot_and_lease_clock_are_used_and_left_to_their_ow
     assert steps == []
 
 
+async def test_the_lifespan_queries_the_analytics_views_on_an_engine_without_a_pool(
+    make_settings: SettingsMaker, run_app: AppRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watched_copilot(monkeypatch)
+    disposed = watched_disposals(monkeypatch)
+    app = create_app(unreachable_database(make_settings))
+
+    async with run_app(app):
+        analytics = app.state.analytics_sessions
+        engine = analytics.kw["bind"]
+        assert isinstance(engine.pool, NullPool)
+        assert engine is not app.state.engine
+        async with analytics() as session:
+            assert session.info["statement_timeout_ms"] == ANALYTICS_STATEMENT_TIMEOUT_MS
+            assert session.info["clock"] is app.state.clock
+        assert disposed == []
+
+    assert disposed == [engine, app.state.engine]
+
+
+async def test_an_injected_analytics_factory_is_used_and_left_to_its_owner(
+    make_settings: SettingsMaker, run_app: AppRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watched_copilot(monkeypatch)
+    settings = unreachable_database(make_settings)
+    assert settings.database_url is not None
+    engine = make_engine(settings.database_url.get_secret_value(), pooled=False)
+    clock = FrozenClock(date(2026, 10, 26))
+    sessions = make_session_factory(
+        engine, clock=clock, ids=IdFactory(clock, random.Random(1), "test")
+    )
+    disposed = watched_disposals(monkeypatch)
+    app = create_app(settings, analytics_sessions=sessions)
+
+    async with run_app(app):
+        assert app.state.analytics_sessions is sessions
+
+    assert engine not in disposed
+    await engine.dispose()
+
+
 async def test_without_a_signing_key_the_api_warns_that_sessions_are_temporary(
     app: FastAPI, run_app: AppRunner, logs: LogCapture
 ) -> None:
@@ -263,6 +322,7 @@ async def test_the_lifespan_without_a_database_or_redis(
     async with run_app(app):
         assert app.state.engine is None
         assert app.state.sessions is None
+        assert app.state.analytics_sessions is None
         assert app.state.redis.client is None
 
     (started,) = logs.events("api_started")
@@ -371,6 +431,16 @@ async def test_routes_reach_the_apps_gateway(settings: Settings, run_app: AppRun
 def test_the_copilot_router_is_registered_with_its_prefix() -> None:
     assert copilot_router in main.API_ROUTERS
     assert (copilot_router.prefix, copilot_router.tags) == ("/copilot", ["copilot"])
+
+
+def test_the_screening_fairness_and_analytics_routers_are_registered_with_their_prefixes() -> None:
+    assert all(
+        router in main.API_ROUTERS
+        for router in (screening_router, fairness_router, analytics_router)
+    )
+    assert (screening_router.prefix, screening_router.tags) == ("/recruiting", ["recruiting"])
+    assert (fairness_router.prefix, fairness_router.tags) == ("/recruiting", ["recruiting"])
+    assert (analytics_router.prefix, analytics_router.tags) == ("/analytics", ["analytics"])
 
 
 def test_the_knowledge_and_ai_usage_routers_are_registered_with_their_prefixes() -> None:

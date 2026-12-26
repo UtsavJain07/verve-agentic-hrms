@@ -260,7 +260,7 @@ def _result(found: Tool, args: dict[str, Any], output: BaseModel) -> ToolResult:
         provenance=Provenance(
             tool=found.name, args_sha256=args_sha256(args), result_sha256=canonical_sha256(data)
         ),
-        sensitive=found.sensitive,
+        sensitive=found.sensitive or (isinstance(output, ToolOutput) and output.is_sensitive()),
         proposal=output if isinstance(output, ProposedAction) else None,
         named=named,
         private=private,

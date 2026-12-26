@@ -22,6 +22,7 @@ from typing import Any, Final, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from verve.ai.llm.budgets import RunBudget
 from verve.ai.llm.gateway import Gateway
 from verve.core.agent_faults import NO_AGENT_FAULTS, AgentFaults
 from verve.core.clock import Clock
@@ -69,6 +70,7 @@ class Specialist(StrEnum):
     PAYROLL = "payroll"
     RECRUITING = "recruiting"
     KNOWLEDGE = "knowledge"
+    ANALYTICS = "analytics"
 
 
 class Scope(StrEnum):
@@ -79,6 +81,7 @@ class Scope(StrEnum):
     PAY_READ_SELF = "pay.read.self"
     KNOWLEDGE_READ = "knowledge.read"
     RECRUITING_READ = "recruiting.read"
+    ANALYTICS_READ = "analytics.read"
 
 
 class ToolErrorKind(StrEnum):
@@ -132,6 +135,14 @@ class ToolOutput(_Value):
         attendance, goals and ratings, pay.
         """
         return []
+
+    def is_sensitive(self) -> bool:
+        """Return whether this result holds pay data, which its tool does not always hold.
+
+        A result is sensitive when its tool always is, or when this says so: a data question,
+        for one, is only when it read pay. Sensitive results are hidden from anyone but the asker.
+        """
+        return False
 
 
 class ToolCandidate(_Value):
@@ -385,6 +396,11 @@ class ToolContext:
             it, so a specialist working on a task passes a context with its own task.
         faults: The faults injected into runs (dev and test only): `execute_action` acts out a
             crash right after an action's commit.
+        analytics_sessions: The unpooled sessions the analytics views are queried on, with
+            their statement timeout; `None` where the process has none (the analytics tools
+            then report that the data is unavailable).
+        run_budget: The run's chat budget, which a tool's own model call (ask_data's SQL) counts
+            against; `None` outside a run.
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -398,6 +414,8 @@ class ToolContext:
     sandbox: SandboxResults | None = None
     task_id: str = "t1"
     faults: AgentFaults = NO_AGENT_FAULTS
+    analytics_sessions: async_sessionmaker[AsyncSession] | None = None
+    run_budget: RunBudget | None = None
 
     @property
     def principal(self) -> Principal:

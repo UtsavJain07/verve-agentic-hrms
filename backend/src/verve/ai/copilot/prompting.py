@@ -34,7 +34,6 @@ COMPACT_STATE_MAX_TOKENS: Final = 1200
 SUMMARY_MAX_TOKENS: Final = 300
 # The previous turn's question and answer share this many tokens.
 LAST_TURN_MAX_TOKENS: Final = 300
-PROMPT_VERSION: Final = 1
 PROMPT_IDS: Final[Mapping[NodeName, str]] = MappingProxyType(
     {
         NodeName.ROUTE: "copilot.route",
@@ -42,6 +41,16 @@ PROMPT_IDS: Final[Mapping[NodeName, str]] = MappingProxyType(
         NodeName.SPECIALIST: "copilot.specialist",
         NodeName.SYNTHESIZE: "copilot.synthesize",
         NodeName.RESPOND_DIRECT: "copilot.direct",
+    }
+)
+# Each node's prompt version: the router's is 2 since it lists the analytics specialist.
+PROMPT_VERSIONS: Final[Mapping[NodeName, int]] = MappingProxyType(
+    {
+        NodeName.ROUTE: 2,
+        NodeName.PLAN: 1,
+        NodeName.SPECIALIST: 1,
+        NodeName.SYNTHESIZE: 1,
+        NodeName.RESPOND_DIRECT: 1,
     }
 )
 # The title of a source that is an action prepared for the asker to approve.
@@ -213,4 +222,4 @@ def tool_result_message(call_id: str, result: ToolResult) -> Message:
 
 
 def _ref(node: NodeName, **variables: str) -> PromptRef:
-    return PromptRef(id=PROMPT_IDS[node], version=PROMPT_VERSION, variables=variables)
+    return PromptRef(id=PROMPT_IDS[node], version=PROMPT_VERSIONS[node], variables=variables)

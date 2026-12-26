@@ -117,6 +117,32 @@ def test_a_citation_is_dropped_for_others() -> None:
     assert event_of(row, masked=False) is not None
 
 
+def test_a_chart_of_pay_is_dropped_for_others() -> None:
+    row = event_row(
+        RunEventType.CHART,
+        {
+            "task_id": "t1",
+            "question": "Total net pay by department last month",
+            "sql": "SELECT department, net_pay FROM payroll_monthly",
+            "chart": {
+                "type": "bar",
+                "title": "Net pay by department",
+                "x": "department",
+                "y": ["net_pay"],
+            },
+            "columns": [
+                {"name": "department", "kind": "text"},
+                {"name": "net_pay", "kind": "number"},
+            ],
+            "rows": [["Engineering", 850000]],
+            "row_count": 1,
+        },
+    )
+
+    assert event_of(row, masked=True) is None
+    assert event_of(row, masked=False) is not None
+
+
 def test_a_masked_card_hides_its_preview_and_arguments() -> None:
     card = {
         "action_id": str(uuid.uuid4()),

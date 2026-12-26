@@ -29,11 +29,13 @@ from verve.ai.copilot.models import (
     RunStatus,
 )
 from verve.ai.copilot.schemas import (
+    CHART_ROWS_MAX,
     MAX_SUGGESTIONS,
     RUN_EVENTS,
     TERMINAL_EVENTS,
     ActionCard,
     CopilotRunSummary,
+    RunChartEvent,
     RunFeedbackIn,
     RunQueuedEvent,
     server_sent,
@@ -122,8 +124,11 @@ def test_every_value_a_table_accepts_is_one_the_code_knows(
 
 def test_the_approvals_accept_the_assistants_subject_kind_and_rule() -> None:
     approvals = revision("0024")
+    rubrics = revision("0029")
 
-    assert set(approvals.EARLIER_SUBJECTS + approvals.NEW_SUBJECTS) == set(values(SubjectType))
+    # 0029 widens the subjects again (a rubric's approval); the kinds and rules stay 0024's.
+    assert rubrics.EARLIER_SUBJECTS == approvals.EARLIER_SUBJECTS + approvals.NEW_SUBJECTS
+    assert set(rubrics.EARLIER_SUBJECTS + rubrics.NEW_SUBJECTS) == set(values(SubjectType))
     assert values(ApprovalKind) == approvals.EARLIER_KINDS + approvals.NEW_KINDS
     assert values(ApproverRule) == approvals.EARLIER_RULES + approvals.NEW_RULES
 
@@ -165,6 +170,43 @@ def test_an_event_goes_out_with_its_number_as_the_id() -> None:
 def test_a_queue_position_starts_at_one() -> None:
     with pytest.raises(ValidationError):
         RunQueuedEvent(seq=1, ts=NOW, position=0, wait_seconds=0)
+
+
+def chart(rows: int) -> dict[str, Any]:
+    """Return a chart event's body with `rows` rows of leavers by department."""
+    return {
+        "type": "chart",
+        "seq": 9,
+        "ts": NOW.isoformat(),
+        "task_id": "t1",
+        "question": "Attrition by department, last two quarters",
+        "sql": "SELECT department, sum(leavers) AS leavers FROM analytics.attrition_monthly "
+        "GROUP BY department LIMIT 1000",
+        "chart": {"type": "bar", "title": "Leavers", "x": "department", "y": ["leavers"]},
+        "columns": [
+            {"name": "department", "kind": "text"},
+            {"name": "leavers", "kind": "number"},
+        ],
+        "rows": [[f"Department {number}", number] for number in range(rows)],
+        "row_count": rows,
+    }
+
+
+def test_a_chart_goes_out_with_its_statement_chart_and_rows() -> None:
+    event = RUN_EVENTS.validate_python(chart(2))
+
+    sent = server_sent(event)
+
+    assert isinstance(event, RunChartEvent)
+    assert (sent.id, sent.event) == ("9", "chart")
+    assert RUN_EVENTS.validate_json(sent.raw_data or "") == event
+    assert event.rows == [["Department 0", 0], ["Department 1", 1]]
+
+
+def test_a_chart_carries_at_most_two_hundred_rows() -> None:
+    assert RUN_EVENTS.validate_python(chart(CHART_ROWS_MAX)).type == "chart"
+    with pytest.raises(ValidationError):
+        RUN_EVENTS.validate_python(chart(CHART_ROWS_MAX + 1))
 
 
 def card(**changes: Any) -> dict[str, Any]:

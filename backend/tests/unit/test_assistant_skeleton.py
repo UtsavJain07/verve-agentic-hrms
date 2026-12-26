@@ -111,7 +111,7 @@ def tool_context(principal: Principal = ASKER) -> ToolContext:
 
 
 def test_the_tool_modules_load_and_their_tools_are_registered_by_name() -> None:
-    assert len(TOOL_MODULES) == 8
+    assert len(TOOL_MODULES) == 9
     assert all(REGISTRY.get(tool.name) is tool for tool in REGISTRY.tools)
 
 

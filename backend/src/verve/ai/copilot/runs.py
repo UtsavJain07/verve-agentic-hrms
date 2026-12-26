@@ -192,6 +192,7 @@ class CopilotDeps:
         faults: Faults injected into runs (dev and test only).
         max_active_runs: Runs executed at once by this process.
         active_seconds: A run's active time limit.
+        analytics_sessions: The sessions the analytics views are queried on; `None` without them.
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -208,6 +209,7 @@ class CopilotDeps:
     faults: AgentFaults = NO_AGENT_FAULTS
     max_active_runs: int = DEFAULT_AGENT_MAX_ACTIVE_RUNS
     active_seconds: float = DEFAULT_AGENT_ACTIVE_SECONDS
+    analytics_sessions: async_sessionmaker[AsyncSession] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +279,7 @@ class TurnHandle:
             run_id=run.run_id,
             sandbox=run.sandbox,
             faults=deps.faults,
+            analytics_sessions=deps.analytics_sessions,
         )
         self._budget = RunBudget(
             max_calls=int(run.budget.get("calls", START_BUDGET.calls)),
@@ -1433,6 +1436,7 @@ class Copilot:
             rules=deps.rules,
             today=deps.clock.today(),
             run_id=action.run_id,
+            analytics_sessions=deps.analytics_sessions,
         )
         try:
             fresh = await recompute(ctx, action.tool, action.current_args)
@@ -1458,6 +1462,7 @@ def build_copilot(  # noqa: PLR0913 - keyword-only, one per dependency
     broker: Broker | None,
     lease_clock: Clock,
     owner_id: str,
+    analytics_sessions: async_sessionmaker[AsyncSession] | None = None,
 ) -> Copilot:
     """Build the copilot of an API process from its settings and its parts.
 
@@ -1474,6 +1479,7 @@ def build_copilot(  # noqa: PLR0913 - keyword-only, one per dependency
         broker: Tells streams that a run has new events.
         lease_clock: Real time for leases.
         owner_id: This process's name on the runs it holds.
+        analytics_sessions: The sessions the analytics views are queried on, if any.
     """
     url = settings.database_url_direct or settings.database_url
     store: CheckpointStore = (
@@ -1496,6 +1502,7 @@ def build_copilot(  # noqa: PLR0913 - keyword-only, one per dependency
         faults=settings.agent_faults,
         max_active_runs=settings.agent_max_active_runs,
         active_seconds=settings.agent_active_seconds,
+        analytics_sessions=analytics_sessions,
     )
     return Copilot(deps=deps, supervisor=RunSupervisor(deps, owner_id=owner_id))
 

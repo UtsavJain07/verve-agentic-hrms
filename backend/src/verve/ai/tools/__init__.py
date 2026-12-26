@@ -7,6 +7,7 @@ out an approved proposal exactly once.
 """
 
 from verve.ai.tools import (
+    analytics,
     approvals,
     knowledge,
     leave,
@@ -39,7 +40,7 @@ from verve.ai.tools.base import (
 from verve.ai.tools.registry import REGISTRY, ToolRegistry, call_tool, tool
 
 # The tool modules are imported for what they register.
-TOOL_MODULES = (approvals, knowledge, leave, payroll, people, recruiting, time, work)
+TOOL_MODULES = (analytics, approvals, knowledge, leave, payroll, people, recruiting, time, work)
 
 __all__ = [
     "REGISTRY",

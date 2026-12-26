@@ -456,6 +456,18 @@ THEIR_RATINGS: Final = f"scorecard_id IN (SELECT id FROM app.scorecards WHERE {T
 RATINGS_UNLESS_SEATED: Final = (
     f"scorecard_id IN (SELECT id FROM app.scorecards WHERE {ALL_UNLESS_SEATED})"  # noqa: S608
 )
+# Screening: a resume's profile and guard check are read with the resume; a job's rubrics,
+# screening batches and screenings by HR, admins and its hiring manager; scores and evidence with
+# their screening.
+WITH_THEIR_RESUMES: Final = f"resume_id IN (SELECT id FROM app.resumes WHERE {THEIR_MOVES})"  # noqa: S608
+THEIR_SCREENING_ROWS: Final = (
+    f"screening_id IN (SELECT id FROM app.screenings WHERE {ON_THEIR_JOBS})"  # noqa: S608
+)
+ON_THEIR_JOBS_OR_PEOPLE_ADMINS: Final = {
+    "nobody": NONE,
+    "priya": ON_THEIR_JOBS,
+    "arjun": ON_THEIR_JOBS,
+} | PEOPLE_ADMINS_SEE_ALL
 IN_THEIR_CHECKLISTS: Final = (
     f"checklist_id IN (SELECT id FROM app.checklists WHERE {THEIR_SUBTREE})"  # noqa: S608
 )
@@ -600,6 +612,36 @@ READS: Final = {
         "kabir": RATINGS_UNLESS_SEATED,
         "system": ALL,
     },
+    "app.resume_profiles": {
+        "nobody": NONE,
+        "priya": WITH_THEIR_RESUMES,
+        "arjun": WITH_THEIR_RESUMES,
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.resume_guard_checks": {
+        "nobody": NONE,
+        "priya": WITH_THEIR_RESUMES,
+        "arjun": WITH_THEIR_RESUMES,
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.job_rubrics": ON_THEIR_JOBS_OR_PEOPLE_ADMINS,
+    "app.screening_batches": ON_THEIR_JOBS_OR_PEOPLE_ADMINS,
+    "app.screenings": ON_THEIR_JOBS_OR_PEOPLE_ADMINS,
+    "app.screening_scores": {
+        "nobody": NONE,
+        "priya": THEIR_SCREENING_ROWS,
+        "arjun": THEIR_SCREENING_ROWS,
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.screening_evidence": {
+        "nobody": NONE,
+        "priya": THEIR_SCREENING_ROWS,
+        "arjun": THEIR_SCREENING_ROWS,
+    }
+    | PEOPLE_ADMINS_SEE_ALL,
+    # Fairness audits are HR's and admins'.
+    "app.fairness_audits": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
+    "app.fairness_pairs": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
     # Offers carry pay: HR's only.
     "app.offer_templates": HR_ONLY,
     "app.offers": HR_ONLY,
@@ -627,6 +669,10 @@ READS: Final = {
     # Feedback on the assistant is also HR's to read.
     "ai.agent_feedback": {"nobody": NONE, "priya": THEIR_ROWS, "arjun": THEIR_ROWS}
     | PEOPLE_ADMINS_SEE_ALL,
+    # A data question is its asker's, and HR's and admins' to review; a pin is its owner's.
+    "ai.analytics_queries": {"nobody": NONE, "priya": THEIR_ROWS, "arjun": THEIR_ROWS}
+    | PEOPLE_ADMINS_SEE_ALL,
+    "app.analytics_pins": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
     "app.documents": {"nobody": NONE} | LISTED_FOR | KNOWLEDGE_MANAGERS,
     "app.document_versions": {"nobody": NONE}
     | {

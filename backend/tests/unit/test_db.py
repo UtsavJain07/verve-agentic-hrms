@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 from fastapi import FastAPI
 from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 
 from testkit import AppRunner
 from verve.core.clock import FrozenClock
@@ -14,6 +15,7 @@ from verve.core.config import STATEMENT_TIMEOUT_MS
 from verve.core.db import (
     MAX_OVERFLOW,
     POOL_SIZE,
+    AnalyticsSessionsDep,
     AppSession,
     EngineDep,
     SessionDep,
@@ -72,6 +74,17 @@ async def test_engines_use_psycopg_with_a_small_pre_pinged_pool() -> None:
         await engine.dispose()
 
 
+async def test_an_unpooled_engine_opens_a_connection_per_use() -> None:
+    engine = make_engine(
+        f"postgresql://verve_app:{secrets.token_hex(8)}@127.0.0.1:1/verve", pooled=False
+    )
+    try:
+        assert engine.url.drivername == "postgresql+psycopg"
+        assert isinstance(engine.pool, NullPool)
+    finally:
+        await engine.dispose()
+
+
 async def test_sessions_carry_the_clock_and_the_id_factory() -> None:
     engine = make_engine(f"postgresql://verve_app:{secrets.token_hex(8)}@127.0.0.1:1/verve")
     clock = FrozenClock(date(2026, 10, 26))
@@ -111,3 +124,17 @@ async def test_routes_needing_a_session_fail_without_a_database(
     assert session_response.status_code == 503
     assert session_response.json()["detail"] == "The database is not configured."
     assert engine_response.json() == {"configured": False}
+
+
+async def test_analytics_routes_fail_without_a_database_too(
+    app: FastAPI, run_app: AppRunner
+) -> None:
+    @app.get("/needs-analytics")
+    async def needs_analytics(_sessions: AnalyticsSessionsDep) -> None:
+        return None
+
+    async with run_app(app) as client:
+        response = await client.get("/needs-analytics")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The database is not configured."

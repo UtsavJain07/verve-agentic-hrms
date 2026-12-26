@@ -1,6 +1,6 @@
 ---
 id: copilot.route
-version: 1
+version: 2
 tier: fast
 purpose: route
 variables: [context]
@@ -15,6 +15,7 @@ The specialists:
 - recruiting: requisitions, candidates, pipelines and interviews.
 - knowledge: the company's HR policies, rules and handbooks.
 - people: the directory, teams, departments, managers, goals, reviews, onboarding and announcements.
+- analytics: counts, trends, rates and charts over people, attrition, attendance, leave, hiring and payroll cost.
 
 How to route:
 - A greeting, thanks, or a question about what Vera can do: route "direct" with no specialist.

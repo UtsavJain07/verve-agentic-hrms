@@ -2,12 +2,13 @@
 
 A run's events, in the order they come: `run.queued` (again when its place in the queue moves),
 `run.started`, `node.started` and `node.completed` around every step, `tool.called` and
-`tool.returned` around every tool call, a `citation` per numbered source, an `answer.delta` per
-released sentence, `guard.flagged` when a check fails, `approval.required` when actions wait for
-the asker, `action.executed` per executed action, `degraded` when no model could be reached, and
-one of `run.completed`, `run.failed`, `run.cancelled` or `run.interrupted` last. Every event
-carries its `type`, its `seq` (1, 2, ... within the run) and its `ts`. On the wire each is a
-server-sent event: `event: <type>`, `id: <seq>` and `data:` with the event as JSON.
+`tool.returned` around every tool call (with a `chart` after an analytics tool's), a `citation`
+per numbered source, an `answer.delta` per released sentence, `guard.flagged` when a check fails,
+`approval.required` when actions wait for the asker, `action.executed` per executed action,
+`degraded` when no model could be reached, and one of `run.completed`, `run.failed`,
+`run.cancelled` or `run.interrupted` last. Every event carries its `type`, its `seq` (1, 2, ...
+within the run) and its `ts`. On the wire each is a server-sent event: `event: <type>`, `id:
+<seq>` and `data:` with the event as JSON.
 """
 
 import uuid
@@ -17,6 +18,7 @@ from typing import Annotated, Any, Final, Literal
 from fastapi.sse import ServerSentEvent
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_validator
 
+from verve.ai.analytics.charts import ChartSpec, ResultCell, ResultColumn
 from verve.ai.copilot.models import (
     ActionStatus,
     ChatRole,
@@ -49,6 +51,8 @@ COMMENT_MAX: Final = 500
 MAX_DECISIONS: Final = 3
 MAX_SUGGESTIONS: Final = 4
 SHA256_PATTERN: Final = r"^[0-9a-f]{64}$"
+# A chart event carries at most this many rows.
+CHART_ROWS_MAX: Final = 200
 
 # The enums the tables hold live with the rows (`models.py`); the bodies name them too.
 __all__ = [
@@ -732,13 +736,27 @@ class RunCancelledEvent(_RunEvent):
 
 
 class RunChartEvent(_RunEvent):
-    """Reserved for charts; never sent yet, and a page ignores it.
+    """An analytics answer to draw: sent right after the `tool.returned` of its tool call.
 
     Attributes:
         type: `chart`.
+        task_id: The task whose tool answered.
+        question: The question, or the dashboard's title.
+        sql: The statement that ran.
+        chart: How to draw it, checked against the result.
+        columns: The result's columns.
+        rows: The result's first rows, scalars only, at most 200.
+        row_count: How many rows the statement returned.
     """
 
     type: Literal["chart"] = "chart"
+    task_id: str
+    question: str
+    sql: str
+    chart: ChartSpec
+    columns: list[ResultColumn]
+    rows: list[list[ResultCell]] = Field(max_length=CHART_ROWS_MAX)
+    row_count: int = Field(ge=0)
 
 
 class RunDegradedEvent(_RunEvent):

@@ -10,6 +10,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 
 from testkit.databases import Database, fetch_all
+from verve.ai.analytics.models import AnalyticsQueryRow
 from verve.ai.copilot.models import (
     AgentActionRow,
     AgentEventRow,
@@ -24,6 +25,7 @@ from verve.ai.rag.models import RagAnswerRow
 from verve.core.db import libpq_url, make_engine, violated_constraint
 from verve.core.idempotency import IdempotencyRecord
 from verve.core.models import Base
+from verve.modules.analytics.models import AnalyticsPinRow
 from verve.modules.approvals.models import Approval
 from verve.modules.audit.models import AuditLog
 from verve.modules.comms.models import Announcement, AnnouncementReaction
@@ -71,22 +73,32 @@ from verve.modules.performance.models import (
     Review,
     ReviewCycle,
 )
+from verve.modules.recruiting.fairness import FairnessAuditRow, FairnessPairRow
 from verve.modules.recruiting.models import (
     ApplicationMoveRow,
     ApplicationRow,
     CandidateRow,
     InterviewPanelistRow,
     InterviewRow,
+    JobRubricRow,
     OfferRow,
     OfferTemplateRow,
     RequisitionRow,
+    ResumeGuardCheckRow,
+    ResumeProfileRow,
     ScorecardRatingRow,
     ScorecardRow,
+    ScreeningBatchRow,
+    ScreeningEvidenceRow,
+    ScreeningRow,
+    ScreeningScoreRow,
 )
 from verve.modules.recruiting.resumes import ResumeRow
 from verve.modules.time.models import Attendance, Holiday, Regularisation
 
 PROTECTED_SCHEMAS: Final = ["app", "audit", "ai"]
+# The policies the analytics views' owner reads through (a LIKE pattern).
+ANALYTICS_POLICIES: Final = "%\\_analytics\\_select"
 MODELS: Final = (
     User,
     RefreshToken,
@@ -155,6 +167,17 @@ MODELS: Final = (
     AgentEventRow,
     AgentActionRow,
     AgentFeedbackRow,
+    ResumeProfileRow,
+    ResumeGuardCheckRow,
+    JobRubricRow,
+    ScreeningBatchRow,
+    ScreeningRow,
+    ScreeningScoreRow,
+    ScreeningEvidenceRow,
+    FairnessAuditRow,
+    FairnessPairRow,
+    AnalyticsQueryRow,
+    AnalyticsPinRow,
 )
 # How Postgres's format_type() spells each type the models compile to.
 POSTGRES_TYPES: Final = {
@@ -176,7 +199,10 @@ POSTGRES_TYPES: Final = {
     "NUMERIC(12, 2)": "numeric(12,2)",
     "NUMERIC(12, 6)": "numeric(12,6)",
     "NUMERIC(14, 2)": "numeric(14,2)",
+    "NUMERIC(3, 2)": "numeric(3,2)",
     "NUMERIC(4, 1)": "numeric(4,1)",
+    "NUMERIC(4, 2)": "numeric(4,2)",
+    "NUMERIC(4, 3)": "numeric(4,3)",
     "NUMERIC(5, 2)": "numeric(5,2)",
     "NUMERIC(5, 4)": "numeric(5,4)",
     "NUMERIC(8, 1)": "numeric(8,1)",
@@ -259,11 +285,13 @@ def test_row_level_security_is_enabled_on_every_table_and_never_forced(
 
 
 def test_policies_apply_to_the_app_role_only(database: Database) -> None:
+    # The analytics views' owner reads the tables under them through its own policies, one per
+    # table (`<table>_analytics_select`); test_analytics_catalogue checks those.
     policies = fetch_all(
         database.admin_url,
         "SELECT schemaname || '.' || tablename, cmd, roles::text[] FROM pg_policies "
-        "WHERE schemaname = ANY(%s)",
-        (PROTECTED_SCHEMAS,),
+        "WHERE schemaname = ANY(%s) AND policyname NOT LIKE %s",
+        (PROTECTED_SCHEMAS, ANALYTICS_POLICIES),
     )
     tables = {name for name, _, _ in fetch_all(database.admin_url, TABLES, (PROTECTED_SCHEMAS,))}
 

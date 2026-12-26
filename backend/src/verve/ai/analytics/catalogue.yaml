@@ -1,0 +1,234 @@
+# The semantic catalogue of the analytics views: per view its name, description, the roles that
+# may use it, its grain, its columns (name, type, unit, description), its join keys and three to
+# six example questions with their SQL. The views themselves are created by the migrations; every
+# person sees only the rows of their scope (a manager their reporting line, themselves included).
+views:
+  - name: employees_dim
+    description: >-
+      Everyone in the asker's scope, one row each, with their department, office, title and
+      manager. No pay and nothing private.
+    roles: [hr, admin, manager]
+    grain: One row per person.
+    columns:
+      - {name: employee_id, type: text, description: The person's id; joins to the other views.}
+      - {name: code, type: text, description: "The employee code, such as EMP-0042."}
+      - {name: name, type: text, description: The preferred name (else the first name) and last name.}
+      - {name: department, type: text, description: The department's name.}
+      - {name: department_code, type: text, description: "The department's code, such as ENG."}
+      - {name: location, type: text, description: The office's name.}
+      - {name: title, type: text, description: The job title.}
+      - {name: grade, type: text, description: "The grade, such as L3."}
+      - {name: employment_type, type: text, description: "full_time, part_time, contract or intern."}
+      - {name: status, type: text, description: "active, notice or exited."}
+      - {name: join_date, type: date, description: The first working day.}
+      - {name: exit_date, type: date, description: "The last working day, for those leaving or gone."}
+      - {name: manager_code, type: text, description: The manager's employee code.}
+    join_keys: [employee_id, department, location]
+    examples:
+      - question: How many active people are in each department?
+        sql: >-
+          SELECT department, count(*) AS people FROM analytics.employees_dim
+          WHERE status = 'active' GROUP BY department ORDER BY people DESC, department LIMIT 100
+      - question: How many people of each employment type are there?
+        sql: >-
+          SELECT employment_type, count(*) AS people FROM analytics.employees_dim
+          WHERE status <> 'exited' GROUP BY employment_type ORDER BY people DESC LIMIT 100
+      - question: Who joined in the last quarter?
+        sql: >-
+          SELECT code, name, department, join_date FROM analytics.employees_dim
+          WHERE join_date >= DATE '2026-07-01' AND join_date < DATE '2026-10-01'
+          ORDER BY join_date LIMIT 100
+
+  - name: headcount_monthly
+    description: >-
+      People employed at each month's end (today, for the current month), with who joined and
+      left that month, by department and office. People count in their current department.
+    roles: [hr, admin, manager]
+    grain: One row per month, department and office.
+    columns:
+      - {name: month, type: date, description: "The month's first day."}
+      - {name: department, type: text, description: The department's name.}
+      - {name: location, type: text, description: The office's name.}
+      - {name: headcount, type: number, unit: count, description: "People employed at the month's end."}
+      - {name: joiners, type: number, unit: count, description: People who joined in the month.}
+      - {name: leavers, type: number, unit: count, description: People whose last day fell in the month.}
+    join_keys: [month, department, location]
+    examples:
+      - question: What is the headcount by department?
+        sql: >-
+          SELECT department, sum(headcount) AS headcount FROM analytics.headcount_monthly
+          WHERE month = DATE '2026-10-01' GROUP BY department ORDER BY headcount DESC, department
+          LIMIT 100
+      - question: How has headcount changed over the last 12 months?
+        sql: >-
+          SELECT month, sum(headcount) AS headcount FROM analytics.headcount_monthly
+          WHERE month >= DATE '2025-10-01' AND month < DATE '2026-10-01' GROUP BY month
+          ORDER BY month LIMIT 100
+      - question: How many people joined each month this financial year?
+        sql: >-
+          SELECT month, sum(joiners) AS joiners FROM analytics.headcount_monthly
+          WHERE month >= DATE '2026-04-01' AND month < DATE '2027-04-01' GROUP BY month
+          ORDER BY month LIMIT 100
+
+  - name: attrition_monthly
+    description: >-
+      Leavers per month and department, against the headcount on the month's first day.
+      People count in their current department.
+    roles: [hr, admin, manager]
+    grain: One row per month and department.
+    columns:
+      - {name: month, type: date, description: "The month's first day."}
+      - {name: department, type: text, description: The department's name.}
+      - {name: headcount_start, type: number, unit: count, description: "People employed on the month's first day."}
+      - {name: leavers, type: number, unit: count, description: People whose last day fell in the month.}
+      - {name: attrition_rate, type: number, unit: ratio, description: "Leavers over headcount_start; empty when that is 0."}
+    join_keys: [month, department]
+    examples:
+      - question: Attrition by department, last two quarters
+        sql: >-
+          SELECT department, sum(leavers) AS leavers FROM analytics.attrition_monthly
+          WHERE month >= DATE '2026-04-01' AND month < DATE '2026-10-01' GROUP BY department
+          ORDER BY leavers DESC, department LIMIT 100
+      - question: How many people left each month over the last 12 months?
+        sql: >-
+          SELECT month, sum(leavers) AS leavers FROM analytics.attrition_monthly
+          WHERE month >= DATE '2025-10-01' AND month < DATE '2026-10-01' GROUP BY month
+          ORDER BY month LIMIT 100
+      - question: What was the monthly attrition rate of Engineering this financial year?
+        sql: >-
+          SELECT month, attrition_rate FROM analytics.attrition_monthly
+          WHERE department = 'Engineering' AND month >= DATE '2026-04-01'
+          AND month < DATE '2027-04-01' ORDER BY month LIMIT 100
+
+  - name: attendance_daily
+    description: >-
+      Attendance, one row per person and day recorded: present, working from home, half day,
+      absent, on leave, a holiday or a weekend, with the minutes worked. A day without a record
+      has no row.
+    roles: [hr, admin, manager]
+    grain: One row per person and day.
+    columns:
+      - {name: work_date, type: date, description: The day.}
+      - {name: employee_id, type: text, description: The person's id; joins to employees_dim.}
+      - {name: department, type: text, description: The department's name.}
+      - {name: location, type: text, description: The office's name.}
+      - {name: status, type: text, description: "present, wfh, half_day, absent, on_leave, holiday, weekend or needs_regularisation."}
+      - {name: mode, type: text, description: "office or wfh, for a day worked; a work-from-home day has mode wfh."}
+      - {name: minutes, type: number, unit: minutes, description: Minutes worked that day.}
+    join_keys: [employee_id, department, location]
+    examples:
+      - question: How many work-from-home days did each department have last month?
+        sql: >-
+          SELECT department, count(*) AS wfh_days FROM analytics.attendance_daily
+          WHERE mode = 'wfh' AND work_date >= DATE '2026-09-01' AND work_date < DATE '2026-10-01'
+          GROUP BY department ORDER BY wfh_days DESC, department LIMIT 100
+      - question: How many days were worked from the office each month, last 2 months?
+        sql: >-
+          SELECT date_trunc('month', work_date)::date AS month, count(*) AS office_days
+          FROM analytics.attendance_daily WHERE mode = 'office'
+          AND work_date >= DATE '2026-08-01' AND work_date < DATE '2026-10-01'
+          GROUP BY 1 ORDER BY 1 LIMIT 100
+      - question: What share of worked days were from the office last quarter?
+        sql: >-
+          SELECT mode, count(*) AS days FROM analytics.attendance_daily
+          WHERE mode IS NOT NULL AND work_date >= DATE '2026-07-01'
+          AND work_date < DATE '2026-10-01' GROUP BY mode ORDER BY days DESC LIMIT 100
+
+  - name: leave_daily
+    description: >-
+      Approved leave, one row per person and working day taken (weekends and the office's
+      holidays left out), 1.0 for a whole day and 0.5 for a half.
+    roles: [hr, admin, manager]
+    grain: One row per person and day of approved leave.
+    columns:
+      - {name: day, type: date, description: The day of leave.}
+      - {name: employee_id, type: text, description: The person's id; joins to employees_dim.}
+      - {name: department, type: text, description: The department's name.}
+      - {name: location, type: text, description: The office's name.}
+      - {name: leave_type, type: text, description: "The leave type's code, such as CL, SL or EL."}
+      - {name: leave_name, type: text, description: "The leave type's name, such as Casual leave."}
+      - {name: paid, type: boolean, description: Whether the leave type is paid.}
+      - {name: amount, type: number, unit: days, description: 1.0 for a whole day and 0.5 for a half.}
+    join_keys: [employee_id, department, location]
+    examples:
+      - question: How many leave days were taken by type each month over the last 6 months?
+        sql: >-
+          SELECT date_trunc('month', day)::date AS month, leave_type, sum(amount) AS days
+          FROM analytics.leave_daily WHERE day >= DATE '2026-04-01' AND day < DATE '2026-10-01'
+          GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 200
+      - question: Leave days by department last quarter
+        sql: >-
+          SELECT department, sum(amount) AS days FROM analytics.leave_daily
+          WHERE day >= DATE '2026-07-01' AND day < DATE '2026-10-01' GROUP BY department
+          ORDER BY days DESC, department LIMIT 100
+      - question: What is the split of leave days by type this financial year?
+        sql: >-
+          SELECT leave_type, sum(amount) AS days FROM analytics.leave_daily
+          WHERE day >= DATE '2026-04-01' AND day < DATE '2027-04-01' GROUP BY leave_type
+          ORDER BY days DESC, leave_type LIMIT 100
+
+  - name: payroll_monthly
+    description: >-
+      Payroll cost per month, department and office, from the payslips of finalized and paid
+      runs. HR only.
+    roles: [hr]
+    grain: One row per month, department and office.
+    columns:
+      - {name: month, type: date, description: "The payroll month's first day."}
+      - {name: department, type: text, description: "The department on the payslip."}
+      - {name: location, type: text, description: "The office on the payslip."}
+      - {name: employees, type: number, unit: count, description: People paid.}
+      - {name: gross, type: number, unit: inr, description: Gross pay.}
+      - {name: deductions, type: number, unit: inr, description: Deductions from pay.}
+      - {name: net, type: number, unit: inr, description: Net pay.}
+      - {name: employer, type: number, unit: inr, description: "The employer's contributions."}
+      - {name: cost, type: number, unit: inr, description: Gross pay plus the employer's contributions.}
+    join_keys: [month, department, location]
+    examples:
+      - question: What was the payroll cost by month over the last 6 months?
+        sql: >-
+          SELECT month, sum(gross) AS gross, sum(cost) AS cost FROM analytics.payroll_monthly
+          WHERE month >= DATE '2026-04-01' AND month < DATE '2026-10-01' GROUP BY month
+          ORDER BY month LIMIT 100
+      - question: Payroll cost by department last quarter
+        sql: >-
+          SELECT department, sum(cost) AS cost FROM analytics.payroll_monthly
+          WHERE month >= DATE '2026-07-01' AND month < DATE '2026-10-01' GROUP BY department
+          ORDER BY cost DESC, department LIMIT 100
+      - question: How much net pay went out in September 2026?
+        sql: >-
+          SELECT sum(net) AS net FROM analytics.payroll_monthly WHERE month = DATE '2026-09-01'
+          LIMIT 1
+
+  - name: hiring_funnel
+    description: >-
+      Per requisition and pipeline stage, the applications that reached the stage and those in
+      it now. A manager sees the requisitions they hire for.
+    roles: [hr, admin, manager]
+    grain: One row per requisition and stage.
+    columns:
+      - {name: requisition_id, type: text, description: The requisition's id.}
+      - {name: requisition, type: text, description: The job's title.}
+      - {name: department, type: text, description: The hiring department's name.}
+      - {name: requisition_status, type: text, description: "draft, pending_approval, open, on_hold or closed."}
+      - {name: stage, type: text, description: "applied, screening, interview, offer or hired."}
+      - {name: stage_order, type: number, description: "The stage's place in the pipeline, 1 to 5."}
+      - {name: reached, type: number, unit: count, description: Applications that reached the stage.}
+      - {name: current, type: number, unit: count, description: Applications in the stage now.}
+    join_keys: [requisition_id, department]
+    examples:
+      - question: Show the hiring funnel of open jobs
+        sql: >-
+          SELECT stage, sum(reached) AS applications FROM analytics.hiring_funnel
+          WHERE requisition_status = 'open' GROUP BY stage, stage_order ORDER BY stage_order
+          LIMIT 100
+      - question: How many applications does each open job have?
+        sql: >-
+          SELECT requisition, reached AS applications FROM analytics.hiring_funnel
+          WHERE requisition_status = 'open' AND stage = 'applied'
+          ORDER BY applications DESC, requisition LIMIT 100
+      - question: How many candidates are at the interview stage by department?
+        sql: >-
+          SELECT department, sum(current) AS candidates FROM analytics.hiring_funnel
+          WHERE stage = 'interview' GROUP BY department ORDER BY candidates DESC, department
+          LIMIT 100

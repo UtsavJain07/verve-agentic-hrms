@@ -23,6 +23,7 @@ AREAS_OF: Final = {
     Specialist.RECRUITING: {Area.RECRUITING},
     Specialist.KNOWLEDGE: {Area.KNOWLEDGE},
     Specialist.PEOPLE: {Area.PEOPLE, Area.PERFORMANCE},
+    Specialist.ANALYTICS: {Area.ANALYTICS},
 }
 
 
@@ -39,6 +40,10 @@ AREAS_OF: Final = {
         ("Show me my goals", Area.PERFORMANCE),
         ("Who is my manager?", Area.PEOPLE),
         ("Tell me something", Area.KNOWLEDGE),
+        ("Attrition by department, last two quarters", Area.ANALYTICS),
+        ("Show the leave utilisation dashboard", Area.ANALYTICS),
+        ("Headcount over the last 6 months", Area.ANALYTICS),
+        ("Show my leave for the last two weeks", Area.LEAVE),
     ],
 )
 def test_a_message_is_classified_by_its_first_keyword(message: str, area: Area) -> None:
@@ -48,6 +53,16 @@ def test_a_message_is_classified_by_its_first_keyword(message: str, area: Area) 
 def test_the_longest_keyword_at_one_place_wins() -> None:
     # "who is out" (leave) starts where "who is" (people) does, and is longer.
     assert classify("who is out on Friday") is Area.LEAVE
+    # "by department" (analytics) starts before "department" (people).
+    assert classify("leavers by department") is Area.ANALYTICS
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["over the last 2 quarters", "in the last three months", "last twelve months", "last 1 month"],
+)
+def test_a_number_in_a_keyword_is_any_number_in_figures_or_words(message: str) -> None:
+    assert classify(message) is Area.ANALYTICS
 
 
 def test_the_areas_split_the_routers_keywords_exactly() -> None:
@@ -70,3 +85,4 @@ def test_the_paused_sentence_and_the_page_name_name_the_page() -> None:
     )
     assert page_name([Specialist.PAYROLL, Specialist.TIME]) == "the Payslips page"
     assert page_name([]) == "the Knowledge page"
+    assert page_name([Specialist.ANALYTICS]) == "the Analytics page"

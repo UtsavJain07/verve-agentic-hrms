@@ -30,7 +30,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0026",)]
+HEAD: Final = [("0035",)]
 # The lists that tables of several revisions share: (constraint, or the column with a default).
 SHARED_LISTS: Final = (
     "ck_domain_events_topic",
@@ -77,6 +77,7 @@ RECRUITING_TOPICS: Final = (
 )
 ONBOARDING_TOPICS: Final = ("application.hired", "checklist.created", "checklist.task_overdue")
 KNOWLEDGE_TOPICS: Final = ("document.uploaded", "document.ingested")
+RECRUITING_AI_TOPICS: Final = ("screening.requested", "fairness_audit.requested")
 # The topics there were once the onboarding revision was in.
 ONBOARDED_TOPICS: Final = (
     EARLIER_TOPICS
@@ -87,7 +88,13 @@ ONBOARDED_TOPICS: Final = (
     + ONBOARDING_TOPICS
 )
 # Topics that only start a job: no one is notified of them, so they are never a kind.
-INTERNAL_TOPICS: Final = ("payroll.compute_requested", "resume.uploaded", "document.uploaded")
+INTERNAL_TOPICS: Final = (
+    "payroll.compute_requested",
+    "resume.uploaded",
+    "document.uploaded",
+    "screening.requested",
+    "fairness_audit.requested",
+)
 TOPICS_AT: Final = {
     "0009": EARLIER_TOPICS,
     "0010": EARLIER_TOPICS,
@@ -117,6 +124,16 @@ TOPICS_AT: Final = {
     "0024": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
     "0025": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
     "0026": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS,
+    "0027": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    # The screening, fairness and analytics tables add no topic.
+    "0028": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0029": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0030": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0031": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0032": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0033": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0034": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0035": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
 }
 REVISIONS: Final = tuple(TOPICS_AT)
 # A probe row of each kind: one the first of these revisions knows, then one of each later one.
@@ -130,6 +147,7 @@ PROBE_TOPICS: Final = (
     "offer.sent",
     "application.hired",
     "document.uploaded",
+    "screening.requested",
 )
 PROBE_KINDS: Final = (
     "leave.decided",
@@ -147,12 +165,14 @@ PROBE_APPROVALS: Final = {
     "bank_change": uuid.uuid4(),
     "requisition": uuid.uuid4(),
     "agent_action": uuid.uuid4(),
+    "rubric": uuid.uuid4(),
 }
 SUBJECT_ADDED_IN: Final = {
     "payroll_run": "0011",
     "bank_change": "0011",
     "requisition": "0015",
     "agent_action": "0024",
+    "rubric": "0029",
 }
 PROBE_JOB_CHANGE: Final = uuid.uuid4()
 # Priya turned two kinds off; Arjun chose only the kinds there were before payroll.
@@ -442,5 +462,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0026." in plain(result.stdout)
+    assert "The database is at the latest migration, 0035." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD

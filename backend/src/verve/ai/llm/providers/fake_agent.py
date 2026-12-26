@@ -6,16 +6,19 @@ random number or makes an id, so recording from the fake and replaying give the 
 
 - `copilot.route`: a keyword table over the question picks the specialists, in the table's order
   (`ROUTE_KEYWORDS`; at one place the longest phrase wins, so "who is out" is about time, not
-  people). Greetings, thanks and "what can you do" go `direct`; no match goes `single` to
+  people, and "by department" about analytics). Analytics comes first: attrition, headcount,
+  trends, charts and counts by department, location or month, or over the last few quarters or
+  months. Greetings, thanks and "what can you do" go `direct`; no match goes `single` to
   `knowledge`; two or more specialists go `multi` with a plan. A message starting "and", "what
   about" or "also" gets the previous question in front of it.
 - `copilot.plan`: one task per routed specialist, `t1`... in order, each with the question.
 - `copilot.specialist`: a recipe per specialist, picked by keywords of the task: a list of tool
   calls whose arguments come from the task, the `<calendar>` (its first line is today; dates by
   `ai.text.dates.resolve_phrase`, a regularisation's day in the past) and earlier tool results.
-  One call a round, id `call_1`. When the recipe is done the answer is `done`; an ambiguous
-  result answers `ask:` with the candidates; a tool the request does not offer, a refused call,
-  or someone else's pay answers `cannot:` and the tool.
+  One call a round, id `call_1`. Analytics asks `ask_data` the task's question, or calls
+  `get_dashboard` when the task names a dashboard. When the recipe is done the answer is `done`;
+  an ambiguous result answers `ask:` with the candidates; a tool the request does not offer, a
+  refused call, or someone else's pay answers `cannot:` and the tool.
 - `copilot.synthesize`: one sentence per source, in order: the source's first line, or for a
   passage its sentence closest to the question, with its `[n]`; a proposed action becomes "I
   prepared <summary> [n]." and "Approve, edit or reject it below.". Numbers are copied as
@@ -64,10 +67,49 @@ CANNOT_SENTENCE: Final = "You don't have access to that, so I can't look it up f
 ASK_SENTENCE: Final = "Which one do you mean?"
 NOTHING_FOUND: Final = "I couldn't find anything on that."
 TENTHS_PER_WORD: Final = 13
+# A number in a keyword such as "last <n> quarter": in figures, or in words up to twelve.
+NUMBER_SLOT: Final = "<n>"
+NUMBER_WORDS: Final = r"(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+QUESTION_ARG_MAX: Final = 500
+# The dashboards a task may name, by the words that name them; the first found wins.
+DASHBOARD_WORDS: Final[tuple[tuple[str, str], ...]] = (
+    ("funnel", "hiring_funnel"),
+    ("hiring", "hiring_funnel"),
+    ("payroll", "payroll_cost"),
+    ("cost", "payroll_cost"),
+    ("attrition", "attrition"),
+    ("headcount", "headcount"),
+    ("attendance", "attendance"),
+    ("leave", "leave_utilisation"),
+)
 
 # The specialists' keywords, in the order the specialists are listed when several match. A
 # trailing `*` matches any ending ("regularis*": regularise, regularisation).
+# `<n>` stands for a number in figures or words ("last 2 quarters", "last six months").
 ROUTE_KEYWORDS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
+    (
+        "analytics",
+        (
+            "attrition",
+            "headcount",
+            "funnel",
+            "hiring funnel",
+            "utilisation",
+            "utilization",
+            "leave utilisation",
+            "trend",
+            "chart",
+            "graph",
+            "plot",
+            "dashboard",
+            "by department",
+            "by location",
+            "by month",
+            "per month",
+            "last <n> quarter",
+            "last <n> month",
+        ),
+    ),
     (
         "time",
         (
@@ -436,6 +478,7 @@ def _specialist(call: ProviderCall) -> tuple[str, list[ToolCall]]:
 def recipe_for(specialist: str, turn: Turn) -> list[Step]:
     """Return the tool calls a specialist makes for a task, in order."""
     recipes: Mapping[str, Callable[[Turn], list[Step]]] = {
+        "analytics": _analytics_recipe,
         "time": _time_recipe,
         "payroll": _payroll_recipe,
         "recruiting": _recruiting_recipe,
@@ -444,6 +487,19 @@ def recipe_for(specialist: str, turn: Turn) -> list[Step]:
     }
     choose = recipes.get(specialist)
     return [] if choose is None else choose(turn)
+
+
+def _analytics_recipe(turn: Turn) -> list[Step]:
+    """Ask the task's question, or open the dashboard the task names."""
+    if re.search(r"\bdashboards?\b", turn.task):
+        name = next((name for word, name in DASHBOARD_WORDS if word in turn.task), None)
+        if name is not None:
+            return [Step("get_dashboard", lambda _: {"name": name})]
+    return [Step("ask_data", _question_args)]
+
+
+def _question_args(turn: Turn) -> dict[str, Any]:
+    return {"question": turn.task_text[:QUESTION_ARG_MAX]}
 
 
 def _knowledge_recipe(turn: Turn) -> list[Step]:
@@ -894,6 +950,9 @@ def _today(calendar: str) -> date | None:
 def _phrase_pattern(phrase: str) -> re.Pattern[str]:
     if phrase.endswith("*"):
         return re.compile(rf"\b{re.escape(phrase[:-1])}\w*")
+    if NUMBER_SLOT in phrase:
+        before, after = (re.escape(part.strip()) for part in phrase.split(NUMBER_SLOT))
+        return re.compile(rf"\b{before}\s+{NUMBER_WORDS}\s+{after}(?:s|es)?\b")
     return re.compile(rf"\b{re.escape(phrase)}(?:s|es)?\b")
 
 

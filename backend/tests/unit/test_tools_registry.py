@@ -1,6 +1,6 @@
-"""The assistant's 30 tools: each in its specialist, behind its permission, bound per role.
+"""The assistant's 34 tools: each in its specialist, behind its permission, bound per role.
 
-An employee binds 23 of them; a manager, HR and an admin bind all 30. A write tool also needs
+An employee binds 23 of them; a manager, HR and an admin bind all 34. A write tool also needs
 an employee record, since its proposal waits in that employee's approvals. Nothing here opens a
 database: the table is the registry's, read as the model will be told it.
 """
@@ -25,12 +25,14 @@ TIME: Final = Specialist.TIME
 PAYROLL: Final = Specialist.PAYROLL
 RECRUITING: Final = Specialist.RECRUITING
 KNOWLEDGE: Final = Specialist.KNOWLEDGE
+ANALYTICS: Final = Specialist.ANALYTICS
 DIRECTORY: Final = Permission.DIRECTORY_READ
 APPLY: Final = Permission.LEAVE_APPLY
 APPROVE: Final = Permission.LEAVE_APPROVE
 MARK: Final = Permission.ATTENDANCE_MARK
 PAY: Final = Permission.COMPENSATION_READ
 HIRING: Final = Permission.RECRUITING_READ
+ASK_DATA: Final = Permission.ANALYTICS_QUERY
 # Each tool's specialist, its permission (None: any signed-in person) and whether it writes.
 TABLE: Final = {
     "find_people": (PEOPLE, DIRECTORY, False),
@@ -62,7 +64,11 @@ TABLE: Final = {
     "list_requisitions": (RECRUITING, HIRING, False),
     "get_pipeline": (RECRUITING, HIRING, False),
     "list_my_interviews": (RECRUITING, None, False),
+    "list_screenings": (RECRUITING, HIRING, False),
+    "get_screening": (RECRUITING, HIRING, False),
     "search_policies": (KNOWLEDGE, None, False),
+    "ask_data": (ANALYTICS, ASK_DATA, False),
+    "get_dashboard": (ANALYTICS, ASK_DATA, False),
 }
 NOT_FOR_EMPLOYEES: Final = {
     "team_calendar",
@@ -72,6 +78,10 @@ NOT_FOR_EMPLOYEES: Final = {
     "decide_approval",
     "list_requisitions",
     "get_pipeline",
+    "list_screenings",
+    "get_screening",
+    "ask_data",
+    "get_dashboard",
 }
 
 
