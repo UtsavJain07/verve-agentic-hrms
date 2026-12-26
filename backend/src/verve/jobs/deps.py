@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from verve.ai.llm import Gateway
 from verve.core.broker import Broker
 from verve.core.clock import Clock
-from verve.core.config import DEFAULT_AGENT_THREAD_RETENTION_DAYS
+from verve.core.config import DEFAULT_AGENT_THREAD_RETENTION_DAYS, DEFAULT_GUARD_FLAG_THRESHOLD
 from verve.modules.payroll.rules import RulesBook
 
 DEPS_KEY: Final = "deps"
@@ -29,6 +29,8 @@ class JobDeps:
         gateway: The AI gateway, which the knowledge jobs embed passages through.
         thread_retention: How long an untouched assistant conversation is kept before the
             nightly prune deletes it (`AGENT_THREAD_RETENTION_DAYS`).
+        guard_flag_threshold: The guard score at or above which the screening job flags a
+            resume (`GUARD_FLAG_THRESHOLD`).
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -37,6 +39,7 @@ class JobDeps:
     payroll_rules: RulesBook
     gateway: Gateway
     thread_retention: timedelta = DEFAULT_THREAD_RETENTION
+    guard_flag_threshold: float = DEFAULT_GUARD_FLAG_THRESHOLD
 
 
 def deps_of(context: JobContext) -> JobDeps:

@@ -22,6 +22,7 @@ from verve.core.context import system_context
 from verve.core.db import rows_changed, transaction
 from verve.core.idempotency import IDEMPOTENCY_TTL, IdempotencyRecord
 from verve.jobs.deps import JobDeps
+from verve.modules.analytics.service import prune_queries
 from verve.modules.approvals.service import remind_approvals
 from verve.modules.comms.service import publish_due
 from verve.modules.events.service import PUBLISHED_EVENTS_KEPT, prune_published
@@ -40,6 +41,8 @@ SUCCEEDED_JOBS_KEPT: Final = timedelta(days=7)
 ORPHAN_FILES_KEPT: Final = timedelta(days=1)
 # The model-call log feeds the AI usage view and cost questions; three months is plenty.
 LLM_CALLS_KEPT: Final = timedelta(days=90)
+# Questions asked of the analytics views are their security trail, kept as long as the calls.
+ANALYTICS_QUERIES_KEPT: Final = timedelta(days=90)
 _DELETE_OLD_JOBS: Final = text(
     "DELETE FROM procrastinate.procrastinate_jobs job "
     "WHERE job.status = 'succeeded' "
@@ -61,6 +64,7 @@ class Pruned:
         llm_calls: Model calls logged more than 90 days ago.
         threads: Assistant conversations untouched for longer than their retention, with their
             runs, events, actions and checkpoints.
+        analytics_queries: Questions asked of the analytics views more than 90 days ago.
     """
 
     idempotency_keys: int
@@ -69,6 +73,7 @@ class Pruned:
     files: int
     llm_calls: int
     threads: int
+    analytics_queries: int
 
 
 def local_date(when: datetime) -> date:
@@ -136,7 +141,7 @@ async def supersede_knowledge(deps: JobDeps, when: datetime) -> int:
 
 
 async def prune(deps: JobDeps, when: datetime) -> Pruned:
-    """Delete old keys, events, jobs, orphan files, model calls and untouched conversations."""
+    """Delete old keys, events, jobs, orphan files, model calls, conversations and questions."""
     async with _system(deps, "prune") as session:
         keys = await session.execute(
             delete(IdempotencyRecord).where(IdempotencyRecord.created_at < when - IDEMPOTENCY_TTL),
@@ -150,6 +155,7 @@ async def prune(deps: JobDeps, when: datetime) -> Pruned:
             execution_options={"synchronize_session": False},
         )
         threads = await prune_threads(session, when - deps.thread_retention)
+        questions = await prune_queries(session, when - ANALYTICS_QUERIES_KEPT)
         return Pruned(
             idempotency_keys=rows_changed(keys),
             events=events,
@@ -157,6 +163,7 @@ async def prune(deps: JobDeps, when: datetime) -> Pruned:
             files=files,
             llm_calls=rows_changed(calls),
             threads=threads,
+            analytics_queries=questions,
         )
 
 

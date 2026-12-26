@@ -12,6 +12,7 @@ from verve.modules.knowledge.documents import DOCUMENT_AGGREGATE
 from verve.modules.knowledge.versions import VERSION_AGGREGATE
 from verve.modules.org.service import JOB_CHANGE_ACTIONS
 from verve.modules.payroll.finalize import RUN_AGGREGATE
+from verve.modules.recruiting.fairness import ENTITY_TYPE as FAIRNESS_AUDIT
 
 ROOT: Final = Path(__file__).resolve().parents[3]
 SOURCE: Final = ROOT / "backend" / "src" / "verve"
@@ -65,7 +66,7 @@ def test_the_filter_offers_every_action_the_api_records() -> None:
 
 def test_the_filter_offers_every_kind_of_thing_the_api_records_events_about() -> None:
     # The kinds the API names by a constant rather than a literal.
-    recorded = {RUN_AGGREGATE, DOCUMENT_AGGREGATE, VERSION_AGGREGATE}
+    recorded = {RUN_AGGREGATE, DOCUMENT_AGGREGATE, VERSION_AGGREGATE, FAIRNESS_AUDIT}
     for text in sources():
         recorded.update(LITERAL_ENTITY.findall(text))
     assert web_entity_types() == recorded

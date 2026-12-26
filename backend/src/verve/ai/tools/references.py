@@ -6,12 +6,17 @@ match is the record; several are `Ambiguous` with at most five candidates, and t
 guesses; none is `not_found`, in the same words whether the record is missing or hidden. A
 reference never proves visibility: private reads still go through the services, whose checks
 and policies decide.
+
+An application is meant by its candidate's name, or, in a job that screens blind, by the label
+the job's screening list gives ("Candidate 07"); a name never finds an application of a blind
+job, so an answer never confirms a hidden name.
 """
 
 import re
 import unicodedata
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Final
 
@@ -32,6 +37,8 @@ from verve.modules.payroll.payslips import list_payslips
 from verve.modules.performance.models import CycleStatus
 from verve.modules.performance.schemas import ReviewCycle
 from verve.modules.performance.service import list_cycles
+from verve.modules.recruiting import screening as screening_service
+from verve.modules.recruiting.access import requisition_for
 from verve.modules.recruiting.requisitions import list_requisitions
 from verve.modules.recruiting.schemas import RequisitionCard
 from verve.modules.time.models import Regularisation
@@ -47,6 +54,11 @@ MONTH: Final = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 NAME_SEARCH_LIMIT: Final = 50
 LISTING_LIMIT: Final = 100
 NOT_FOUND_WORDS: Final = "Nothing matches that, or it is not visible to you."
+# How a blind job names an applicant: "Candidate 07", also written "candidate 7" or "Candidate #7".
+CANDIDATE_LABEL: Final = re.compile(r"^candidate\s*#?\s*0*(\d{1,4})$")
+# How well a name matches a reference: every word starts a word of it, or it is the whole name.
+CLOSE: Final = 1
+EXACT: Final = 2
 
 
 class Ambiguous(ToolError):
@@ -168,14 +180,14 @@ def _single(cards: Sequence[EmployeeCard], what: str) -> EmployeeCard:
     return cards[0]
 
 
-async def resolve_department(session: AsyncSession, ref: str) -> Department:
-    """Return the department a reference means: its code ("ENG") or its name.
+async def resolve_department(session: AsyncSession, ref: str, today: date) -> Department:
+    """Return the department a reference means: its code ("ENG") or its name (headcount on `today`).
 
     Raises:
         ToolError: `not_found` or `ambiguous`.
     """
     folded = fold(ref)
-    departments = await list_departments(session)
+    departments = await list_departments(session, today)
     exact = [d for d in departments if fold(d.code) == folded or fold(d.name) == folded]
     found = exact or [d for d in departments if folded in fold(d.name)]
     if not found:
@@ -387,6 +399,108 @@ async def resolve_requisition(session: AsyncSession, ctx: ToolContext, ref: str)
 def requisition_label(card: RequisitionCard) -> str:
     """Return how a requisition is named to the model: "Backend Engineer (Pune)"."""
     return f"{card.title} ({card.location.city})"
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationRef:
+    """The application a reference means.
+
+    Attributes:
+        id: The application.
+        requisition: Its job opening.
+        candidate: How the job names its candidate: the name, or the label in a blind job.
+    """
+
+    id: uuid.UUID
+    requisition: RequisitionCard
+    candidate: str
+
+
+async def resolve_application(
+    session: AsyncSession,
+    ctx: ToolContext,
+    ref: str,
+    *,
+    requisition: RequisitionCard | None = None,
+) -> ApplicationRef:
+    """Return the application a candidate's name means, in the jobs the asker works on.
+
+    Names fold as people's names do: a full name that matches exactly wins; otherwise every word
+    of the reference must start a word of the name. In a job that screens blind only the label
+    of its screening list ("Candidate 07") means an application, and a name means none there.
+
+    Args:
+        session: The asker's session.
+        ctx: The run's tool context.
+        ref: The candidate's name, or their label in a blind job.
+        requisition: The one job opening to look in; every one the asker works on by default.
+
+    Raises:
+        ToolError: `not_found` or `ambiguous`.
+    """
+    jobs = [requisition] if requisition is not None else await _jobs(session, ctx)
+    folded = fold(ref)
+    found: dict[int, list[ApplicationRef]] = {CLOSE: [], EXACT: []}
+    for job in jobs:
+        blind, named = await _applicants(session, ctx, job)
+        for application_id, candidate in named.items():
+            match = _label_match(folded, candidate) if blind else _name_match(folded, candidate)
+            if match:
+                found[match].append(ApplicationRef(application_id, job, candidate))
+    chosen = found[EXACT] or found[CLOSE]
+    if not chosen:
+        raise not_found()
+    if len(chosen) > 1:
+        raise Ambiguous("application", [_application_candidate(item) for item in chosen])
+    return chosen[0]
+
+
+async def _jobs(session: AsyncSession, ctx: ToolContext) -> list[RequisitionCard]:
+    cards, _ = await list_requisitions(
+        session, ctx.principal, status=None, department_id=None, cursor=None, limit=LISTING_LIMIT
+    )
+    return cards
+
+
+async def _applicants(
+    session: AsyncSession, ctx: ToolContext, job: RequisitionCard
+) -> tuple[bool, dict[uuid.UUID, str]]:
+    """Return whether a job screens blind, and how it names each application's candidate."""
+    try:
+        row = await requisition_for(session, ctx.principal, job.id)
+    except NotFound:
+        return False, {}
+    return row.blind_screening, await screening_service.applicants(session, row)
+
+
+def _label_match(folded: str, label: str) -> int:
+    """Return whether a reference is an applicant's label, "Candidate 07" or "candidate 7"."""
+    wanted, given = CANDIDATE_LABEL.fullmatch(folded), CANDIDATE_LABEL.fullmatch(fold(label))
+    if wanted is None or given is None:
+        return 0
+    return EXACT if int(wanted.group(1)) == int(given.group(1)) else 0
+
+
+def _name_match(folded: str, name: str) -> int:
+    """Return how well a reference matches a candidate's name: exactly, closely or not."""
+    words, names = folded.split(), fold(name).split()
+    if not words:
+        return 0
+    if words == names:
+        return EXACT
+    if all(any(part.startswith(word) for part in names) for word in words):
+        return CLOSE
+    return 0
+
+
+def _application_candidate(item: ApplicationRef) -> ToolCandidate:
+    """Return an application as a candidate: the candidate as the job names them, and the job."""
+    return ToolCandidate(
+        code=item.candidate,
+        name=item.candidate,
+        title=requisition_label(item.requisition),
+        department=item.requisition.department.name,
+    )
 
 
 async def resolve_cycle(session: AsyncSession, ref: str | None) -> ReviewCycle | None:

@@ -3,8 +3,8 @@
 Two kinds of task run here:
 
 - consumers (`verve.notify`, `verve.email`, `verve.payroll_compute`, `verve.resume_extract`,
-  `verve.knowledge_ingest`), one job per event and consumer, deferred by the outbox relay and never
-  from inside a domain transaction;
+  `verve.knowledge_ingest`, `verve.screen`, `verve.fairness_audit`), one job per event and
+  consumer, deferred by the outbox relay and never from inside a domain transaction;
 - periodic jobs, deferred by the worker on their schedule. Crons are written in UTC for the
   company's local times (IST is UTC+5:30), and each job works on the period of the time it was
   scheduled for, so a late or repeated run is harmless.
@@ -29,7 +29,7 @@ from verve.jobs.deps import JobDeps, deps_of, scheduled_time
 from verve.modules.events.service import Consumer
 from verve.modules.knowledge import ingest
 from verve.modules.payroll import compute
-from verve.modules.recruiting import resumes
+from verve.modules.recruiting import fairness, resumes, screening
 
 EVENTS_QUEUE: Final = "events"
 SCHEDULE_QUEUE: Final = "schedule"
@@ -38,6 +38,8 @@ EMAIL_TASK: Final = "verve.email"
 PAYROLL_COMPUTE_TASK: Final = "verve.payroll_compute"
 RESUME_EXTRACT_TASK: Final = "verve.resume_extract"
 KNOWLEDGE_INGEST_TASK: Final = "verve.knowledge_ingest"
+SCREEN_TASK: Final = "verve.screen"
+FAIRNESS_AUDIT_TASK: Final = "verve.fairness_audit"
 RETRY_STALLED_TASK: Final = "verve.retry_stalled"
 CONSUMER_TASKS: Final = {
     Consumer.NOTIFY: NOTIFY_TASK,
@@ -45,6 +47,8 @@ CONSUMER_TASKS: Final = {
     Consumer.PAYROLL_COMPUTE: PAYROLL_COMPUTE_TASK,
     Consumer.RESUME_EXTRACT: RESUME_EXTRACT_TASK,
     Consumer.KNOWLEDGE_INGEST: KNOWLEDGE_INGEST_TASK,
+    Consumer.SCREEN: SCREEN_TASK,
+    Consumer.FAIRNESS_AUDIT: FAIRNESS_AUDIT_TASK,
 }
 # A consumer that keeps failing ends as a failed job, which an admin can retry.
 CONSUMER_RETRY: Final = RetryStrategy(max_attempts=5, exponential_wait=2)
@@ -87,8 +91,9 @@ SCHEDULES: Final = (
     Schedule("verve.remind_approvals", "5 * * * *", schedules.remind),
     # Hourly: the assistant's proposals nobody decided within a day expire, and their runs end.
     Schedule("verve.agent_expire", "15 * * * *", schedules.expire_agent_actions),
-    # Daily at 03:00 IST: old idempotency keys, events and finished jobs, orphan files, and
-    # assistant conversations untouched for longer than their retention.
+    # Daily at 03:00 IST: old idempotency keys, events and finished jobs, orphan files,
+    # assistant conversations untouched for longer than their retention, and old questions
+    # asked of the analytics views.
     Schedule("verve.prune", "30 21 * * *", schedules.prune),
     # Every five minutes: scheduled announcements that are due.
     Schedule("verve.publish_announcements", "*/5 * * * *", schedules.publish_announcements),
@@ -143,6 +148,12 @@ def register_tasks(app: procrastinate.App) -> None:
     app.task(
         name=KNOWLEDGE_INGEST_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY
     )(knowledge_ingest_task)
+    app.task(name=SCREEN_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
+        screen_task
+    )
+    app.task(name=FAIRNESS_AUDIT_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
+        fairness_audit_task
+    )
     for schedule in SCHEDULES:
         app.task(name=schedule.name, queue=SCHEDULE_QUEUE, pass_context=True, retry=SCHEDULE_RETRY)(
             periodic_task(schedule.run)
@@ -187,6 +198,18 @@ async def knowledge_ingest_task(context: JobContext, event_id: str) -> None:
     """Consumer task: ingest the document version that one `document.uploaded` names."""
     await ingest.run(deps_of(context), uuid.UUID(event_id))
     log.info("knowledge_ingest_done", event_id=event_id)
+
+
+async def screen_task(context: JobContext, event_id: str) -> None:
+    """Consumer task: screen the applications of the batch that one `screening.requested` names."""
+    await screening.run_batch(deps_of(context), uuid.UUID(event_id))
+    log.info("screening_batch_done", event_id=event_id)
+
+
+async def fairness_audit_task(context: JobContext, event_id: str) -> None:
+    """Consumer task: run the audit that one `fairness_audit.requested` names."""
+    await fairness.run_audit_job(deps_of(context), uuid.UUID(event_id))
+    log.info("fairness_audit_done", event_id=event_id)
 
 
 def periodic_task(run: ScheduledRun) -> Callable[[JobContext, int], Awaitable[None]]:

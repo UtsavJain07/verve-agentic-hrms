@@ -99,6 +99,7 @@ async def run_worker(settings: WorkerSettings) -> None:
                             payroll_rules,
                             gateway,
                             thread_retention=settings.agent_thread_retention,
+                            guard_flag_threshold=settings.guard_flag_threshold,
                         )
                     },
                     install_signal_handlers=True,

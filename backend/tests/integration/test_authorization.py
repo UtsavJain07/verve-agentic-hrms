@@ -227,6 +227,29 @@ REQUIRED: dict[str, Permission | None] = {
     "replay_run": None,
     "give_run_feedback": None,
     "list_suggestions": None,
+    # Rubrics and AI screening: hiring managers read their own jobs', HR and admins run them.
+    "get_rubric": P.RECRUITING_READ,
+    "list_screenings": P.RECRUITING_READ,
+    "get_screening_batch": P.RECRUITING_READ,
+    "get_screening": P.RECRUITING_READ,
+    "get_application_screening": P.RECRUITING_READ,
+    "draft_rubric": P.RECRUITING_MANAGE,
+    "create_rubric": P.RECRUITING_MANAGE,
+    "update_rubric": P.RECRUITING_MANAGE,
+    "submit_rubric": P.RECRUITING_MANAGE,
+    "update_screening_settings": P.RECRUITING_MANAGE,
+    "start_screening": P.RECRUITING_MANAGE,
+    "start_fairness_audit": P.RECRUITING_MANAGE,
+    "list_fairness_audits": P.RECRUITING_MANAGE,
+    "get_fairness_audit": P.RECRUITING_MANAGE,
+    # Ask your data: managers, HR and admins.
+    "get_analytics_catalogue": P.ANALYTICS_QUERY,
+    "get_analytics_dashboards": P.ANALYTICS_QUERY,
+    "ask_analytics_question": P.ANALYTICS_QUERY,
+    "list_analytics_questions": P.ANALYTICS_QUERY,
+    "list_analytics_pins": P.ANALYTICS_QUERY,
+    "create_analytics_pin": P.ANALYTICS_QUERY,
+    "delete_analytics_pin": P.ANALYTICS_QUERY,
 }
 # A stream that ends almost at once, so a test that opens one does not wait ten minutes.
 SHORT_STREAM: Final = timedelta(milliseconds=50)

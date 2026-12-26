@@ -7,6 +7,9 @@ then creates the database engine, the Redis connector, the realtime broker and t
 itself not ready, while the database is down. When the database is up, the lifespan first checks
 that the API's role cannot bypass row-level security, and refuses to start if it can.
 
+Questions asked of the analytics views run on a third engine, which keeps no pool, with its own
+session factory (unless one was handed to `create_app`).
+
 The assistant's runs execute inside the API process. With a database configured, the lifespan
 builds the copilot (unless one was handed to `create_app`), marks the runs a previous process left
 behind as interrupted, and only then starts the supervisor that claims queued runs; on shutdown it
@@ -29,6 +32,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from pydantic import SecretStr
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from verve import __version__
 from verve.ai.copilot import runs
@@ -37,7 +41,7 @@ from verve.ai.llm import Gateway, gateway_from_settings
 from verve.ai.llm.router import router as ai_usage_router
 from verve.core.broker import broker_for
 from verve.core.clock import Clock, SystemClock, clock_from_settings
-from verve.core.config import Settings
+from verve.core.config import ANALYTICS_STATEMENT_TIMEOUT_MS, Settings
 from verve.core.db import make_engine, make_session_factory
 from verve.core.errors import document_problem_responses, register_error_handlers
 from verve.core.ids import IdFactory, ids_from_settings
@@ -53,6 +57,7 @@ from verve.core.ratelimit import LoginLimiter, RateLimiter, limiter_clock
 from verve.core.redis import RedisConnector
 from verve.core.security import PasswordHasher
 from verve.modules.admin.router import router as jobs_admin_router
+from verve.modules.analytics.router import router as analytics_router
 from verve.modules.approvals.router import router as approvals_router
 from verve.modules.audit.router import router as audit_router
 from verve.modules.comms.router import router as announcements_router
@@ -76,8 +81,10 @@ from verve.modules.payroll.router import router as payroll_router
 from verve.modules.payroll.structures import router as salary_structures_router
 from verve.modules.performance.router import router as performance_router
 from verve.modules.recruiting.careers_router import router as careers_router
+from verve.modules.recruiting.fairness_router import router as fairness_router
 from verve.modules.recruiting.resume_router import router as resume_router
 from verve.modules.recruiting.router import router as recruiting_router
+from verve.modules.recruiting.screening_router import router as screening_router
 from verve.modules.system.router import health_router
 from verve.modules.system.router import router as system_router
 from verve.modules.system.service import (
@@ -118,12 +125,15 @@ API_ROUTERS: Final = (
     announcements_router,
     recruiting_router,
     resume_router,
+    screening_router,
+    fairness_router,
     careers_router,
     onboarding_router,
     hire_router,
     knowledge_router,
     policy_answers_router,
     ai_usage_router,
+    analytics_router,
     copilot_router,
 )
 # The routes that take a file (multipart), so a larger body; every other route takes 1 MiB. A
@@ -159,6 +169,7 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
     gateway: Gateway | None = None,
     lease_clock: Clock | None = None,
     copilot: runs.Copilot | None = None,
+    analytics_sessions: async_sessionmaker[AsyncSession] | None = None,
 ) -> FastAPI:
     """Create the API.
 
@@ -172,6 +183,9 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
             Leases never read the business clock, which a frozen profile stops.
         copilot: The assistant, which stays the caller's to start and stop; when omitted, the
             lifespan builds one (with a database configured), starts it and stops it.
+        analytics_sessions: The session factory the analytics views are queried on, which
+            stays the caller's; when omitted, the lifespan builds one on an engine without a
+            pool (with a database configured) and disposes of it.
 
     Returns:
         The application, ready for uvicorn or a test client.
@@ -195,6 +209,8 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
     app.state.lease_clock = lease_clock if lease_clock is not None else SystemClock()
     app.state.injected_copilot = copilot
     app.state.copilot = copilot
+    app.state.injected_analytics_sessions = analytics_sessions
+    app.state.analytics_sessions = analytics_sessions
     app.state.ids = ids if ids is not None else ids_from_settings(settings, clock, "api")
     # Without JWT_SECRET (allowed in dev and test only) a random key signs this process's tokens.
     app.state.jwt_secret = settings.jwt_secret or SecretStr(
@@ -279,6 +295,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         except Exception:
             await engine.dispose()
             raise
+    analytics_engine = _analytics_sessions(app, settings)
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     app.state.redis = RedisConnector(redis_url)
     limits_clock = limiter_clock(settings.app_profile, app.state.clock)
@@ -333,8 +350,31 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             await gateway.aclose()
         await app.state.broker.aclose()
         await app.state.redis.aclose()
+        if analytics_engine is not None:
+            await analytics_engine.dispose()
         if engine is not None:
             await engine.dispose()
+
+
+def _analytics_sessions(app: FastAPI, settings: Settings) -> AsyncEngine | None:
+    """Set the analytics session factory; return the engine built for it, if one was.
+
+    A factory handed to `create_app` is kept, and stays its caller's. Otherwise, with a database
+    configured, the factory runs on an engine without a pool: each question gets a connection of
+    its own, closed when it ends.
+    """
+    injected: async_sessionmaker[AsyncSession] | None = app.state.injected_analytics_sessions
+    if injected is not None or settings.database_url is None:
+        app.state.analytics_sessions = injected
+        return None
+    engine = make_engine(settings.database_url.get_secret_value(), pooled=False)
+    app.state.analytics_sessions = make_session_factory(
+        engine,
+        clock=app.state.clock,
+        ids=app.state.ids,
+        statement_timeout_ms=ANALYTICS_STATEMENT_TIMEOUT_MS,
+    )
+    return engine
 
 
 def _build_copilot(app: FastAPI, gateway: Gateway) -> runs.Copilot | None:
@@ -356,6 +396,7 @@ def _build_copilot(app: FastAPI, gateway: Gateway) -> runs.Copilot | None:
         broker=app.state.broker,
         lease_clock=app.state.lease_clock,
         owner_id=runs.owner_id_for(socket.gethostname(), os.getpid()),
+        analytics_sessions=app.state.analytics_sessions,
     )
     app.state.copilot = copilot
     return copilot

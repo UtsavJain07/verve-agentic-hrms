@@ -27,12 +27,15 @@ from verve.jobs import worker as worker_module
 from verve.jobs.app import (
     CONSUMER_TASKS,
     EVENTS_QUEUE,
+    FAIRNESS_AUDIT_TASK,
     KNOWLEDGE_INGEST_TASK,
     PAYROLL_COMPUTE_TASK,
     RESUME_EXTRACT_TASK,
     RETRY_STALLED_TASK,
     SCHEDULE_QUEUE,
     SCHEDULES,
+    SCREEN_TASK,
+    fairness_audit_task,
     knowledge_ingest_task,
     make_job_app,
     payroll_compute_task,
@@ -41,6 +44,7 @@ from verve.jobs.app import (
     resume_extract_task,
     retry_stalled,
     schedule_tasks,
+    screen_task,
 )
 from verve.jobs.deps import DEPS_KEY, JobDeps, scheduled_time
 from verve.jobs.relay import Relay, _wait_any
@@ -52,7 +56,7 @@ from verve.modules.files.storage import PostgresStorage
 from verve.modules.knowledge import ingest
 from verve.modules.payroll import compute
 from verve.modules.payroll.rules import load_rules_dir
-from verve.modules.recruiting import resumes
+from verve.modules.recruiting import fairness, resumes, screening
 
 # 00:05 in Kolkata on 1 November is 18:35 UTC on 31 October.
 JUST_AFTER_MIDNIGHT: Final = datetime(2026, 10, 31, 18, 35, tzinfo=UTC)
@@ -61,6 +65,8 @@ INTERNAL_TOPICS: Final = {
     Topic.PAYROLL_COMPUTE_REQUESTED,
     Topic.RESUME_UPLOADED,
     Topic.DOCUMENT_UPLOADED,
+    Topic.SCREENING_REQUESTED,
+    Topic.FAIRNESS_AUDIT_REQUESTED,
 }
 
 
@@ -107,8 +113,20 @@ def test_uploaded_documents_go_to_the_ingestion_job_only() -> None:
     assert consumers_of(Topic.DOCUMENT_INGESTED) == (Consumer.NOTIFY, Consumer.EMAIL)
 
 
-def test_there_are_32_topics_and_29_kinds_of_notification() -> None:
-    assert (len(Topic), len(NOTIFIED_TOPICS)) == (32, 29)
+def test_screening_requests_go_to_the_screening_job_only() -> None:
+    assert consumers_of(Topic.SCREENING_REQUESTED) == (Consumer.SCREEN,)
+    assert CONSUMER_TASKS[Consumer.SCREEN] == SCREEN_TASK == "verve.screen"
+    assert Topic.SCREENING_REQUESTED not in NOTIFIED_TOPICS
+
+
+def test_fairness_audit_requests_go_to_the_audit_job_only() -> None:
+    assert consumers_of(Topic.FAIRNESS_AUDIT_REQUESTED) == (Consumer.FAIRNESS_AUDIT,)
+    assert CONSUMER_TASKS[Consumer.FAIRNESS_AUDIT] == FAIRNESS_AUDIT_TASK == "verve.fairness_audit"
+    assert Topic.FAIRNESS_AUDIT_REQUESTED not in NOTIFIED_TOPICS
+
+
+def test_there_are_34_topics_and_29_kinds_of_notification() -> None:
+    assert (len(Topic), len(NOTIFIED_TOPICS)) == (34, 29)
 
 
 def test_policy_passages_are_embedded_every_ten_minutes_and_versions_superseded_nightly() -> None:
@@ -253,6 +271,46 @@ async def test_the_ingestion_task_hands_the_event_to_the_ingestion_job(
     assert seen == [(deps, event_id)]
 
 
+async def test_the_screen_task_hands_the_event_to_the_screening_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def run_batch(deps: Any, event_id: uuid.UUID) -> None:
+        seen.append((deps, event_id))
+
+    deps, event_id = object(), uuid.uuid4()
+    context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
+    monkeypatch.setattr(screening, "run_batch", run_batch)
+    monkeypatch.setattr(
+        jobs_app, "deps_of", lambda job_context: job_context.additional_context[DEPS_KEY]
+    )
+
+    await screen_task(context, str(event_id))
+
+    assert seen == [(deps, event_id)]
+
+
+async def test_the_fairness_audit_task_hands_the_event_to_the_audit_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def run_audit_job(deps: Any, event_id: uuid.UUID) -> None:
+        seen.append((deps, event_id))
+
+    deps, event_id = object(), uuid.uuid4()
+    context: Any = type("Context", (), {"additional_context": {DEPS_KEY: deps}})()
+    monkeypatch.setattr(fairness, "run_audit_job", run_audit_job)
+    monkeypatch.setattr(
+        jobs_app, "deps_of", lambda job_context: job_context.additional_context[DEPS_KEY]
+    )
+
+    await fairness_audit_task(context, str(event_id))
+
+    assert seen == [(deps, event_id)]
+
+
 async def test_the_embedding_job_hands_its_scheduled_time_to_the_ingestion(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -367,7 +425,7 @@ class Deleting:
         return Deleted(1)
 
 
-async def test_the_prune_also_removes_orphan_files_and_untouched_conversations(
+async def test_the_prune_also_removes_orphan_files_old_conversations_and_old_questions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen: list[Any] = []
@@ -384,6 +442,10 @@ async def test_the_prune_also_removes_orphan_files_and_untouched_conversations(
         seen.append(("threads", used, before))
         return 3
 
+    async def prune_queries(used: Any, before: datetime) -> int:
+        seen.append(("questions", used, before))
+        return 5
+
     @contextlib.asynccontextmanager
     async def system(deps: Any, reason: str) -> Any:  # noqa: ARG001
         yield session
@@ -391,15 +453,25 @@ async def test_the_prune_also_removes_orphan_files_and_untouched_conversations(
     monkeypatch.setattr(PostgresStorage, "prune_orphans", prune_orphans)
     monkeypatch.setattr(schedules, "prune_published", prune_published)
     monkeypatch.setattr(schedules, "prune_threads", prune_threads)
+    monkeypatch.setattr(schedules, "prune_queries", prune_queries)
     monkeypatch.setattr(schedules, "_system", system)
     deps: Any = type("Deps", (), {"thread_retention": timedelta(days=30)})()
 
     pruned = await schedules.prune(deps, JUST_AFTER_MIDNIGHT)
 
-    assert pruned == Pruned(idempotency_keys=1, events=2, jobs=1, files=4, llm_calls=1, threads=3)
+    assert pruned == Pruned(
+        idempotency_keys=1,
+        events=2,
+        jobs=1,
+        files=4,
+        llm_calls=1,
+        threads=3,
+        analytics_queries=5,
+    )
     assert seen == [
         (PostgresStorage, session, JUST_AFTER_MIDNIGHT - timedelta(days=1)),
         ("threads", session, JUST_AFTER_MIDNIGHT - timedelta(days=30)),
+        ("questions", session, JUST_AFTER_MIDNIGHT - timedelta(days=90)),
     ]
 
 
