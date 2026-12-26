@@ -12,16 +12,19 @@ import { chooseDemoPerson, expectAccessible, type Persona } from "./support";
 /** Attendance, leave and the approvals inbox are everyone's: what Vera proposes waits in each person's own inbox. */
 const TIME_LINKS = ["Attendance", "Leave", "Approvals"];
 
-const ROLES: ReadonlyArray<{ persona: Persona; role: string; adminLinks: string[] }> = [
-  { persona: "priya", role: "Employee", adminLinks: [] },
-  { persona: "arjun", role: "Manager", adminLinks: [] },
-  { persona: "meera", role: "HR", adminLinks: ["Audit log", "AI usage"] },
-  { persona: "rohan", role: "HR", adminLinks: ["Audit log", "AI usage"] },
-  { persona: "kabir", role: "Admin", adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"] },
-];
-
 /** Vera, the AI copilot, is a page of its own for everyone, right below the Command Center. */
 const WORKSPACE_LINKS = ["Command Center", "Vera", "People", "Org chart", "Departments"];
+
+/** Analytics is for the people who may query the organisation's data: managers, HR and admins. */
+const WITH_ANALYTICS = [...WORKSPACE_LINKS, "Analytics"];
+
+const ROLES: ReadonlyArray<{ persona: Persona; role: string; workspaceLinks: string[]; adminLinks: string[] }> = [
+  { persona: "priya", role: "Employee", workspaceLinks: WORKSPACE_LINKS, adminLinks: [] },
+  { persona: "arjun", role: "Manager", workspaceLinks: WITH_ANALYTICS, adminLinks: [] },
+  { persona: "meera", role: "HR", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "AI usage"] },
+  { persona: "rohan", role: "HR", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "AI usage"] },
+  { persona: "kabir", role: "Admin", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"] },
+];
 
 async function expectCommandCenterFor(page: Page, name: string) {
   await expect(page).toHaveURL(/\/app$/);
@@ -30,7 +33,7 @@ async function expectCommandCenterFor(page: Page, name: string) {
   await expect(page.getByRole("button", { name: new RegExp(`account menu for ${name}$`) })).toBeVisible();
 }
 
-for (const { persona, role, adminLinks } of ROLES) {
+for (const { persona, role, workspaceLinks, adminLinks } of ROLES) {
   test(`${persona} (${role}) signs in from the role picker and sees the ${role} navigation`, async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { level: 1, name: "Step in as anyone." })).toBeVisible();
@@ -40,7 +43,7 @@ for (const { persona, role, adminLinks } of ROLES) {
     await expectCommandCenterFor(page, name);
 
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("list", { name: "Workspace" }).getByRole("link")).toHaveText(WORKSPACE_LINKS);
+    await expect(nav.getByRole("list", { name: "Workspace" }).getByRole("link")).toHaveText(workspaceLinks);
     await expect(nav.getByRole("link", { name: "Vera", exact: true })).toHaveAttribute("href", "/app/vera");
     await expect(nav.getByRole("list", { name: "Time and leave" }).getByRole("link")).toHaveText(TIME_LINKS);
     // Nothing is left to arrive: the sidebar's "Arriving next" block is gone.
@@ -50,6 +53,14 @@ for (const { persona, role, adminLinks } of ROLES) {
       await expect(nav.getByRole("list", { name: "Admin" })).toHaveCount(0);
     } else {
       await expect(nav.getByRole("list", { name: "Admin" }).getByRole("link")).toHaveText(adminLinks);
+    }
+    // The pinned charts stream in after the rest of the Command Center, for those who may use
+    // Analytics: wait for them, so the audit sees them at rest rather than mid-entrance.
+    const pinned = page.getByRole("region", { name: "Pinned charts" });
+    if (workspaceLinks.includes("Analytics")) {
+      await expect(pinned).toBeVisible();
+    } else {
+      await expect(pinned).toHaveCount(0);
     }
     await expectAccessible(page);
   });

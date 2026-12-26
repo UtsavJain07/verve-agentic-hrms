@@ -22,6 +22,11 @@ import {
   visibleTo,
 } from "./navigation";
 
+/** Everyone's workspace pages, plus analytics for the people who may question the company's data. */
+function WorkspaceLinks() {
+  return <LiveNavList title="Workspace" links={visibleTo(useViewer(), WORKSPACE_NAV)} />;
+}
+
 /** The admin links this viewer may use; nothing at all for roles without any. */
 function AdminLinks() {
   const links = visibleTo(useViewer(), ADMIN_NAV);
@@ -73,10 +78,10 @@ function UpcomingAreas() {
 
 /**
  * The desktop sidebar (768 px and wider). Below that, BottomNav takes over.
- * The workspace, time and leave, and growth links are the same for everyone
- * and arrive with the first paint; the payroll, recruiting, search playground
- * and admin links depend on the viewer's role and appear a moment later. The
- * lower block is pinned to the bottom, so it never moves when they do.
+ * The links that are everyone's arrive with the first paint; the analytics,
+ * payroll, recruiting, search playground and admin links depend on the
+ * viewer's role and appear a moment later. The lower block is pinned to the
+ * bottom, so it never moves when they do.
  */
 export function Sidebar({ version, release }: { version: string; release: string }) {
   return (
@@ -84,7 +89,9 @@ export function Sidebar({ version, release }: { version: string; release: string
       <BrandLink className="px-2" prefetch={false} />
 
       <nav aria-label="Main" className="flex flex-col gap-6">
-        <LiveNavList title="Workspace" links={WORKSPACE_NAV} />
+        <Suspense fallback={<LiveNavList title="Workspace" links={openToAll(WORKSPACE_NAV)} />}>
+          <WorkspaceLinks />
+        </Suspense>
         <LiveNavList title="Time and leave" links={TIME_NAV} />
         <Suspense fallback={<LiveNavList title="Pay" links={openToAll(PAY_NAV)} />}>
           <PayLinks />

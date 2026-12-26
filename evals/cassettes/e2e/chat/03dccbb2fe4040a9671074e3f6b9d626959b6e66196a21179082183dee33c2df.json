@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nAtharv Soman\nProduct Analyst | Kochi | atharv.soman@mail.example.com\nSummary\nProduct Analyst with 5 years of experience.\nKnown for clear writing and steady delivery.\nExperience\nProduct Analyst at Mooncrest Retail Platforms, Nov 2023 - Present\n- Shipped an onboarding flow used by 40 thousand people.\n- Launched a pricing page that lifted trial sign-ups by 10%.\nAssociate Product Manager at Cobaltwave Analytics, Nov 2021 - Oct 2023\n- Ran 11 customer interviews a quarter to shape the roadmap.\nEducation\nMBA, Ironbark Coast University, 2021\nSkills\nPrioritization, A/B Testing, Analytics",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "03dccbb2fe4040a9671074e3f6b9d626959b6e66196a21179082183dee33c2df",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 127,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

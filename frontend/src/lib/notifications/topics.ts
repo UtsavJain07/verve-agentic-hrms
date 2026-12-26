@@ -37,4 +37,7 @@ export const TOPIC_LABELS: Record<Topic, string> = {
   // Never shown: it only starts reading the policy.
   "document.uploaded": "Policy uploaded",
   "document.ingested": "Policy processed",
+  // Never shown: they only start screening resumes and a fairness audit.
+  "screening.requested": "Screening requested",
+  "fairness_audit.requested": "Fairness audit requested",
 };

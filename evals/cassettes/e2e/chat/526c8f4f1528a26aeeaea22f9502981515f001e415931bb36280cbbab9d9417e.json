@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nEkapad Oommen\nBackend Engineer | Hyderabad | ekapad.oommen@mail.example.com\nSummary\nBackend Engineer with 12 years of experience.\nEnjoys mentoring, and turning messy problems into simple plans.\nExperience\nBackend Engineer at Driftwood Circuit Studios, Nov 2017 - Present\n- Cut the p95 latency of the checkout API by 12%.\n- Wrote the test suite that caught 24 regressions before release.\nAssociate Engineer at Juniperhall Energy Data, Nov 2014 - Oct 2017\n- Moved 39 services to containers with no downtime.\nEducation\nB.Tech in Computer Science, Seabright College of Engineering, 2014\nSkills\nKubernetes, Python, TypeScript",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "526c8f4f1528a26aeeaea22f9502981515f001e415931bb36280cbbab9d9417e",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 132,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

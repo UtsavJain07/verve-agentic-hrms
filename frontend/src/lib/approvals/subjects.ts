@@ -13,9 +13,9 @@ import type { SeverityCounts } from "@/lib/payroll/views";
 
 /*
  * The approvals payroll, hiring and Vera add, as the inbox shows them: a run
- * waiting to be finalized, a bank account change and a job opening waiting
- * for HR, and an action Vera proposed, waiting for the person who asked for
- * it. None carries money (admins can list approvals); HR sees a run's totals
+ * waiting to be finalized, a bank account change, a job opening and a
+ * screening rubric waiting for HR, and an action Vera proposed, waiting for
+ * the person who asked for it. None carries money (admins can list approvals); HR sees a run's totals
  * from its summary, and a job's pay is decided in its offers.
  */
 
@@ -84,9 +84,13 @@ export function bankChangeSubjectOf(subject: BankChangeSubject): BankChangeSubje
   return { accountMasked: subject.account_masked, reason: subject.reason };
 }
 
-/** Payroll runs are finalized one at a time, through the finalize dialog, so they never join a bulk decision. */
+/**
+ * Payroll runs are finalized one at a time, through the finalize dialog, and
+ * screening rubrics are read whole before they decide how every applicant is
+ * scored, so neither joins a bulk decision.
+ */
 export function decidesInBulk(approval: Pick<Approval, "subject_type">): boolean {
-  return approval.subject_type !== "payroll_run";
+  return approval.subject_type !== "payroll_run" && approval.subject_type !== "rubric";
 }
 
 /** A job opening waiting for HR to open it (the API's RequisitionSubject). */
@@ -127,6 +131,41 @@ export function requisitionSubjectOf(subject: RequisitionSubject): RequisitionSu
     gradeFrom: subject.grade_from,
     gradeTo: subject.grade_to,
     hiringManager: subject.hiring_manager_name,
+  };
+}
+
+/* Screening rubrics */
+
+/** A job's screening rubric waiting for another HR person. */
+export type RubricSubject = NonNullable<Approval["rubric"]>;
+
+/** The part of an approval that holds a rubric, set for rubric approvals only. */
+export type WithRubric = Pick<Approval, "rubric">;
+
+/** A rubric as the inbox card shows it. */
+export interface RubricSubjectView {
+  jobTitle: string;
+  revision: number;
+  draftedByAi: boolean;
+  criteria: { name: string; weight: number; mustHave: boolean }[];
+}
+
+/** The rubric behind an approval, when it is one. */
+export function rubricOf(approval: Pick<Approval, "subject_type"> & WithRubric): RubricSubject | null {
+  return approval.rubric ?? null;
+}
+
+/** "Screening rubric: Senior Backend Engineer (revision 2)". */
+export function rubricSubject(subject: Pick<RubricSubjectView, "jobTitle" | "revision">): string {
+  return `Screening rubric: ${subject.jobTitle} (revision ${subject.revision})`;
+}
+
+export function rubricSubjectOf(subject: RubricSubject): RubricSubjectView {
+  return {
+    jobTitle: subject.job_title,
+    revision: subject.revision,
+    draftedByAi: subject.drafted_by_ai,
+    criteria: subject.criteria.map((criterion) => ({ name: criterion.name, weight: criterion.weight, mustHave: criterion.must_have })),
   };
 }
 

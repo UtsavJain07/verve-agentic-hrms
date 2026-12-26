@@ -11,8 +11,10 @@ import type { Topic } from "@/lib/api/types";
 /**
  * Every topic, in the API's order. Each is a kind of notification except
  * `payroll.compute_requested`, which only starts the payroll job,
- * `resume.uploaded`, which only starts reading the resume's text, and
- * `document.uploaded`, which only starts reading a policy.
+ * `resume.uploaded`, which only starts reading the resume's text,
+ * `document.uploaded`, which only starts reading a policy, and
+ * `screening.requested` and `fairness_audit.requested`, which only start
+ * screening resumes and a fairness audit.
  */
 export const TOPICS = [
   "leave.requested",
@@ -47,6 +49,8 @@ export const TOPICS = [
   "checklist.task_overdue",
   "document.uploaded",
   "document.ingested",
+  "screening.requested",
+  "fairness_audit.requested",
 ] as const satisfies readonly Topic[];
 
 // Fails to compile when the API gains a kind this list does not have yet.

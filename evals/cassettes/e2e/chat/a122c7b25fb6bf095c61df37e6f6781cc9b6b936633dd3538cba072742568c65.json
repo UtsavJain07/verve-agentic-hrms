@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nKrisha Pandya\nBackend Engineer | Pune | krisha.pandya@mail.example.com\nSummary\nBackend Engineer with 13 years of experience.\nComfortable with ambiguity and fast-moving teams.\nExperience\nBackend Engineer at Juniperhall Energy Data, Nov 2020 - Present\n- Built a billing service that handles 10 million events a day.\n- Wrote the test suite that caught 23 regressions before release.\nSoftware Engineer at Quillfeather Media Labs, Nov 2013 - Oct 2020\n- Led the on-call rotation for a team of 3 engineers.\nEducation\nB.Tech in Computer Science, Kingfisher Valley University, 2013\nSkills\nGo, React, Machine Learning",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "a122c7b25fb6bf095c61df37e6f6781cc9b6b936633dd3538cba072742568c65",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 132,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  ChartColumn,
   ClipboardCheck,
   Clock,
   Gauge,
@@ -58,13 +59,18 @@ const PEOPLE: NavLink = { href: "/app/people", label: "People", icon: Users };
 const ATTENDANCE: NavLink = { href: "/app/attendance", label: "Attendance", icon: Clock };
 const LEAVE: NavLink = { href: "/app/leave", label: "Leave", icon: CalendarDays };
 
-/** The pages everyone signed in can use, in sidebar order. Vera, the AI copilot, sits right below the Command Center. */
+/**
+ * The workspace's pages, in sidebar order. Vera, the AI copilot, sits right
+ * below the Command Center. Analytics is for the people who may question the
+ * company's data (managers, HR and admins); the rest are everyone's.
+ */
 export const WORKSPACE_NAV: readonly NavLink[] = [
   HOME,
   VERA,
   PEOPLE,
   { href: "/app/org", label: "Org chart", icon: Network },
   { href: "/app/departments", label: "Departments", icon: Building2 },
+  { href: "/app/analytics", label: "Analytics", icon: ChartColumn, requires: "analytics.query" },
 ];
 
 /**
@@ -187,7 +193,8 @@ export function currentLink(pathname: string): NavLink | undefined {
  * Labels for pages that are not in the navigation themselves. The first
  * prefix that matches and lies below the page's own link wins, so a link
  * below another one keeps its own name: /app/knowledge/ask is Ask policies,
- * not a document.
+ * not a document. A `*` in a prefix stands for any one part of the address,
+ * such as the id in a job's tabs.
  */
 const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   // One run's page comes before the list, because its address starts with the list's.
@@ -201,12 +208,30 @@ const SUBPAGE_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: "/app/payslips/", label: "Payslip" },
   { prefix: "/app/performance/reviews", label: "Reviews" },
   { prefix: "/app/performance/ninebox", label: "9-box" },
+  // A job's tabs come before its pipeline, because their addresses start with the pipeline's.
+  { prefix: "/app/recruiting/jobs/*/screening", label: "Screening" },
+  { prefix: "/app/recruiting/jobs/*/rubric", label: "Rubric" },
+  { prefix: "/app/recruiting/jobs/*/fairness", label: "Fairness" },
   { prefix: "/app/recruiting/jobs/", label: "Pipeline" },
+  { prefix: "/app/recruiting/screenings/", label: "Scorecard" },
   { prefix: "/app/recruiting/interviews/", label: "Interview" },
   { prefix: "/app/onboarding/templates", label: "Templates" },
   { prefix: "/app/onboarding/", label: "Checklist" },
   { prefix: "/app/knowledge/", label: "Document" },
 ];
+
+/**
+ * `prefix` as a pattern for the start of an address. Each `*` matches one
+ * part of the address (text without a slash, never empty); everything else
+ * is matched as written.
+ */
+function prefixPattern(prefix: string): RegExp {
+  const literals = prefix.split("*").map((literal) => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`^${literals.join("[^/]+")}`);
+}
+
+/** The labels with their prefixes turned into patterns once, rather than on every render of the topbar. */
+const SUBPAGES = SUBPAGE_LABELS.map(({ prefix, label }) => ({ prefix, label, pattern: prefixPattern(prefix) }));
 
 /** The breadcrumb trail for the page at `pathname`, for the topbar. */
 export function breadcrumbFor(pathname: string): string[] {
@@ -215,6 +240,6 @@ export function breadcrumbFor(pathname: string): string[] {
     return [];
   }
   const below = `${section.href}/`;
-  const subpage = SUBPAGE_LABELS.find(({ prefix }) => pathname.startsWith(prefix) && prefix.startsWith(below));
+  const subpage = SUBPAGES.find(({ prefix, pattern }) => pattern.test(pathname) && prefix.startsWith(below));
   return subpage === undefined ? [section.label] : [section.label, subpage.label];
 }

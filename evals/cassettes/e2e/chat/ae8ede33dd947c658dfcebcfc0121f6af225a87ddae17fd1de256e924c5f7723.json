@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nGayathri Subramanian\nFull Stack Engineer | Kolkata | gayathri.subramanian@mail.example.com\nSummary\nFull Stack Engineer with 3 years of experience.\nComfortable with ambiguity and fast-moving teams.\nExperience\nFull Stack Engineer at Bramblegate Insurance Tech, Nov 2025 - Present\n- Cut the p95 latency of the checkout API by 34%.\n- Moved 2 services to containers with no downtime.\nSoftware Engineer at Starling Orchard Foods, Nov 2023 - Oct 2025\n- Built a billing service that handles 12 million events a day.\nEducation\nB.Tech in Computer Science, Lotus Meadow Institute of Design, 2023\nSkills\nKafka, React, GraphQL, Java, Docker",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "ae8ede33dd947c658dfcebcfc0121f6af225a87ddae17fd1de256e924c5f7723",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 137,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

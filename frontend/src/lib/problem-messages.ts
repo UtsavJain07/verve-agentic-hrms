@@ -327,6 +327,58 @@ const MESSAGES: Record<string, ProblemMessage> = {
     title: "Connection lost",
     detail: "Your browser could not reach Verve. Check your connection and try again.",
   },
+  "sql-rejected": {
+    title: "That question could not be answered safely",
+    detail: "The query written for it reads more than the analytics views allow. Try asking it another way.",
+  },
+  "sql-failed": {
+    title: "The answer could not be worked out",
+    detail: "The query written for this question did not run. Try asking it another way.",
+  },
+  "sql-timeout": {
+    title: "That question took too long",
+    detail: "Try a shorter period or fewer groups.",
+  },
+  "question-refused": {
+    title: "That question cannot be asked here",
+    detail: "Ask about the analytics views: headcount, attrition, leave, attendance, payroll totals or hiring.",
+  },
+  "pin-limit": {
+    title: "You have pinned eight charts already",
+    detail: "Unpin one from the Command Center first.",
+  },
+  "rubric-invalid": {
+    title: "The rubric needs another look",
+    detail: "A rubric has four to eight criteria, each with its own name. Drafting one needs the job's description.",
+  },
+  "rubric-not-editable": {
+    title: "This revision can no longer change",
+    detail: "It was sent for approval or already decided. Start a new revision to change the rubric.",
+  },
+  "rubric-draft-exists": {
+    title: "A rubric is already being written",
+    detail: "This job has an open draft. Edit it or send it for approval before starting another.",
+  },
+  "rubric-not-approved": {
+    title: "The rubric is not approved yet",
+    detail: "Screening uses an approved rubric only. Send the draft for approval first.",
+  },
+  "screening-in-progress": {
+    title: "A screening is already running",
+    detail: "Wait for it to finish, then screen again.",
+  },
+  "nothing-to-screen": {
+    title: "Nobody is waiting to be screened",
+    detail: "None of this job's open applications has a resume that could be read.",
+  },
+  "fairness-audit-in-progress": {
+    title: "An audit is already running",
+    detail: "Wait for it to finish before starting another.",
+  },
+  "not-enough-screenings": {
+    title: "Not enough screened resumes",
+    detail: "An audit needs at least three finished screenings for this job.",
+  },
 };
 
 /** "leave-overlap" for "urn:verve:problem:leave-overlap"; null for other kinds of type. */

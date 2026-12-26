@@ -69,6 +69,9 @@ const STALE_AFTER: Record<Topic, readonly QueryKey[]> = {
   // The library shows whether a draft is ready. The notification names its version only in its
   // link, so every version is marked stale and the one on screen fetches again.
   "document.ingested": [queryKeys.knowledge.allDocuments, queryKeys.knowledge.allVersions],
+  // Only start the screening and audit jobs: they never arrive as notifications.
+  "screening.requested": [],
+  "fairness_audit.requested": [],
 };
 
 /** The query keys to refetch after a notification of `kind`; the notification list itself always. */

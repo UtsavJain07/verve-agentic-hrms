@@ -31,8 +31,8 @@ describe("stream events", () => {
   it("include hiring and onboarding news", () => {
     const received = { ...EVENT, kind: "application.received", title: "Asha Rao applied for Senior Backend Engineer" };
     expect(parseStreamNotification(JSON.stringify(received))).toEqual(received);
-    expect(TOPICS).toHaveLength(32);
-    expect(TOPICS.slice(-14, -2)).toEqual([
+    expect(TOPICS).toHaveLength(34);
+    expect(TOPICS.slice(-16, -4)).toEqual([
       "requisition.requested",
       "requisition.decided",
       "application.received",
@@ -56,7 +56,11 @@ describe("stream events", () => {
       link: "/app/knowledge/d1?version=v1",
     };
     expect(parseStreamNotification(JSON.stringify(ingested))).toEqual(ingested);
-    expect(TOPICS.slice(-2)).toEqual(["document.uploaded", "document.ingested"]);
+    expect(TOPICS.slice(-4, -2)).toEqual(["document.uploaded", "document.ingested"]);
+  });
+
+  it("end with the screening and audit topics, which only start jobs", () => {
+    expect(TOPICS.slice(-2)).toEqual(["screening.requested", "fairness_audit.requested"]);
   });
 
   it("each have words for every kind", () => {
@@ -180,6 +184,8 @@ describe("what a notification makes stale", () => {
       queryKeys.knowledge.allVersions,
     ]);
     expect(invalidationsFor("document.uploaded")).toEqual([queryKeys.notifications.all]);
+    expect(invalidationsFor("screening.requested")).toEqual([queryKeys.notifications.all]);
+    expect(invalidationsFor("fairness_audit.requested")).toEqual([queryKeys.notifications.all]);
   });
 
   it("covers each group of policy data with one key", () => {

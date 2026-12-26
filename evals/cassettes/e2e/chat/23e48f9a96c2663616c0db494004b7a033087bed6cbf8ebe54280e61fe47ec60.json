@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nAarav Kapoor\nPlatform Engineer | Palakkad | aarav.kapoor@mail.example.com\nSummary\nPlatform Engineer with 5 years of experience.\nKnown for clear writing and steady delivery.\nExperience\nPlatform Engineer at Tidepool Robotics Works, Nov 2024 - Present\n- Moved 9 services to containers with no downtime.\n- Led the on-call rotation for a team of 3 engineers.\nSoftware Engineer at Bramblegate Insurance Tech, Nov 2021 - Oct 2024\n- Cut the p95 latency of the checkout API by 31%.\nEducation\nB.Tech in Computer Science, Lotus Meadow Institute of Design, 2021\nSkills\nTypeScript, Machine Learning, GraphQL, Python, PostgreSQL",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "23e48f9a96c2663616c0db494004b7a033087bed6cbf8ebe54280e61fe47ec60",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 134,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

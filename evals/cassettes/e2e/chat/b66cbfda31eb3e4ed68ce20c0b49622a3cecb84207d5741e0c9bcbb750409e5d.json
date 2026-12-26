@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nIndrajit Ghosh\nBackend Engineer | Pune | indrajit.ghosh@mail.example.com\nSummary\nBackend Engineer with 4 years of experience.\nEnjoys mentoring, and turning messy problems into simple plans.\nExperience\nBackend Engineer at Bramblegate Insurance Tech, Nov 2025 - Present\n- Wrote the test suite that caught 12 regressions before release.\n- Built a billing service that handles 26 million events a day.\nAssociate Engineer at Juniperhall Energy Data, Nov 2022 - Oct 2025\n- Led the on-call rotation for a team of 4 engineers.\nEducation\nB.Tech in Computer Science, Velvet Ridge Institute of Technology, 2022\nSkills\nMachine Learning, Docker, AWS, TypeScript, Go",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "b66cbfda31eb3e4ed68ce20c0b49622a3cecb84207d5741e0c9bcbb750409e5d",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 141,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

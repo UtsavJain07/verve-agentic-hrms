@@ -204,6 +204,29 @@ export const queryKeys = {
     offerTemplates: ["recruiting", "offer-templates"] as const,
     hirePreview: (applicationId: string) => ["recruiting", "hire-previews", applicationId] as const,
   },
+  /**
+   * A job's AI screening: its rubric, its screenings with their batches, and
+   * its fairness audits, grouped like recruiting. The keys sit below the
+   * recruiting prefix, so refreshing all of recruiting refreshes them too;
+   * `jobId` is the requisition's id.
+   */
+  recruitingAi: {
+    all: ["recruiting", "ai"] as const,
+    /** A job's rubric: the approved revision, the open one and their history. */
+    rubric: (jobId: string) => ["recruiting", "ai", "rubrics", jobId] as const,
+    /** Every screening list, batch and scorecard, to refresh them together when a batch finishes. */
+    allScreenings: ["recruiting", "ai", "screenings"] as const,
+    /** A job's ranked screenings. */
+    screenings: (jobId: string) => ["recruiting", "ai", "screenings", "job", jobId] as const,
+    /** A screening batch's progress, polled while it runs. */
+    batch: (id: string) => ["recruiting", "ai", "screenings", "batch", id] as const,
+    /** One scorecard. */
+    screening: (id: string) => ["recruiting", "ai", "screenings", "detail", id] as const,
+    /** Every audit list and audit. */
+    allAudits: ["recruiting", "ai", "audits"] as const,
+    audits: (jobId: string) => ["recruiting", "ai", "audits", "job", jobId] as const,
+    audit: (id: string) => ["recruiting", "ai", "audits", "detail", id] as const,
+  },
   onboarding: {
     all: ["onboarding"] as const,
     checklists: (params: ChecklistsParams) => ["onboarding", "checklists", "list", params] as const,
@@ -245,5 +268,13 @@ export const queryKeys = {
     run: (id: string) => ["copilot", "runs", "detail", id] as const,
     /** The prompts suggested on the page at this path. */
     suggestions: (page: string) => ["copilot", "suggestions", page] as const,
+  },
+  /** Analytics: the prebuilt dashboards, and the viewer's own questions and pinned charts. */
+  analytics: {
+    all: ["analytics"] as const,
+    dashboards: () => ["analytics", "dashboards"] as const,
+    questions: () => ["analytics", "questions"] as const,
+    pins: () => ["analytics", "pins"] as const,
+    catalogue: () => ["analytics", "catalogue"] as const,
   },
 } as const;

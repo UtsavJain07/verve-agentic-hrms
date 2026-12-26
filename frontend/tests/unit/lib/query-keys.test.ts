@@ -45,3 +45,48 @@ describe("Vera's query keys", () => {
     expect(queryKeys.approvals.detail("a1")).toEqual(["approvals", "detail", "a1"]);
   });
 });
+
+describe("Recruiting AI's query keys", () => {
+  const { recruitingAi } = queryKeys;
+
+  it("sits under recruiting, so refreshing recruiting refreshes screenings, rubrics and audits too", () => {
+    expectWithin(queryKeys.recruiting.all, recruitingAi.all);
+    expectWithin(
+      recruitingAi.all,
+      recruitingAi.rubric("j1"),
+      recruitingAi.allScreenings,
+      recruitingAi.screenings("j1"),
+      recruitingAi.batch("b1"),
+      recruitingAi.screening("s1"),
+      recruitingAi.allAudits,
+      recruitingAi.audits("j1"),
+      recruitingAi.audit("a1"),
+    );
+  });
+
+  it("refreshes every screening list, batch and scorecard together, and every audit together", () => {
+    expectWithin(recruitingAi.allScreenings, recruitingAi.screenings("j1"), recruitingAi.batch("b1"), recruitingAi.screening("s1"));
+    expectWithin(recruitingAi.allAudits, recruitingAi.audits("j1"), recruitingAi.audit("a1"));
+  });
+
+  it("tells a job's list, a batch and a scorecard apart, even with the same id", () => {
+    const keys = [recruitingAi.screenings("x"), recruitingAi.batch("x"), recruitingAi.screening("x"), recruitingAi.audits("x"), recruitingAi.audit("x"), recruitingAi.rubric("x")];
+    expect(new Set(keys.map((key) => JSON.stringify(key))).size).toBe(keys.length);
+  });
+});
+
+describe("Analytics' query keys", () => {
+  const { analytics } = queryKeys;
+
+  it("covers the dashboards, the questions, the pins and the catalogue with one key, each apart from the others", () => {
+    expectWithin(
+      analytics.all,
+      analytics.dashboards(),
+      analytics.questions(),
+      analytics.pins(),
+      analytics.catalogue(),
+    );
+    const keys = [analytics.dashboards(), analytics.questions(), analytics.pins(), analytics.catalogue()];
+    expect(new Set(keys.map((key) => JSON.stringify(key))).size).toBe(keys.length);
+  });
+});

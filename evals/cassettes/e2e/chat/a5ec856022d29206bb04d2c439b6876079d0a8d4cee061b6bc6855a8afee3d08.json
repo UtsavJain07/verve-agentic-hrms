@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nNihal Randhawa\nBackend Engineer | Jaipur | nihal.randhawa@mail.example.com\nSummary\nBackend Engineer with 13 years of experience.\nComfortable with ambiguity and fast-moving teams.\nExperience\nBackend Engineer at Cobaltwave Analytics, Nov 2025 - Present\n- Wrote the test suite that caught 39 regressions before release.\n- Led the on-call rotation for a team of 5 engineers.\nSoftware Engineer at Saffronstone Health Systems, Nov 2013 - Oct 2025\n- Built a billing service that handles 6 million events a day.\nEducation\nB.Tech in Computer Science, Lotus Meadow Institute of Design, 2013\nSkills\nGraphQL, TypeScript, Python",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "a5ec856022d29206bb04d2c439b6876079d0a8d4cee061b6bc6855a8afee3d08",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 132,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

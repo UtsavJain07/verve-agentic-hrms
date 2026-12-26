@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nEkta Agarwal\nData Engineer | Mumbai | ekta.agarwal@mail.example.com\nSummary\nData Engineer with 11 years of experience.\nKnown for clear writing and steady delivery.\nExperience\nData Engineer at Amberline Freight Software, Nov 2020 - Present\n- Built a billing service that handles 39 million events a day.\n- Wrote the test suite that caught 37 regressions before release.\nAssociate Engineer at Hollowbrook Payments Lab, Nov 2015 - Oct 2020\n- Moved 34 services to containers with no downtime.\nEducation\nB.Tech in Computer Science, Ironbark Coast University, 2015\nSkills\nPython, PostgreSQL, GraphQL, Kafka, Kubernetes",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "d24a8f00721d98b07227c4a4956a95f4c59612cdd617194b3f86102e7788942b",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 132,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

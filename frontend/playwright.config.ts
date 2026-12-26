@@ -1,9 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
-/** The journeys that talk to Vera: J7 and J8. */
-const VERA_JOURNEYS = /j[78]-vera-[a-z-]+\.spec\.ts$/;
+/** The journeys that run alone, after every other spec: Vera's J7 and J8, then J9 and J10. */
+const LAST_JOURNEYS = /j([789]|10)-[a-z0-9-]+\.spec\.ts$/;
 const J7 = /j7-vera-[a-z-]+\.spec\.ts$/;
 const J8 = /j8-vera-[a-z-]+\.spec\.ts$/;
+const J9 = /j9-[a-z0-9-]+\.spec\.ts$/;
+const J10 = /j10-[a-z0-9-]+\.spec\.ts$/;
 
 /**
  * Browser smoke tests. They run against a web app that is already up: the
@@ -26,12 +28,16 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: VERA_JOURNEYS },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: LAST_JOURNEYS },
     // Vera's journeys start once every other spec has finished, and run one after the other in file
     // order. Their model calls are recorded and replayed against the data the stack holds: J3 books
     // casual leave for Priya too, and J7 files Priya's leave and notifies Arjun, whom J8 signs in
     // as, so no other journey may change that data while one of them runs.
     { name: "vera", use: { ...devices["Desktop Chrome"] }, testMatch: J7, dependencies: ["chromium"] },
     { name: "vera-j8", use: { ...devices["Desktop Chrome"] }, testMatch: J8, dependencies: ["vera"] },
+    // Screening (J9) and Ask your data (J10) replay recorded model calls too, so they also run
+    // alone, after Vera's journeys, in this order.
+    { name: "insight", use: { ...devices["Desktop Chrome"] }, testMatch: J9, dependencies: ["vera-j8"] },
+    { name: "insight-j10", use: { ...devices["Desktop Chrome"] }, testMatch: J10, dependencies: ["insight"] },
   ],
 });

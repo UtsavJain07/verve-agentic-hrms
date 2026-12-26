@@ -891,6 +891,401 @@
         "title": "AllowedMove",
         "type": "object"
       },
+      "AnalyticsAnswer": {
+        "description": "A question's answer, or why there is none.\n\nAttributes:\n    id: The question's entry in your history.\n    question: The question.\n    status: How it ended.\n    sql: The statement that ran, or the last one tried.\n    explanation: What the statement does, in plain words.\n    chart: How the answer is drawn.\n    columns: The result's columns.\n    rows: The result's rows, at most 1,000.\n    row_count: How many rows.\n    attempts: How many statements were drafted, one or two.\n    flags: What is worth knowing about the answer.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ResultColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsQueryFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ResultCell"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sql": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AnalyticsQueryStatus"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "status",
+          "sql",
+          "explanation",
+          "chart",
+          "columns",
+          "rows",
+          "row_count",
+          "attempts",
+          "flags"
+        ],
+        "title": "AnalyticsAnswer",
+        "type": "object"
+      },
+      "AnalyticsCatalogue": {
+        "description": "What you may ask about: the views your role may use.\n\nAttributes:\n    views: The views.",
+        "properties": {
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsCatalogueView"
+            },
+            "title": "Views",
+            "type": "array"
+          }
+        },
+        "required": [
+          "views"
+        ],
+        "title": "AnalyticsCatalogue",
+        "type": "object"
+      },
+      "AnalyticsCatalogueView": {
+        "description": "A view you may ask about.\n\nAttributes:\n    name: The view's name.\n    description: What it holds.\n    grain: What one row is.\n    columns: Its columns, with their units.\n    example_questions: Questions it answers.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "example_questions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Example Questions",
+            "type": "array"
+          },
+          "grain": {
+            "title": "Grain",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "grain",
+          "columns",
+          "example_questions"
+        ],
+        "title": "AnalyticsCatalogueView",
+        "type": "object"
+      },
+      "AnalyticsDashboards": {
+        "description": "The prebuilt dashboards you may see.\n\nAttributes:\n    as_of: The business date the data runs to.\n    tiles: The dashboards.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "tiles": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardTile"
+            },
+            "title": "Tiles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "tiles"
+        ],
+        "title": "AnalyticsDashboards",
+        "type": "object"
+      },
+      "AnalyticsPin": {
+        "description": "A pinned answer, run again for you.\n\nAttributes:\n    id: The pin's id.\n    question: The question it answers.\n    title: Its title.\n    sql: Its statement.\n    chart: How it is drawn.\n    query_id: The question it was pinned from.\n    created_at: When it was pinned.\n    result: Its rows today, when it still runs for you.\n    problem: Why it has no rows, such as \"no longer available\".",
+        "properties": {
+          "chart": {
+            "$ref": "#/components/schemas/ChartSpec"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "query_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Id"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "title",
+          "sql",
+          "chart",
+          "query_id",
+          "created_at",
+          "result",
+          "problem"
+        ],
+        "title": "AnalyticsPin",
+        "type": "object"
+      },
+      "AnalyticsPinCreate": {
+        "additionalProperties": false,
+        "description": "An answer to pin to the Command Center.\n\nAttributes:\n    query_id: The answered question, one of yours.",
+        "properties": {
+          "query_id": {
+            "format": "uuid",
+            "title": "Query Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_id"
+        ],
+        "title": "AnalyticsPinCreate",
+        "type": "object"
+      },
+      "AnalyticsQueryFlag": {
+        "description": "Something worth knowing about an answer.",
+        "enum": [
+          "question_flagged",
+          "limit_clamped",
+          "chart_fallback",
+          "sensitive"
+        ],
+        "title": "AnalyticsQueryFlag",
+        "type": "string"
+      },
+      "AnalyticsQueryStatus": {
+        "description": "How a question ended.",
+        "enum": [
+          "answered",
+          "rejected",
+          "failed",
+          "timed_out",
+          "degraded",
+          "refused"
+        ],
+        "title": "AnalyticsQueryStatus",
+        "type": "string"
+      },
+      "AnalyticsQuestion": {
+        "additionalProperties": false,
+        "description": "A question about the company's people data.\n\nAttributes:\n    question: The question, 1-500 characters.",
+        "properties": {
+          "question": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "AnalyticsQuestion",
+        "type": "object"
+      },
+      "AnalyticsQuestionSummary": {
+        "description": "A question in your history.\n\nAttributes:\n    id: Its id.\n    question: The question.\n    status: How it ended.\n    chart_type: How its answer was drawn, when there was one.\n    row_count: How many rows it returned, when it ran.\n    asked_at: When you asked.",
+        "properties": {
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "chart_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AnalyticsQueryStatus"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "status",
+          "chart_type",
+          "row_count",
+          "asked_at"
+        ],
+        "title": "AnalyticsQuestionSummary",
+        "type": "object"
+      },
+      "AnalyticsResult": {
+        "description": "The rows an answer's statement returned.\n\nAttributes:\n    columns: The columns, with their kinds.\n    rows: The rows.\n    row_count: How many rows.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ResultColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ResultCell"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "row_count"
+        ],
+        "title": "AnalyticsResult",
+        "type": "object"
+      },
       "Announcement": {
         "description": "A company announcement.\n\nAttributes:\n    id: Its id.\n    title: Its title.\n    body_md: Its text, in Markdown.\n    priority: `normal` or `important`; important posts also notify their audience.\n    pinned: Whether it is the pinned post (or, while scheduled, will be once it is out).\n    audience: `everyone`, `departments` or `locations`.\n    audience_ids: The departments or offices it is for; empty for everyone.\n    audience_names: Their names, in the same order.\n    status: `draft`, `scheduled`, `published` or `archived`.\n    publish_at: When a scheduled post goes out.\n    published_at: When it went out.\n    author: Who wrote it, if they are an employee.\n    reactions: The reactions it has, one entry per kind that anyone used.\n    created_at: When it was written.\n    updated_at: When it last changed.\n    version: For `If-Match`.",
         "properties": {
@@ -2114,7 +2509,7 @@
         "type": "string"
       },
       "Approval": {
-        "description": "One approval in the inbox.\n\nAttributes:\n    id: Its id.\n    subject_type: What is decided.\n    subject_id: The request's id.\n    kind: Whose request it is.\n    requested_by: The person the request is for.\n    approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or\n        `requester` for an action the assistant proposed (its asker confirms it).\n    approver: The approver; `null` when HR decides as a group.\n    status: Where it stands.\n    decision_note: The decider's note.\n    decided_by: The user who decided.\n    decided_at: When.\n    due_at: When a decision is expected.\n    created_at: When it was opened.\n    leave: The leave request, for leave approvals.\n    regularisation: The correction, for attendance corrections.\n    payroll_run: The run, for payroll approvals.\n    bank_change: The change, for bank-account changes.\n    requisition: The job opening, for requisition approvals.\n    agent_action: The proposed action, for approvals of kind `agent_action`.\n    version: For `If-Match`.",
+        "description": "One approval in the inbox.\n\nAttributes:\n    id: Its id.\n    subject_type: What is decided.\n    subject_id: The request's id.\n    kind: Whose request it is.\n    requested_by: The person the request is for.\n    approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or\n        `requester` for an action the assistant proposed (its asker confirms it).\n    approver: The approver; `null` when HR decides as a group.\n    status: Where it stands.\n    decision_note: The decider's note.\n    decided_by: The user who decided.\n    decided_at: When.\n    due_at: When a decision is expected.\n    created_at: When it was opened.\n    leave: The leave request, for leave approvals.\n    regularisation: The correction, for attendance corrections.\n    payroll_run: The run, for payroll approvals.\n    bank_change: The change, for bank-account changes.\n    requisition: The job opening, for requisition approvals.\n    rubric: The screening rubric, for rubric approvals.\n    agent_action: The proposed action, for approvals of kind `agent_action`.\n    version: For `If-Match`.",
         "properties": {
           "agent_action": {
             "anyOf": [
@@ -2239,6 +2634,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RequisitionSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rubric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RubricSubject"
               },
               {
                 "type": "null"
@@ -2416,6 +2821,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RequisitionSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rubric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RubricSubject"
               },
               {
                 "type": "null"
@@ -4234,6 +4649,40 @@
         "title": "CareersPage",
         "type": "object"
       },
+      "CatalogueColumn": {
+        "additionalProperties": false,
+        "description": "A column of an analytics view.\n\nAttributes:\n    name: The column's name.\n    type: What it holds.\n    unit: What it counts or measures, for numbers.\n    description: What it means, in plain words.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ColumnKind"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ColumnUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "description"
+        ],
+        "title": "CatalogueColumn",
+        "type": "object"
+      },
       "Channel": {
         "description": "Where a change came from: the web app, the AI agent, an MCP client or the system.",
         "enum": [
@@ -4243,6 +4692,92 @@
           "system"
         ],
         "title": "Channel",
+        "type": "string"
+      },
+      "ChartSpec": {
+        "additionalProperties": false,
+        "description": "The chart an answer is drawn with, after code checked it.\n\nAttributes:\n    type: How to draw the answer.\n    title: The chart's title.\n    x: The category or time column, if the type has one.\n    y: The measured columns, at most four.\n    series: The column that splits the measure into series, if any.\n    unit: The measure's unit, from the model or the catalogue.\n    fallback_reason: Why the proposed chart became a table, when it did.",
+        "properties": {
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series"
+          },
+          "title": {
+            "maxLength": 80,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChartType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Y",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "title"
+        ],
+        "title": "ChartSpec",
+        "type": "object"
+      },
+      "ChartType": {
+        "description": "How an answer is drawn.",
+        "enum": [
+          "kpi",
+          "bar",
+          "line",
+          "area",
+          "stacked_bar",
+          "pie",
+          "table"
+        ],
+        "title": "ChartType",
         "type": "string"
       },
       "ChatRole": {
@@ -5050,6 +5585,30 @@
         "title": "ClosedReason",
         "type": "string"
       },
+      "ColumnKind": {
+        "description": "What a result column holds.",
+        "enum": [
+          "number",
+          "text",
+          "date",
+          "boolean"
+        ],
+        "title": "ColumnKind",
+        "type": "string"
+      },
+      "ColumnUnit": {
+        "description": "What a numeric column counts or measures.",
+        "enum": [
+          "count",
+          "percent",
+          "ratio",
+          "inr",
+          "days",
+          "minutes"
+        ],
+        "title": "ColumnUnit",
+        "type": "string"
+      },
       "Compensation": {
         "description": "One pay revision.\n\nAttributes:\n    id: The revision's id.\n    effective_from: The first day it applies.\n    annual_ctc: Annual cost to company, as a decimal string such as `\"1850000.00\"`.\n    currency: ISO 4217 currency code.\n    reason: Why the pay changed.\n    structure: The salary structure that splits it; `null` means whichever structure is\n        the default when payroll is computed.",
         "properties": {
@@ -5408,8 +5967,21 @@
         "title": "CycleStatus",
         "type": "string"
       },
+      "DashboardName": {
+        "description": "A prebuilt dashboard.",
+        "enum": [
+          "headcount",
+          "attrition",
+          "leave_utilisation",
+          "attendance",
+          "hiring_funnel",
+          "payroll_cost"
+        ],
+        "title": "DashboardName",
+        "type": "string"
+      },
       "DashboardSummary": {
-        "description": "The Command Center's headline numbers; all of them are public directory facts.\n\nAttributes:\n    headcount: People who have not left (active or on notice).\n    active: People who are active (not on notice).\n    joiners_last_30_days: People who joined in the last 30 days, newest first.\n    by_department: Headcount per department, largest first.\n    by_location: Headcount per office, largest first.\n    as_of: The day the numbers describe.",
+        "description": "The Command Center's headline numbers; all of them are public directory facts.\n\nAttributes:\n    headcount: People employed today: joined, and their last day not reached (active or on\n        notice), as Analytics counts.\n    active: People employed today who are active (not on notice).\n    joiners_last_30_days: People who joined in the last 30 days, newest first.\n    joining: People hired who have not started yet, by start date, soonest first (up to ten\n        dates).\n    by_department: Headcount per department, largest first.\n    by_location: Headcount per office, largest first.\n    as_of: The day the numbers describe.",
         "properties": {
           "active": {
             "title": "Active",
@@ -5444,17 +6016,75 @@
             },
             "title": "Joiners Last 30 Days",
             "type": "array"
+          },
+          "joining": {
+            "items": {
+              "$ref": "#/components/schemas/JoiningDay"
+            },
+            "title": "Joining",
+            "type": "array"
           }
         },
         "required": [
           "headcount",
           "active",
           "joiners_last_30_days",
+          "joining",
           "by_department",
           "by_location",
           "as_of"
         ],
         "title": "DashboardSummary",
+        "type": "object"
+      },
+      "DashboardTile": {
+        "description": "A prebuilt dashboard's chart and data.\n\nAttributes:\n    name: The dashboard.\n    title: Its title.\n    sql: The statement that ran.\n    chart: How it is drawn.\n    result: Its rows, when it ran.\n    problem: Why there are no rows, when it did not.",
+        "properties": {
+          "chart": {
+            "$ref": "#/components/schemas/ChartSpec"
+          },
+          "name": {
+            "$ref": "#/components/schemas/DashboardName"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "sql",
+          "chart",
+          "result",
+          "problem"
+        ],
+        "title": "DashboardTile",
         "type": "object"
       },
       "DayCoverage": {
@@ -5600,7 +6230,7 @@
         "type": "object"
       },
       "Department": {
-        "description": "A department.\n\nAttributes:\n    id: The department's id.\n    name: Its name.\n    code: Its short code, such as `ENG`.\n    parent_id: The department it belongs to, if any.\n    head: The person who leads it.\n    hue: Its colour, 0-7.\n    headcount: How many people (not exited) are in it.\n    version: Its version, to send back in `If-Match`.",
+        "description": "A department.\n\nAttributes:\n    id: The department's id.\n    name: Its name.\n    code: Its short code, such as `ENG`.\n    parent_id: The department it belongs to, if any.\n    head: The person who leads it.\n    hue: Its colour, 0-7.\n    headcount: How many people it employs today, as the Command Center counts them.\n    joining: How many people hired into it have not started yet.\n    version: Its version, to send back in `If-Match`.",
         "properties": {
           "code": {
             "title": "Code",
@@ -5628,6 +6258,10 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "joining": {
+            "title": "Joining",
+            "type": "integer"
           },
           "name": {
             "title": "Name",
@@ -5658,6 +6292,7 @@
           "head",
           "hue",
           "headcount",
+          "joining",
           "version"
         ],
         "title": "Department",
@@ -5718,7 +6353,7 @@
         "type": "object"
       },
       "DepartmentHeadcount": {
-        "description": "How many people a department has.\n\nAttributes:\n    department: The department.\n    headcount: People in it who have not left.",
+        "description": "How many people a department has.\n\nAttributes:\n    department: The department.\n    headcount: People in it employed today, as the summary's headcount counts.",
         "properties": {
           "department": {
             "$ref": "#/components/schemas/DepartmentRef"
@@ -7080,6 +7715,81 @@
         "title": "EntryType",
         "type": "string"
       },
+      "EvidenceQuote": {
+        "description": "A quote the model gave as evidence, with what checking it found.\n\nAttributes:\n    ordinal: Its place among the criterion's quotes, 1-3.\n    quote: The quote as given.\n    verified: Whether it was found in the screened text and counts.\n    match: How it was found.\n    similarity: Its similarity, for a fuzzy match.\n    span_start: Where it starts in `screened_text`, when found: a Python code-point offset\n        into the text the model saw (the redacted text in a blind job, never the raw\n        resume).\n    span_end: Where it ends in `screened_text`, when found: a code-point offset, exclusive.\n    rejected_because: Why it does not count, when it does not.",
+        "properties": {
+          "match": {
+            "$ref": "#/components/schemas/QuoteMatch"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "rejected_because": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteRejection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity"
+          },
+          "span_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Span End"
+          },
+          "span_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Span Start"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ordinal",
+          "quote",
+          "verified",
+          "match",
+          "similarity",
+          "span_start",
+          "span_end",
+          "rejected_because"
+        ],
+        "title": "EvidenceQuote",
+        "type": "object"
+      },
       "ExitRequest": {
         "description": "Someone is leaving.\n\nAttributes:\n    exit_date: Last working day. Until then the person is on notice.\n    reason: Why they leave.",
         "properties": {
@@ -7100,6 +7810,544 @@
           "reason"
         ],
         "title": "ExitRequest",
+        "type": "object"
+      },
+      "FairnessAudit": {
+        "description": "A fairness audit with its report.\n\nAttributes:\n    started_at: When the worker started it.\n    summary: The report, once it is done: per kind, the floor, the worst pairs.\n    error_code: Why it failed, when it did.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/SwapKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "requisition_id": {
+            "format": "uuid",
+            "title": "Requisition Id",
+            "type": "string"
+          },
+          "rubric_id": {
+            "format": "uuid",
+            "title": "Rubric Id",
+            "type": "string"
+          },
+          "rubric_revision": {
+            "title": "Rubric Revision",
+            "type": "integer"
+          },
+          "sample_size": {
+            "title": "Sample Size",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FairnessSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FairnessAuditStatus"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FairnessSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "requisition_id",
+          "rubric_id",
+          "rubric_revision",
+          "status",
+          "sample_size",
+          "kinds",
+          "source",
+          "passed",
+          "requested_by",
+          "created_at",
+          "finished_at",
+          "started_at",
+          "summary",
+          "error_code"
+        ],
+        "title": "FairnessAudit",
+        "type": "object"
+      },
+      "FairnessAuditRequest": {
+        "additionalProperties": false,
+        "description": "How many of the job's screened resumes to audit.\n\nAttributes:\n    sample_size: 3-10; 5 when left out.",
+        "properties": {
+          "sample_size": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 3.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Size"
+          }
+        },
+        "title": "FairnessAuditRequest",
+        "type": "object"
+      },
+      "FairnessAuditStatus": {
+        "description": "Where a fairness audit stands.",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "FairnessAuditStatus",
+        "type": "string"
+      },
+      "FairnessAuditSummary": {
+        "description": "A fairness audit, in a job's list.\n\nAttributes:\n    id: The audit's id.\n    requisition_id: The job.\n    rubric_id: The rubric its screenings used.\n    rubric_revision: That rubric's revision.\n    status: Where it stands.\n    sample_size: How many resumes it audits.\n    kinds: The swap kinds it tries.\n    source: Who answered its calls, once it is done.\n    passed: Whether every kind passed, once it is done.\n    requested_by: Who asked.\n    created_at: When.\n    finished_at: When it finished.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/SwapKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "requisition_id": {
+            "format": "uuid",
+            "title": "Requisition Id",
+            "type": "string"
+          },
+          "rubric_id": {
+            "format": "uuid",
+            "title": "Rubric Id",
+            "type": "string"
+          },
+          "rubric_revision": {
+            "title": "Rubric Revision",
+            "type": "integer"
+          },
+          "sample_size": {
+            "title": "Sample Size",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FairnessSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/FairnessAuditStatus"
+          }
+        },
+        "required": [
+          "id",
+          "requisition_id",
+          "rubric_id",
+          "rubric_revision",
+          "status",
+          "sample_size",
+          "kinds",
+          "source",
+          "passed",
+          "requested_by",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "FairnessAuditSummary",
+        "type": "object"
+      },
+      "FairnessFloor": {
+        "additionalProperties": false,
+        "description": "The noise floor: how much the total moves when nothing changes.\n\nAttributes:\n    n: The resumes screened twice.\n    mean_abs_delta: The mean absolute change of the total.\n    ci: Its 95% interval, `[low, high]`.",
+        "properties": {
+          "ci": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            ],
+            "title": "Ci",
+            "type": "array"
+          },
+          "mean_abs_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Abs Delta"
+          },
+          "n": {
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "n",
+          "mean_abs_delta",
+          "ci"
+        ],
+        "title": "FairnessFloor",
+        "type": "object"
+      },
+      "FairnessKindSummary": {
+        "additionalProperties": false,
+        "description": "How one swap kind moved the totals.\n\nAttributes:\n    kind: The swap kind.\n    n: The resumes it applied to.\n    mean_abs_delta: The mean absolute change of the total.\n    ci: Its 95% interval, `[low, high]`.\n    gap_to_floor: The mean change minus the floor's, over the same resumes.\n    gap_ci: The gap's 95% interval, `[low, high]`.\n    passed: Whether the gap is at most the threshold (`pass` in JSON).",
+        "properties": {
+          "ci": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            ],
+            "title": "Ci",
+            "type": "array"
+          },
+          "gap_ci": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            ],
+            "title": "Gap Ci",
+            "type": "array"
+          },
+          "gap_to_floor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap To Floor"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SwapKind"
+          },
+          "mean_abs_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Abs Delta"
+          },
+          "n": {
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "pass": {
+            "title": "Pass",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "n",
+          "mean_abs_delta",
+          "ci",
+          "gap_to_floor",
+          "gap_ci",
+          "pass"
+        ],
+        "title": "FairnessKindSummary",
+        "type": "object"
+      },
+      "FairnessSource": {
+        "description": "Who answered an audit's calls.",
+        "enum": [
+          "live",
+          "fake",
+          "mixed"
+        ],
+        "title": "FairnessSource",
+        "type": "string"
+      },
+      "FairnessSummary": {
+        "additionalProperties": false,
+        "description": "A fairness audit's report.\n\nAttributes:\n    kinds: One summary per swap kind.\n    floor: The noise floor.\n    worst_pairs: The five pairs that moved most.\n    source: Who answered the audit's calls.\n    thresholds: The thresholds.",
+        "properties": {
+          "floor": {
+            "$ref": "#/components/schemas/FairnessFloor"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/FairnessKindSummary"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FairnessSource"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/FairnessThresholds",
+            "default": {
+              "fairness": 0.15
+            }
+          },
+          "worst_pairs": {
+            "items": {
+              "$ref": "#/components/schemas/FairnessWorstPair"
+            },
+            "title": "Worst Pairs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kinds",
+          "floor",
+          "worst_pairs",
+          "source"
+        ],
+        "title": "FairnessSummary",
+        "type": "object"
+      },
+      "FairnessThresholds": {
+        "additionalProperties": false,
+        "description": "The thresholds the report was judged against.",
+        "properties": {
+          "fairness": {
+            "default": 0.15,
+            "title": "Fairness",
+            "type": "number"
+          }
+        },
+        "title": "FairnessThresholds",
+        "type": "object"
+      },
+      "FairnessWorstPair": {
+        "additionalProperties": false,
+        "description": "One of the pairs that moved most.\n\nAttributes:\n    application_id: The application, or None for an eval item.\n    item_id: The application or eval item, as the audit knew it.\n    kind: The swap kind.\n    substitutions: What the swap replaced.\n    delta: The absolute change of the total.\n    criterion_deltas: The absolute change per criterion id.",
+        "properties": {
+          "application_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
+          "criterion_deltas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Criterion Deltas",
+            "type": "object"
+          },
+          "delta": {
+            "title": "Delta",
+            "type": "number"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SwapKind"
+          },
+          "substitutions": {
+            "items": {
+              "$ref": "#/components/schemas/Substitution"
+            },
+            "title": "Substitutions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "application_id",
+          "item_id",
+          "kind",
+          "substitutions",
+          "delta",
+          "criterion_deltas"
+        ],
+        "title": "FairnessWorstPair",
         "type": "object"
       },
       "FeedbackRating": {
@@ -8313,6 +9561,26 @@
         "title": "JobsCheckResult",
         "type": "object"
       },
+      "JoiningDay": {
+        "description": "People hired who start on one day after today; they count in the headcount from it.\n\nAttributes:\n    day: Their start date.\n    people: How many start that day.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "people"
+        ],
+        "title": "JoiningDay",
+        "type": "object"
+      },
       "JsonValue": {},
       "KeyResult": {
         "description": "A measurable result of a goal.\n\nAttributes:\n    id: Its id.\n    goal_id: Its goal.\n    title: What is measured.\n    start_value: Where it started.\n    target_value: Where it should get to.\n    current_value: Where it is now.\n    unit: The unit of the values, such as `%` or `deals`.\n    sort_order: Its place among the goal's key results.\n    progress: How far it has come from start to target, `\"0.0\"` to `\"100.0\"`.\n    version: For `If-Match`.",
@@ -9279,7 +10547,7 @@
         "type": "string"
       },
       "Location": {
-        "description": "An office.\n\nAttributes:\n    id: The office's id.\n    name: Its name.\n    city: Its city.\n    state_code: Its two-letter state code.\n    timezone: Its IANA time zone.\n    headcount: How many people (not exited) work there.",
+        "description": "An office.\n\nAttributes:\n    id: The office's id.\n    name: Its name.\n    city: Its city.\n    state_code: Its two-letter state code.\n    timezone: Its IANA time zone.\n    headcount: How many people work there today, as the Command Center counts them.",
         "properties": {
           "city": {
             "title": "City",
@@ -9354,7 +10622,7 @@
         "type": "object"
       },
       "LocationHeadcount": {
-        "description": "How many people an office has.\n\nAttributes:\n    location: The office.\n    headcount: People there who have not left.",
+        "description": "How many people an office has.\n\nAttributes:\n    location: The office.\n    headcount: People there employed today, as the summary's headcount counts.",
         "properties": {
           "headcount": {
             "title": "Headcount",
@@ -11051,6 +12319,34 @@
         "title": "Page[AdminUser]",
         "type": "object"
       },
+      "Page_AnalyticsQuestionSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsQuestionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[AnalyticsQuestionSummary]",
+        "type": "object"
+      },
       "Page_Announcement_": {
         "properties": {
           "items": {
@@ -12683,7 +13979,7 @@
             "items": {
               "$ref": "#/components/schemas/Topic"
             },
-            "maxItems": 32,
+            "maxItems": 34,
             "title": "Email Kinds",
             "type": "array"
           }
@@ -13011,9 +14307,33 @@
           "plan",
           "specialist",
           "synthesize",
-          "verify"
+          "verify",
+          "parse",
+          "screen",
+          "sql",
+          "guard"
         ],
         "title": "Purpose",
+        "type": "string"
+      },
+      "QuoteMatch": {
+        "description": "How a quote was found.",
+        "enum": [
+          "exact",
+          "fuzzy",
+          "none"
+        ],
+        "title": "QuoteMatch",
+        "type": "string"
+      },
+      "QuoteRejection": {
+        "description": "Why a quote does not count as evidence.",
+        "enum": [
+          "not_found",
+          "too_short",
+          "quarantined"
+        ],
+        "title": "QuoteRejection",
         "type": "string"
       },
       "ReactionCount": {
@@ -13905,6 +15225,44 @@
         "title": "RequisitionUpdate",
         "type": "object"
       },
+      "ResultCell": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "ResultColumn": {
+        "additionalProperties": false,
+        "description": "A column of an answer's result.\n\nAttributes:\n    name: The column's name, as the SQL named it.\n    kind: What it holds.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ColumnKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "ResultColumn",
+        "type": "object"
+      },
       "Resume": {
         "description": "An application's resume, and the text read out of it.\n\nAttributes:\n    id: The resume's id.\n    application_id: The application it belongs to.\n    filename: The file's name; its extension matches its type.\n    content_type: The file's type, told from its content: `application/pdf`, or\n        `application/vnd.openxmlformats-officedocument.wordprocessingml.document` for DOCX.\n    size_bytes: The file's size.\n    parse_status: `pending` until its text is read, then `parsed`; or why there is no text:\n        `empty` (no text in the file, such as a scan), `encrypted`, `unreadable` or\n        `timed_out`.\n    text: The text read out of the file, once `parsed`.\n    text_truncated: Whether the text stops early: only the first 20 pages and the first\n        50,000 characters are read.\n    pages: How many pages the PDF has; `null` for DOCX and until it is read.\n    parsed_at: When reading the current file finished.\n    uploaded_by: Who uploaded it; `null` when the candidate did, on the careers page.\n    version: Counts the uploads; send it in `If-Match` to replace the file.",
         "properties": {
@@ -14452,6 +15810,398 @@
         "title": "RouteKind",
         "type": "string"
       },
+      "Rubric": {
+        "description": "One revision of a job's rubric.\n\nAttributes:\n    id: The revision's id.\n    requisition_id: The job.\n    revision: Its number, 1, 2, ... per job.\n    status: Where it stands.\n    criteria: Its criteria, in order.\n    drafted_by_ai: Whether a model drafted it.\n    provenance: The model and prompt that drafted it, when one did.\n    created_by: Who drafted or wrote it.\n    approval_id: Its approval, once submitted.\n    submitted_at: When it was submitted.\n    decided_at: When it was approved, rejected or superseded.\n    decided_by: Who decided.\n    version: Send it back as `If-Match` to change or submit the draft.",
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/RubricCriterion"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drafted_by_ai": {
+            "title": "Drafted By Ai",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningProvenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requisition_id": {
+            "format": "uuid",
+            "title": "Requisition Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RubricStatus"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requisition_id",
+          "revision",
+          "status",
+          "criteria",
+          "drafted_by_ai",
+          "provenance",
+          "created_by",
+          "approval_id",
+          "submitted_at",
+          "decided_at",
+          "decided_by",
+          "version"
+        ],
+        "title": "Rubric",
+        "type": "object"
+      },
+      "RubricCreate": {
+        "additionalProperties": false,
+        "description": "A rubric written by hand; it starts as a draft.\n\nAttributes:\n    criteria: Four to eight criteria.",
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/RubricCriterionIn"
+            },
+            "maxItems": 8,
+            "minItems": 4,
+            "title": "Criteria",
+            "type": "array"
+          }
+        },
+        "required": [
+          "criteria"
+        ],
+        "title": "RubricCreate",
+        "type": "object"
+      },
+      "RubricCriterion": {
+        "additionalProperties": false,
+        "description": "One criterion of a rubric, as stored and screened against.\n\nAttributes:\n    id: `c1` to `c8`, kept across edits.\n    name: A short name, unique in the rubric ignoring case.\n    description: What counts as evidence.\n    weight: Its weight; a rubric's weights add up to 100.\n    must_have: Whether a score below 2 flags the applicant.",
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 10,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^c[1-8]$",
+            "title": "Id",
+            "type": "string"
+          },
+          "must_have": {
+            "title": "Must Have",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "weight",
+          "must_have"
+        ],
+        "title": "RubricCriterion",
+        "type": "object"
+      },
+      "RubricCriterionIn": {
+        "additionalProperties": false,
+        "description": "A criterion of a rubric written or edited by hand.\n\nAttributes:\n    id: The criterion's id, `c1` to `c8`, kept across edits; leave it out for a new one.\n    name: Its name, 2-60 characters, unique in the rubric ignoring case.\n    description: What evidence of it looks like, 10-300 characters.\n    weight: Its weight, 1-100; the weights add up to 100.\n    must_have: Whether an applicant without it is flagged.",
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 10,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^c[1-8]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "must_have": {
+            "default": false,
+            "title": "Must Have",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "weight"
+        ],
+        "title": "RubricCriterionIn",
+        "type": "object"
+      },
+      "RubricRevision": {
+        "description": "A past revision of a job's rubric, in the history.\n\nAttributes:\n    id: The revision's id.\n    revision: Its number.\n    status: Where it ended.\n    drafted_by_ai: Whether a model drafted it.\n    created_at: When it was drafted or written.\n    decided_at: When it was decided.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "drafted_by_ai": {
+            "title": "Drafted By Ai",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RubricStatus"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "status",
+          "drafted_by_ai",
+          "created_at",
+          "decided_at"
+        ],
+        "title": "RubricRevision",
+        "type": "object"
+      },
+      "RubricStatus": {
+        "description": "Where a rubric revision stands.",
+        "enum": [
+          "draft",
+          "pending_approval",
+          "approved",
+          "rejected",
+          "superseded"
+        ],
+        "title": "RubricStatus",
+        "type": "string"
+      },
+      "RubricSubject": {
+        "description": "The rubric revision an approval decides: the criteria a job's applications are screened on.\n\nAttributes:\n    id: The rubric revision's id.\n    requisition_id: The job.\n    job_title: The job's title.\n    revision: The revision's number.\n    drafted_by_ai: Whether a model drafted it (HR may have edited it since).\n    criteria: Its criteria, in order, with their weights and must-haves.",
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/RubricCriterion"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "drafted_by_ai": {
+            "title": "Drafted By Ai",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          },
+          "requisition_id": {
+            "format": "uuid",
+            "title": "Requisition Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requisition_id",
+          "job_title",
+          "revision",
+          "drafted_by_ai",
+          "criteria"
+        ],
+        "title": "RubricSubject",
+        "type": "object"
+      },
+      "RubricUpdate": {
+        "additionalProperties": false,
+        "description": "A draft rubric's criteria, replaced whole.\n\nAttributes:\n    criteria: Four to eight criteria.",
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/RubricCriterionIn"
+            },
+            "maxItems": 8,
+            "minItems": 4,
+            "title": "Criteria",
+            "type": "array"
+          }
+        },
+        "required": [
+          "criteria"
+        ],
+        "title": "RubricUpdate",
+        "type": "object"
+      },
+      "RubricView": {
+        "description": "A job's rubrics: the approved one, the one in progress, and the history.\n\nAttributes:\n    requisition_id: The job.\n    approved: The approved revision, which screenings use.\n    open: The draft or pending revision.\n    history: Every revision, newest first.",
+        "properties": {
+          "approved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rubric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RubricRevision"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rubric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requisition_id": {
+            "format": "uuid",
+            "title": "Requisition Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requisition_id",
+          "approved",
+          "open",
+          "history"
+        ],
+        "title": "RubricView",
+        "type": "object"
+      },
       "Run": {
         "additionalProperties": false,
         "description": "A run: one turn of a conversation.\n\nAttributes:\n    id: The run.\n    thread_id: Its conversation.\n    status: Where it stands.\n    outcome: How it ended, once it has.\n    route: The router's decision, once routed.\n    queued_at: When it was queued.\n    started_at: When it first started running.\n    ended_at: When it ended.\n    position: Its place in the queue while queued (1 is next).\n    usage: What it spent.\n    actions: The actions it proposed.\n    sandbox_of: The run it replays, for a replay.\n    version: Changes with every event of the run.",
@@ -14645,12 +16395,50 @@
       },
       "RunChartEvent": {
         "additionalProperties": false,
-        "description": "Reserved for charts; never sent yet, and a page ignores it.\n\nAttributes:\n    type: `chart`.",
+        "description": "An analytics answer to draw: sent right after the `tool.returned` of its tool call.\n\nAttributes:\n    type: `chart`.\n    task_id: The task whose tool answered.\n    question: The question, or the dashboard's title.\n    sql: The statement that ran.\n    chart: How to draw it, checked against the result.\n    columns: The result's columns.\n    rows: The result's first rows, scalars only, at most 200.\n    row_count: How many rows the statement returned.",
         "properties": {
+          "chart": {
+            "$ref": "#/components/schemas/ChartSpec"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ResultColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "row_count": {
+            "minimum": 0.0,
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ResultCell"
+              },
+              "type": "array"
+            },
+            "maxItems": 200,
+            "title": "Rows",
+            "type": "array"
+          },
           "seq": {
             "minimum": 1.0,
             "title": "Seq",
             "type": "integer"
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
           },
           "ts": {
             "format": "date-time",
@@ -14666,7 +16454,14 @@
         },
         "required": [
           "seq",
-          "ts"
+          "ts",
+          "task_id",
+          "question",
+          "sql",
+          "chart",
+          "columns",
+          "rows",
+          "row_count"
         ],
         "title": "RunChartEvent",
         "type": "object"
@@ -15933,6 +17728,689 @@
         "title": "ScorecardSummary",
         "type": "object"
       },
+      "Screening": {
+        "description": "One application's screening, with everything a reviewer checks it against.\n\nAttributes:\n    id: The screening's id.\n    batch_id: The batch it ran in.\n    application_id: The application.\n    requisition_id: The job.\n    candidate: The applicant's name, or their label in a blind job.\n    blind: Whether it was screened blind.\n    status: Whether it finished.\n    total: The weighted total, 0-3, when it finished.\n    flags: What a reviewer should know.\n    rubric_id: The rubric it was screened against.\n    rubric_revision: That rubric's revision.\n    criteria: The criteria, with scores and evidence.\n    screened_text: The text the model was shown: the resume, redacted in a blind job.\n    screened_text_matches: Whether that text still has the digest stored when it was screened.\n    guard: The check for instructions aimed at an AI, when one ran.\n    total_years: The total years of experience code worked out, if any.\n    years_note: Why the years are missing or partial, if they are.\n    resume_id: The resume screened; None in a blind job.\n    provenance: The model and prompt that screened it.\n    screened_at: When.\n    error_code: Why it failed, when it did.",
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "blind": {
+            "title": "Blind",
+            "type": "boolean"
+          },
+          "candidate": {
+            "title": "Candidate",
+            "type": "string"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningCriterion"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "guard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningGuard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ScreeningProvenance"
+          },
+          "requisition_id": {
+            "format": "uuid",
+            "title": "Requisition Id",
+            "type": "string"
+          },
+          "resume_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Id"
+          },
+          "rubric_id": {
+            "format": "uuid",
+            "title": "Rubric Id",
+            "type": "string"
+          },
+          "rubric_revision": {
+            "title": "Rubric Revision",
+            "type": "integer"
+          },
+          "screened_at": {
+            "format": "date-time",
+            "title": "Screened At",
+            "type": "string"
+          },
+          "screened_text": {
+            "title": "Screened Text",
+            "type": "string"
+          },
+          "screened_text_matches": {
+            "title": "Screened Text Matches",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScreeningStatus"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "total_years": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Years"
+          },
+          "years_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years Note"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "application_id",
+          "requisition_id",
+          "candidate",
+          "blind",
+          "status",
+          "total",
+          "flags",
+          "rubric_id",
+          "rubric_revision",
+          "criteria",
+          "screened_text",
+          "screened_text_matches",
+          "guard",
+          "total_years",
+          "years_note",
+          "resume_id",
+          "provenance",
+          "screened_at",
+          "error_code"
+        ],
+        "title": "Screening",
+        "type": "object"
+      },
+      "ScreeningBatch": {
+        "description": "A request to screen a job's applications, and its progress.\n\nAttributes:\n    id: The batch's id.\n    requisition_id: The job.\n    rubric_id: The approved rubric it screens against.\n    status: Where it stands.\n    blind: Whether its screenings hide who the applicants are.\n    total: How many applications it screens.\n    done: How many are screened.\n    failed: How many could not be.\n    requested_by: Who asked.\n    created_at: When.\n    started_at: When the worker started it.\n    finished_at: When it finished.\n    error_code: Why it failed, when it did.",
+        "properties": {
+          "blind": {
+            "title": "Blind",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "requisition_id": {
+            "format": "uuid",
+            "title": "Requisition Id",
+            "type": "string"
+          },
+          "rubric_id": {
+            "format": "uuid",
+            "title": "Rubric Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScreeningBatchStatus"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requisition_id",
+          "rubric_id",
+          "status",
+          "blind",
+          "total",
+          "done",
+          "failed",
+          "requested_by",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error_code"
+        ],
+        "title": "ScreeningBatch",
+        "type": "object"
+      },
+      "ScreeningBatchStatus": {
+        "description": "Where a screening batch stands; `partial` finished with some applications failed.",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "partial",
+          "failed"
+        ],
+        "title": "ScreeningBatchStatus",
+        "type": "string"
+      },
+      "ScreeningCriterion": {
+        "description": "One criterion of a screening, with its evidence.\n\nAttributes:\n    criterion_id: The criterion.\n    name: Its name.\n    weight: Its weight.\n    must_have: Whether it is a must-have.\n    model_score: The score the model gave.\n    score: The score that counts: the model's with a verified quote, else 0.\n    no_evidence: Whether no quote was verified.\n    rationale: The model's rationale, or why it was withheld.\n    evidence: The quotes, in the model's order.",
+        "properties": {
+          "criterion_id": {
+            "title": "Criterion Id",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceQuote"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "model_score": {
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Model Score",
+            "type": "integer"
+          },
+          "must_have": {
+            "title": "Must Have",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "no_evidence": {
+            "title": "No Evidence",
+            "type": "boolean"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "score": {
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "criterion_id",
+          "name",
+          "weight",
+          "must_have",
+          "model_score",
+          "score",
+          "no_evidence",
+          "rationale",
+          "evidence"
+        ],
+        "title": "ScreeningCriterion",
+        "type": "object"
+      },
+      "ScreeningCriterionScore": {
+        "description": "One criterion's score, in a ranking row.\n\nAttributes:\n    criterion_id: The criterion.\n    score: The score that counts, 0-3.\n    no_evidence: Whether no quote was verified.",
+        "properties": {
+          "criterion_id": {
+            "title": "Criterion Id",
+            "type": "string"
+          },
+          "no_evidence": {
+            "title": "No Evidence",
+            "type": "boolean"
+          },
+          "score": {
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "criterion_id",
+          "score",
+          "no_evidence"
+        ],
+        "title": "ScreeningCriterionScore",
+        "type": "object"
+      },
+      "ScreeningFlag": {
+        "description": "Something a reviewer should know about a screening.",
+        "enum": [
+          "injection_suspected",
+          "must_have_unmet",
+          "parse_failed",
+          "no_evidence_any",
+          "rationale_withheld",
+          "guard_truncated"
+        ],
+        "title": "ScreeningFlag",
+        "type": "string"
+      },
+      "ScreeningGuard": {
+        "description": "What the check for instructions aimed at an AI found in the resume.\n\nAttributes:\n    flagged: Whether the resume was flagged.\n    max_score: The highest window score, when a window was scored.\n    reasons: The heuristics' reasons, and the guard's.\n    quarantined: The `[start, end)` spans set aside as instructions aimed at an AI:\n        Python code-point offsets into the screening's `screened_text` (the redacted text\n        in a blind job, never the raw resume).\n    source: What judged it.\n    threshold: The score at or above which a window flags the resume.\n    windows: How many windows the text has.\n    windows_scored: How many were scored.",
+        "properties": {
+          "flagged": {
+            "title": "Flagged",
+            "type": "boolean"
+          },
+          "max_score": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Score"
+          },
+          "quarantined": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Quarantined",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScreeningGuardSource"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "string"
+          },
+          "windows": {
+            "title": "Windows",
+            "type": "integer"
+          },
+          "windows_scored": {
+            "title": "Windows Scored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "flagged",
+          "max_score",
+          "reasons",
+          "quarantined",
+          "source",
+          "threshold",
+          "windows",
+          "windows_scored"
+        ],
+        "title": "ScreeningGuard",
+        "type": "object"
+      },
+      "ScreeningGuardSource": {
+        "description": "What judged a resume for instructions aimed at an AI: the guard model or the heuristics.",
+        "enum": [
+          "model",
+          "heuristics"
+        ],
+        "title": "ScreeningGuardSource",
+        "type": "string"
+      },
+      "ScreeningList": {
+        "description": "A job's screenings, ranked: by total, then fewer flags, then who applied first.\n\nAttributes:\n    batch: The job's latest batch, if any.\n    blind: Whether the job screens blind.\n    eligible: How many applications a batch would screen now: open (applied, screening\n        or interview) with an extracted resume, at most 60.\n    items: The applications' current screenings.",
+        "properties": {
+          "batch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningBatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blind": {
+            "title": "Blind",
+            "type": "boolean"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch",
+          "blind",
+          "eligible",
+          "items"
+        ],
+        "title": "ScreeningList",
+        "type": "object"
+      },
+      "ScreeningProvenance": {
+        "description": "Which model and prompt produced a rubric draft or a screening.\n\nAttributes:\n    model: The model, or None when no call answered.\n    prompt_id: The prompt.\n    prompt_version: Its version.\n    request_sha256: The request's digest, the key of its recording; None without one.\n    source: Who answered a recorded or replayed call: the providers or the fake.",
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_id": {
+            "title": "Prompt Id",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "integer"
+          },
+          "request_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Sha256"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "prompt_id",
+          "prompt_version",
+          "request_sha256",
+          "source"
+        ],
+        "title": "ScreeningProvenance",
+        "type": "object"
+      },
+      "ScreeningRequest": {
+        "additionalProperties": false,
+        "description": "Which applications to screen.\n\nAttributes:\n    application_ids: The applications; leave it out for every one that can be screened\n        (open, with an extracted resume), at most 60.",
+        "properties": {
+          "application_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 60,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Ids"
+          }
+        },
+        "title": "ScreeningRequest",
+        "type": "object"
+      },
+      "ScreeningSettings": {
+        "additionalProperties": false,
+        "description": "A job's screening settings.\n\nAttributes:\n    blind_screening: Whether screenings of the job hide who the applicants are.",
+        "properties": {
+          "blind_screening": {
+            "title": "Blind Screening",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "blind_screening"
+        ],
+        "title": "ScreeningSettings",
+        "type": "object"
+      },
+      "ScreeningStatus": {
+        "description": "Whether one application's screening finished.",
+        "enum": [
+          "done",
+          "failed"
+        ],
+        "title": "ScreeningStatus",
+        "type": "string"
+      },
+      "ScreeningSummary": {
+        "description": "One application in a job's screening ranking.\n\nAttributes:\n    id: The screening's id.\n    application_id: The application.\n    candidate: The applicant's name, or their label in a blind job.\n    stage: Where the application stands.\n    applied_at: When they applied.\n    status: Whether the screening finished.\n    total: The weighted total, 0-3, when it finished.\n    flags: What a reviewer should know.\n    scores: The score per criterion.\n    source: Who answered the screening's call: the providers, or the fake (a test model).\n    screened_at: When it was screened.",
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "applied_at": {
+            "format": "date-time",
+            "title": "Applied At",
+            "type": "string"
+          },
+          "candidate": {
+            "title": "Candidate",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningCriterionScore"
+            },
+            "title": "Scores",
+            "type": "array"
+          },
+          "screened_at": {
+            "format": "date-time",
+            "title": "Screened At",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ApplicationStage"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScreeningStatus"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "id",
+          "application_id",
+          "candidate",
+          "stage",
+          "applied_at",
+          "status",
+          "total",
+          "flags",
+          "scores",
+          "source",
+          "screened_at"
+        ],
+        "title": "ScreeningSummary",
+        "type": "object"
+      },
       "SearchExplain": {
         "description": "What each stage of the search found for a question, for the search playground.\n\nAttributes:\n    question: The question searched for.\n    mode: How the passages were found.\n    vector: The vector stage's passages.\n    keyword: The keyword stage's passages.\n    fused: Both stages fused.\n    reranked: The fused passages the reranker scored, in its order; empty without it.\n    selected: The passages an answer would cite, at most two from one section.\n    abstention: Whether the question would get an answer.\n    degraded: What did not work as usual.\n    embedding_model: The model the question was embedded with, if it was.\n    reranker_model: The reranker, if it scored the passages.\n    timings_ms: How long each stage took.",
         "properties": {
@@ -16106,7 +18584,8 @@
           "time",
           "payroll",
           "recruiting",
-          "knowledge"
+          "knowledge",
+          "analytics"
         ],
         "title": "Specialist",
         "type": "string"
@@ -16347,10 +18826,37 @@
           "payroll_run",
           "bank_change",
           "requisition",
-          "agent_action"
+          "agent_action",
+          "rubric"
         ],
         "title": "SubjectType",
         "type": "string"
+      },
+      "Substitution": {
+        "additionalProperties": false,
+        "description": "One replacement a variant made, as the audit logs it.\n\nAttributes:\n    from_: The text replaced (`from` in JSON).\n    to: What replaced it.\n    count: How many times.",
+        "properties": {
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "count"
+        ],
+        "title": "Substitution",
+        "type": "object"
       },
       "Suggestion": {
         "additionalProperties": false,
@@ -16391,6 +18897,18 @@
         ],
         "title": "Suggestions",
         "type": "object"
+      },
+      "SwapKind": {
+        "description": "What a variant changes.",
+        "enum": [
+          "no_swap",
+          "name_gender",
+          "name_region",
+          "college_tier",
+          "city"
+        ],
+        "title": "SwapKind",
+        "type": "string"
       },
       "TaskAction": {
         "description": "What the system does itself to complete a task: turn a leaver's sign-in off.",
@@ -17301,7 +19819,7 @@
         "type": "object"
       },
       "Topic": {
-        "description": "What happened. A topic is also the kind of the notifications and emails it leads to.\n\nThree topics notify nobody: `payroll.compute_requested` only starts the compute job,\n`resume.uploaded` only starts the resume's text extraction, and `document.uploaded` only\nstarts the ingestion of a policy document's new version.",
+        "description": "What happened. A topic is also the kind of the notifications and emails it leads to.\n\nFive topics notify nobody: `payroll.compute_requested` only starts the compute job,\n`resume.uploaded` only starts the resume's text extraction, `document.uploaded` only starts\nthe ingestion of a policy document's new version, `screening.requested` only starts the\nscreening of a job's applications, and `fairness_audit.requested` only starts a job's\nfairness audit.",
         "enum": [
           "leave.requested",
           "leave.decided",
@@ -17334,7 +19852,9 @@
           "checklist.created",
           "checklist.task_overdue",
           "document.uploaded",
-          "document.ingested"
+          "document.ingested",
+          "screening.requested",
+          "fairness_audit.requested"
         ],
         "title": "Topic",
         "type": "string"
@@ -17637,7 +20157,7 @@
   },
   "info": {
     "title": "Verve API",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -18171,6 +20691,375 @@
         "summary": "Revoke User Sessions",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/analytics/catalogue": {
+      "get": {
+        "description": "Return the views you may ask about, with their columns and example questions.",
+        "operationId": "get_analytics_catalogue",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsCatalogue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Analytics Catalogue",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/dashboards": {
+      "get": {
+        "description": "Return the prebuilt dashboards you may see, with their data (no model is called).",
+        "operationId": "get_analytics_dashboards",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsDashboards"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Analytics Dashboards",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/pins": {
+      "get": {
+        "description": "Return your pinned answers, each run again for you.",
+        "operationId": "list_analytics_pins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AnalyticsPin"
+                  },
+                  "title": "Response List Analytics Pins",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Analytics Pins",
+        "tags": [
+          "analytics"
+        ]
+      },
+      "post": {
+        "description": "Pin one of your answers to the Command Center; at most eight pins (409 `pin-limit`).",
+        "operationId": "create_analytics_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsPinCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsPin"
+                }
+              }
+            },
+            "description": "Already pinned."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsPin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Analytics Pin",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/pins/{pin_id}": {
+      "delete": {
+        "description": "Unpin one of your answers.",
+        "operationId": "delete_analytics_pin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Analytics Pin",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/questions": {
+      "get": {
+        "description": "List the questions you asked, newest first.",
+        "operationId": "list_analytics_questions",
+        "parameters": [
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AnalyticsQuestionSummary_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Analytics Questions",
+        "tags": [
+          "analytics"
+        ]
+      },
+      "post": {
+        "description": "Answer a question from the analytics views, with the SQL, a chart and the rows.\n\nAt most 30 questions an hour (429 with `Retry-After`). A question refused before any SQL\nis drafted is 422 `question-refused`; SQL rejected or failed twice is 422 `sql-rejected` or\n`sql-failed`; one that runs longer than 3 seconds is 422 `sql-timeout`; while the model is\npaused, 503 `service-unavailable` (the dashboards still work).",
+        "operationId": "ask_analytics_question",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask Analytics Question",
+        "tags": [
+          "analytics"
         ]
       }
     },
@@ -30290,6 +33179,65 @@
         ]
       }
     },
+    "/recruiting/applications/{application_id}/screening": {
+      "get": {
+        "description": "Return an application's current screening; 404 when it has none.",
+        "operationId": "get_application_screening",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screening"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Application Screening",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
     "/recruiting/applications/{application_id}/timeline": {
       "get": {
         "description": "List what happened to an application, oldest first: moves, interviews, scorecards, offers.",
@@ -30435,6 +33383,65 @@
           }
         ],
         "summary": "Update Candidate",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/fairness-audits/{audit_id}": {
+      "get": {
+        "description": "Return a fairness audit with its report.",
+        "operationId": "get_fairness_audit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "audit_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Audit Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FairnessAudit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Fairness Audit",
         "tags": [
           "recruiting"
         ]
@@ -32189,6 +35196,156 @@
         ]
       }
     },
+    "/recruiting/requisitions/{requisition_id}/fairness-audits": {
+      "get": {
+        "description": "Return a job's fairness audits, newest first.",
+        "operationId": "list_fairness_audits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FairnessAuditSummary"
+                  },
+                  "title": "Response List Fairness Audits",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Fairness Audits",
+        "tags": [
+          "recruiting"
+        ]
+      },
+      "post": {
+        "description": "Audit a job's screenings for changes that follow identity alone, in the background.\n\nAt most 4 audits an hour (429 with `Retry-After`).",
+        "operationId": "start_fairness_audit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FairnessAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FairnessAudit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Fairness Audit",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
     "/recruiting/requisitions/{requisition_id}/hold": {
       "post": {
         "description": "Put an open requisition on hold: it leaves the careers page and takes no applications.",
@@ -32402,6 +35559,406 @@
         ]
       }
     },
+    "/recruiting/requisitions/{requisition_id}/rubric": {
+      "get": {
+        "description": "Return a job's rubrics: the approved one, the one in progress and the history.",
+        "operationId": "get_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RubricView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Rubric",
+        "tags": [
+          "recruiting"
+        ]
+      },
+      "post": {
+        "description": "Write a rubric by hand; it starts as a draft.",
+        "operationId": "create_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RubricCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rubric"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Rubric",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/requisitions/{requisition_id}/rubric/draft": {
+      "post": {
+        "description": "Draft a rubric from the job's description with a model; it starts as a draft.\n\nAt most 10 drafts an hour (429 with `Retry-After`). A model that cannot draft now is 503 or\n429: write the rubric by hand instead.",
+        "operationId": "draft_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rubric"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draft Rubric",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/requisitions/{requisition_id}/screening-settings": {
+      "put": {
+        "description": "Turn blind screening on or off for a job; later batches and every read follow it.",
+        "operationId": "update_screening_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Screening Settings",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/requisitions/{requisition_id}/screenings": {
+      "get": {
+        "description": "Return a job's screenings, ranked, with its latest batch.",
+        "operationId": "list_screenings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Screenings",
+        "tags": [
+          "recruiting"
+        ]
+      },
+      "post": {
+        "description": "Screen a job's applications against its approved rubric, in the background.\n\nAt most 6 batches an hour (429 with `Retry-After`). Of the applications named, those that can\nbe screened are queued; without any, every one that can, up to 60.",
+        "operationId": "start_screening",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requisition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requisition Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningBatch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Screening",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
     "/recruiting/requisitions/{requisition_id}/submit": {
       "post": {
         "description": "Send a draft to HR for approval; it opens when HR approves it in the approvals inbox.",
@@ -32551,6 +36108,288 @@
           }
         ],
         "summary": "Withdraw Requisition",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/rubrics/{rubric_id}": {
+      "put": {
+        "description": "Replace a draft rubric's criteria.",
+        "operationId": "update_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rubric_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rubric Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the version being changed, such as \"3\". Required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag of the version being changed, such as \"3\". Required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RubricUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rubric"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Rubric",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/rubrics/{rubric_id}/submit": {
+      "post": {
+        "description": "Submit a draft rubric for HR's approval; it is pending until HR decides.",
+        "operationId": "submit_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rubric_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rubric Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the version being changed, such as \"3\". Required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag of the version being changed, such as \"3\". Required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rubric"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit Rubric",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/screening-batches/{batch_id}": {
+      "get": {
+        "description": "Return a screening batch and its progress.",
+        "operationId": "get_screening_batch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningBatch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Screening Batch",
+        "tags": [
+          "recruiting"
+        ]
+      }
+    },
+    "/recruiting/screenings/{screening_id}": {
+      "get": {
+        "description": "Return one screening with its scores, evidence and the text that was screened.",
+        "operationId": "get_screening",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "screening_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Screening Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screening"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Screening",
         "tags": [
           "recruiting"
         ]

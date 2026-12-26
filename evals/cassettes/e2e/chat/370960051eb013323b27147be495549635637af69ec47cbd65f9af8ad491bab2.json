@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nJonali Phukan\nPlatform Engineer | Kolkata | jonali.phukan@mail.example.com\nSummary\nPlatform Engineer with 3 years of experience.\nKnown for clear writing and steady delivery.\nExperience\nPlatform Engineer at Copperkettle Learning Co, Nov 2025 - Present\n- Built a billing service that handles 25 million events a day.\n- Cut the p95 latency of the checkout API by 16%.\nSoftware Engineer at Bramblegate Insurance Tech, Nov 2023 - Oct 2025\n- Moved 36 services to containers with no downtime.\nEducation\nB.Tech in Computer Science, Seabright College of Engineering, 2023\nSkills\nMachine Learning, Go, AWS",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "370960051eb013323b27147be495549635637af69ec47cbd65f9af8ad491bab2",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 132,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

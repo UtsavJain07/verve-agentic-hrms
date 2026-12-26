@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nMugdha Apte\nFull Stack Engineer | Chittorgarh | mugdha.apte@mail.example.com\nSummary\nFull Stack Engineer with 7 years of experience.\nEnjoys mentoring, and turning messy problems into simple plans.\nExperience\nFull Stack Engineer at Larkspur Ledger Technologies, Nov 2024 - Present\n- Cut the p95 latency of the checkout API by 40%.\n- Moved 15 services to containers with no downtime.\nAssociate Engineer at Copperkettle Learning Co, Nov 2019 - Oct 2024\n- Wrote the test suite that caught 15 regressions before release.\nEducation\nB.Tech in Computer Science, Granite Harbor University, 2019\nSkills\nKubernetes, Machine Learning, PostgreSQL, GraphQL, Go",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "1f3d7f6528dccb81733569fe59c6ad5fe7eda46438cbf5515569823a537184e0",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 138,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

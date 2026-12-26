@@ -2,14 +2,14 @@ import type { Approval, ApprovalStatus } from "@/lib/api/types";
 import { formatDayShort } from "@/lib/time/calendar";
 import { formatDays, formatSpan } from "@/lib/time/leave";
 
-import { agentActionOf, bankChangeSubject, payrollRunSubject, requisitionSubject, type WithAgentAction } from "./subjects";
+import { agentActionOf, bankChangeSubject, payrollRunSubject, requisitionSubject, rubricSubject, rubricSubjectOf, type WithAgentAction, type WithRubric } from "./subjects";
 
 /*
  * How an approval reads: who asks, what it is about, and how soon it is due.
  */
 
 /** The parts of an approval that say what it is about: one subject is set, by its type. */
-export type ApprovalSubjects = Pick<Approval, "kind" | "leave" | "regularisation" | "payroll_run" | "bank_change" | "requisition"> & WithAgentAction;
+export type ApprovalSubjects = Pick<Approval, "kind" | "leave" | "regularisation" | "payroll_run" | "bank_change" | "requisition"> & WithAgentAction & WithRubric;
 
 /** Who stands behind a request in the inbox: Vera proposes on the person's own behalf. */
 export const PROPOSED_BY_VERA = "Proposed by Vera at your request";
@@ -27,8 +27,8 @@ export function requesterName(approval: Pick<Approval, "kind" | "requested_by"> 
 /**
  * "Casual leave, Fri 11 Dec to Mon 14 Dec (2 days)", "Attendance correction
  * for Wed 2 Dec", "Payroll for October 2026", "New bank account XXXXXXXX4321",
- * "Job opening: Backend Engineer (2 openings)", or the summary of what Vera
- * proposes.
+ * "Job opening: Backend Engineer (2 openings)", "Screening rubric: Senior
+ * Backend Engineer (revision 2)", or the summary of what Vera proposes.
  */
 export function subjectOf(approval: ApprovalSubjects): string {
   const proposal = agentActionOf(approval);
@@ -44,6 +44,9 @@ export function subjectOf(approval: ApprovalSubjects): string {
   if (approval.requisition) {
     return requisitionSubject(approval.requisition);
   }
+  if (approval.rubric) {
+    return rubricSubject(rubricSubjectOf(approval.rubric));
+  }
   if (approval.leave) {
     const { leave } = approval;
     return `${leave.leave_type_name}, ${formatSpan(leave)} (${formatDays(leave.days)})`;
@@ -55,7 +58,7 @@ export function subjectOf(approval: ApprovalSubjects): string {
   return "A request";
 }
 
-/** The requester's reason; a payroll run and a job opening have none (their briefs say what they are). */
+/** The requester's reason; a payroll run, a job opening and a rubric have none (their briefs say what they are). */
 export function reasonOf(approval: ApprovalSubjects): string | null {
   return approval.leave?.reason ?? approval.regularisation?.reason ?? approval.bank_change?.reason ?? null;
 }

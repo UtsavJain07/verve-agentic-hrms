@@ -152,6 +152,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Analytics Catalogue
+         * @description Return the views you may ask about, with their columns and example questions.
+         */
+        get: operations["get_analytics_catalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Analytics Dashboards
+         * @description Return the prebuilt dashboards you may see, with their data (no model is called).
+         */
+        get: operations["get_analytics_dashboards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Analytics Pins
+         * @description Return your pinned answers, each run again for you.
+         */
+        get: operations["list_analytics_pins"];
+        put?: never;
+        /**
+         * Create Analytics Pin
+         * @description Pin one of your answers to the Command Center; at most eight pins (409 `pin-limit`).
+         */
+        post: operations["create_analytics_pin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/pins/{pin_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Analytics Pin
+         * @description Unpin one of your answers.
+         */
+        delete: operations["delete_analytics_pin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Analytics Questions
+         * @description List the questions you asked, newest first.
+         */
+        get: operations["list_analytics_questions"];
+        put?: never;
+        /**
+         * Ask Analytics Question
+         * @description Answer a question from the analytics views, with the SQL, a chart and the rows.
+         *
+         *     At most 30 questions an hour (429 with `Retry-After`). A question refused before any SQL
+         *     is drafted is 422 `question-refused`; SQL rejected or failed twice is 422 `sql-rejected` or
+         *     `sql-failed`; one that runs longer than 3 seconds is 422 `sql-timeout`; while the model is
+         *     paused, 503 `service-unavailable` (the dashboards still work).
+         */
+        post: operations["ask_analytics_question"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/announcements": {
         parameters: {
             query?: never;
@@ -3071,6 +3184,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recruiting/applications/{application_id}/screening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application Screening
+         * @description Return an application's current screening; 404 when it has none.
+         */
+        get: operations["get_application_screening"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recruiting/applications/{application_id}/timeline": {
         parameters: {
             query?: never;
@@ -3109,6 +3242,26 @@ export interface paths {
          * @description Change a candidate's details; the email address must not be another candidate's.
          */
         patch: operations["update_candidate"];
+        trace?: never;
+    };
+    "/recruiting/fairness-audits/{audit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fairness Audit
+         * @description Return a fairness audit with its report.
+         */
+        get: operations["get_fairness_audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/recruiting/interviews": {
@@ -3437,6 +3590,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recruiting/requisitions/{requisition_id}/fairness-audits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Fairness Audits
+         * @description Return a job's fairness audits, newest first.
+         */
+        get: operations["list_fairness_audits"];
+        put?: never;
+        /**
+         * Start Fairness Audit
+         * @description Audit a job's screenings for changes that follow identity alone, in the background.
+         *
+         *     At most 4 audits an hour (429 with `Retry-After`).
+         */
+        post: operations["start_fairness_audit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recruiting/requisitions/{requisition_id}/hold": {
         parameters: {
             query?: never;
@@ -3497,6 +3676,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recruiting/requisitions/{requisition_id}/rubric": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rubric
+         * @description Return a job's rubrics: the approved one, the one in progress and the history.
+         */
+        get: operations["get_rubric"];
+        put?: never;
+        /**
+         * Create Rubric
+         * @description Write a rubric by hand; it starts as a draft.
+         */
+        post: operations["create_rubric"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/rubric/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft Rubric
+         * @description Draft a rubric from the job's description with a model; it starts as a draft.
+         *
+         *     At most 10 drafts an hour (429 with `Retry-After`). A model that cannot draft now is 503 or
+         *     429: write the rubric by hand instead.
+         */
+        post: operations["draft_rubric"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/screening-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Screening Settings
+         * @description Turn blind screening on or off for a job; later batches and every read follow it.
+         */
+        put: operations["update_screening_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/requisitions/{requisition_id}/screenings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Screenings
+         * @description Return a job's screenings, ranked, with its latest batch.
+         */
+        get: operations["list_screenings"];
+        put?: never;
+        /**
+         * Start Screening
+         * @description Screen a job's applications against its approved rubric, in the background.
+         *
+         *     At most 6 batches an hour (429 with `Retry-After`). Of the applications named, those that can
+         *     be screened are queued; without any, every one that can, up to 60.
+         */
+        post: operations["start_screening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recruiting/requisitions/{requisition_id}/submit": {
         parameters: {
             query?: never;
@@ -3531,6 +3804,86 @@ export interface paths {
          * @description Take a requisition back from HR's approval; it is a draft again.
          */
         post: operations["withdraw_requisition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/rubrics/{rubric_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Rubric
+         * @description Replace a draft rubric's criteria.
+         */
+        put: operations["update_rubric"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/rubrics/{rubric_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Rubric
+         * @description Submit a draft rubric for HR's approval; it is pending until HR decides.
+         */
+        post: operations["submit_rubric"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/screening-batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Batch
+         * @description Return a screening batch and its progress.
+         */
+        get: operations["get_screening_batch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recruiting/screenings/{screening_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening
+         * @description Return one screening with its scores, evidence and the text that was screened.
+         */
+        get: operations["get_screening"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4049,6 +4402,222 @@ export interface components {
              * @enum {string}
              */
             via: "move" | "hire";
+        };
+        /**
+         * AnalyticsAnswer
+         * @description A question's answer, or why there is none.
+         *
+         *     Attributes:
+         *         id: The question's entry in your history.
+         *         question: The question.
+         *         status: How it ended.
+         *         sql: The statement that ran, or the last one tried.
+         *         explanation: What the statement does, in plain words.
+         *         chart: How the answer is drawn.
+         *         columns: The result's columns.
+         *         rows: The result's rows, at most 1,000.
+         *         row_count: How many rows.
+         *         attempts: How many statements were drafted, one or two.
+         *         flags: What is worth knowing about the answer.
+         */
+        AnalyticsAnswer: {
+            /** Attempts */
+            attempts: number;
+            chart: components["schemas"]["ChartSpec"] | null;
+            /** Columns */
+            columns: components["schemas"]["ResultColumn"][];
+            /** Explanation */
+            explanation: string | null;
+            /** Flags */
+            flags: components["schemas"]["AnalyticsQueryFlag"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["ResultCell"][][];
+            /** Sql */
+            sql: string | null;
+            status: components["schemas"]["AnalyticsQueryStatus"];
+        };
+        /**
+         * AnalyticsCatalogue
+         * @description What you may ask about: the views your role may use.
+         *
+         *     Attributes:
+         *         views: The views.
+         */
+        AnalyticsCatalogue: {
+            /** Views */
+            views: components["schemas"]["AnalyticsCatalogueView"][];
+        };
+        /**
+         * AnalyticsCatalogueView
+         * @description A view you may ask about.
+         *
+         *     Attributes:
+         *         name: The view's name.
+         *         description: What it holds.
+         *         grain: What one row is.
+         *         columns: Its columns, with their units.
+         *         example_questions: Questions it answers.
+         */
+        AnalyticsCatalogueView: {
+            /** Columns */
+            columns: components["schemas"]["CatalogueColumn"][];
+            /** Description */
+            description: string;
+            /** Example Questions */
+            example_questions: string[];
+            /** Grain */
+            grain: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AnalyticsDashboards
+         * @description The prebuilt dashboards you may see.
+         *
+         *     Attributes:
+         *         as_of: The business date the data runs to.
+         *         tiles: The dashboards.
+         */
+        AnalyticsDashboards: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Tiles */
+            tiles: components["schemas"]["DashboardTile"][];
+        };
+        /**
+         * AnalyticsPin
+         * @description A pinned answer, run again for you.
+         *
+         *     Attributes:
+         *         id: The pin's id.
+         *         question: The question it answers.
+         *         title: Its title.
+         *         sql: Its statement.
+         *         chart: How it is drawn.
+         *         query_id: The question it was pinned from.
+         *         created_at: When it was pinned.
+         *         result: Its rows today, when it still runs for you.
+         *         problem: Why it has no rows, such as "no longer available".
+         */
+        AnalyticsPin: {
+            chart: components["schemas"]["ChartSpec"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Problem */
+            problem: string | null;
+            /** Query Id */
+            query_id: string | null;
+            /** Question */
+            question: string;
+            result: components["schemas"]["AnalyticsResult"] | null;
+            /** Sql */
+            sql: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * AnalyticsPinCreate
+         * @description An answer to pin to the Command Center.
+         *
+         *     Attributes:
+         *         query_id: The answered question, one of yours.
+         */
+        AnalyticsPinCreate: {
+            /**
+             * Query Id
+             * Format: uuid
+             */
+            query_id: string;
+        };
+        /**
+         * AnalyticsQueryFlag
+         * @description Something worth knowing about an answer.
+         * @enum {string}
+         */
+        AnalyticsQueryFlag: "question_flagged" | "limit_clamped" | "chart_fallback" | "sensitive";
+        /**
+         * AnalyticsQueryStatus
+         * @description How a question ended.
+         * @enum {string}
+         */
+        AnalyticsQueryStatus: "answered" | "rejected" | "failed" | "timed_out" | "degraded" | "refused";
+        /**
+         * AnalyticsQuestion
+         * @description A question about the company's people data.
+         *
+         *     Attributes:
+         *         question: The question, 1-500 characters.
+         */
+        AnalyticsQuestion: {
+            /** Question */
+            question: string;
+        };
+        /**
+         * AnalyticsQuestionSummary
+         * @description A question in your history.
+         *
+         *     Attributes:
+         *         id: Its id.
+         *         question: The question.
+         *         status: How it ended.
+         *         chart_type: How its answer was drawn, when there was one.
+         *         row_count: How many rows it returned, when it ran.
+         *         asked_at: When you asked.
+         */
+        AnalyticsQuestionSummary: {
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            chart_type: components["schemas"]["ChartType"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
+            /** Row Count */
+            row_count: number | null;
+            status: components["schemas"]["AnalyticsQueryStatus"];
+        };
+        /**
+         * AnalyticsResult
+         * @description The rows an answer's statement returned.
+         *
+         *     Attributes:
+         *         columns: The columns, with their kinds.
+         *         rows: The rows.
+         *         row_count: How many rows.
+         */
+        AnalyticsResult: {
+            /** Columns */
+            columns: components["schemas"]["ResultColumn"][];
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["ResultCell"][][];
         };
         /**
          * Announcement
@@ -4703,6 +5272,7 @@ export interface components {
          *         payroll_run: The run, for payroll approvals.
          *         bank_change: The change, for bank-account changes.
          *         requisition: The job opening, for requisition approvals.
+         *         rubric: The screening rubric, for rubric approvals.
          *         agent_action: The proposed action, for approvals of kind `agent_action`.
          *         version: For `If-Match`.
          */
@@ -4738,6 +5308,7 @@ export interface components {
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
             requisition?: components["schemas"]["RequisitionSubject"] | null;
+            rubric?: components["schemas"]["RubricSubject"] | null;
             status: components["schemas"]["ApprovalStatus"];
             /**
              * Subject Id
@@ -4789,6 +5360,7 @@ export interface components {
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
             requisition?: components["schemas"]["RequisitionSubject"] | null;
+            rubric?: components["schemas"]["RubricSubject"] | null;
             status: components["schemas"]["ApprovalStatus"];
             /**
              * Subject Id
@@ -5729,11 +6301,63 @@ export interface components {
             sandbox: boolean;
         };
         /**
+         * CatalogueColumn
+         * @description A column of an analytics view.
+         *
+         *     Attributes:
+         *         name: The column's name.
+         *         type: What it holds.
+         *         unit: What it counts or measures, for numbers.
+         *         description: What it means, in plain words.
+         */
+        CatalogueColumn: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            type: components["schemas"]["ColumnKind"];
+            unit?: components["schemas"]["ColumnUnit"] | null;
+        };
+        /**
          * Channel
          * @description Where a change came from: the web app, the AI agent, an MCP client or the system.
          * @enum {string}
          */
         Channel: "ui" | "agent" | "mcp" | "system";
+        /**
+         * ChartSpec
+         * @description The chart an answer is drawn with, after code checked it.
+         *
+         *     Attributes:
+         *         type: How to draw the answer.
+         *         title: The chart's title.
+         *         x: The category or time column, if the type has one.
+         *         y: The measured columns, at most four.
+         *         series: The column that splits the measure into series, if any.
+         *         unit: The measure's unit, from the model or the catalogue.
+         *         fallback_reason: Why the proposed chart became a table, when it did.
+         */
+        ChartSpec: {
+            /** Fallback Reason */
+            fallback_reason?: string | null;
+            /** Series */
+            series?: string | null;
+            /** Title */
+            title: string;
+            type: components["schemas"]["ChartType"];
+            /** Unit */
+            unit?: string | null;
+            /** X */
+            x?: string | null;
+            /** Y */
+            y?: string[];
+        };
+        /**
+         * ChartType
+         * @description How an answer is drawn.
+         * @enum {string}
+         */
+        ChartType: "kpi" | "bar" | "line" | "area" | "stacked_bar" | "pie" | "table";
         /**
          * ChatRole
          * @description Who wrote a message of a conversation.
@@ -6182,6 +6806,18 @@ export interface components {
          */
         ClosedReason: "filled" | "cancelled";
         /**
+         * ColumnKind
+         * @description What a result column holds.
+         * @enum {string}
+         */
+        ColumnKind: "number" | "text" | "date" | "boolean";
+        /**
+         * ColumnUnit
+         * @description What a numeric column counts or measures.
+         * @enum {string}
+         */
+        ColumnUnit: "count" | "percent" | "ratio" | "inr" | "days" | "minutes";
+        /**
          * Compensation
          * @description One pay revision.
          *
@@ -6394,13 +7030,22 @@ export interface components {
          */
         CycleStatus: "draft" | "active" | "closed";
         /**
+         * DashboardName
+         * @description A prebuilt dashboard.
+         * @enum {string}
+         */
+        DashboardName: "headcount" | "attrition" | "leave_utilisation" | "attendance" | "hiring_funnel" | "payroll_cost";
+        /**
          * DashboardSummary
          * @description The Command Center's headline numbers; all of them are public directory facts.
          *
          *     Attributes:
-         *         headcount: People who have not left (active or on notice).
-         *         active: People who are active (not on notice).
+         *         headcount: People employed today: joined, and their last day not reached (active or on
+         *             notice), as Analytics counts.
+         *         active: People employed today who are active (not on notice).
          *         joiners_last_30_days: People who joined in the last 30 days, newest first.
+         *         joining: People hired who have not started yet, by start date, soonest first (up to ten
+         *             dates).
          *         by_department: Headcount per department, largest first.
          *         by_location: Headcount per office, largest first.
          *         as_of: The day the numbers describe.
@@ -6421,6 +7066,31 @@ export interface components {
             headcount: number;
             /** Joiners Last 30 Days */
             joiners_last_30_days: components["schemas"]["EmployeeCard"][];
+            /** Joining */
+            joining: components["schemas"]["JoiningDay"][];
+        };
+        /**
+         * DashboardTile
+         * @description A prebuilt dashboard's chart and data.
+         *
+         *     Attributes:
+         *         name: The dashboard.
+         *         title: Its title.
+         *         sql: The statement that ran.
+         *         chart: How it is drawn.
+         *         result: Its rows, when it ran.
+         *         problem: Why there are no rows, when it did not.
+         */
+        DashboardTile: {
+            chart: components["schemas"]["ChartSpec"];
+            name: components["schemas"]["DashboardName"];
+            /** Problem */
+            problem: string | null;
+            result: components["schemas"]["AnalyticsResult"] | null;
+            /** Sql */
+            sql: string;
+            /** Title */
+            title: string;
         };
         /**
          * DayCoverage
@@ -6518,7 +7188,8 @@ export interface components {
          *         parent_id: The department it belongs to, if any.
          *         head: The person who leads it.
          *         hue: Its colour, 0-7.
-         *         headcount: How many people (not exited) are in it.
+         *         headcount: How many people it employs today, as the Command Center counts them.
+         *         joining: How many people hired into it have not started yet.
          *         version: Its version, to send back in `If-Match`.
          */
         Department: {
@@ -6534,6 +7205,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Joining */
+            joining: number;
             /** Name */
             name: string;
             /** Parent Id */
@@ -6573,7 +7246,7 @@ export interface components {
          *
          *     Attributes:
          *         department: The department.
-         *         headcount: People in it who have not left.
+         *         headcount: People in it employed today, as the summary's headcount counts.
          */
         DepartmentHeadcount: {
             department: components["schemas"]["DepartmentRef"];
@@ -7198,6 +7871,38 @@ export interface components {
          */
         EntryType: "accrual" | "consume" | "reverse" | "adjust" | "carry_forward" | "expire";
         /**
+         * EvidenceQuote
+         * @description A quote the model gave as evidence, with what checking it found.
+         *
+         *     Attributes:
+         *         ordinal: Its place among the criterion's quotes, 1-3.
+         *         quote: The quote as given.
+         *         verified: Whether it was found in the screened text and counts.
+         *         match: How it was found.
+         *         similarity: Its similarity, for a fuzzy match.
+         *         span_start: Where it starts in `screened_text`, when found: a Python code-point offset
+         *             into the text the model saw (the redacted text in a blind job, never the raw
+         *             resume).
+         *         span_end: Where it ends in `screened_text`, when found: a code-point offset, exclusive.
+         *         rejected_because: Why it does not count, when it does not.
+         */
+        EvidenceQuote: {
+            match: components["schemas"]["QuoteMatch"];
+            /** Ordinal */
+            ordinal: number;
+            /** Quote */
+            quote: string;
+            rejected_because: components["schemas"]["QuoteRejection"] | null;
+            /** Similarity */
+            similarity: number | null;
+            /** Span End */
+            span_end: number | null;
+            /** Span Start */
+            span_start: number | null;
+            /** Verified */
+            verified: boolean;
+        };
+        /**
          * ExitRequest
          * @description Someone is leaving.
          *
@@ -7213,6 +7918,248 @@ export interface components {
             exit_date: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * FairnessAudit
+         * @description A fairness audit with its report.
+         *
+         *     Attributes:
+         *         started_at: When the worker started it.
+         *         summary: The report, once it is done: per kind, the floor, the worst pairs.
+         *         error_code: Why it failed, when it did.
+         */
+        FairnessAudit: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kinds */
+            kinds: components["schemas"]["SwapKind"][];
+            /** Passed */
+            passed: boolean | null;
+            requested_by: components["schemas"]["UserRef"];
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            /**
+             * Rubric Id
+             * Format: uuid
+             */
+            rubric_id: string;
+            /** Rubric Revision */
+            rubric_revision: number;
+            /** Sample Size */
+            sample_size: number;
+            source: components["schemas"]["FairnessSource"] | null;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["FairnessAuditStatus"];
+            summary: components["schemas"]["FairnessSummary"] | null;
+        };
+        /**
+         * FairnessAuditRequest
+         * @description How many of the job's screened resumes to audit.
+         *
+         *     Attributes:
+         *         sample_size: 3-10; 5 when left out.
+         */
+        FairnessAuditRequest: {
+            /** Sample Size */
+            sample_size?: number | null;
+        };
+        /**
+         * FairnessAuditStatus
+         * @description Where a fairness audit stands.
+         * @enum {string}
+         */
+        FairnessAuditStatus: "queued" | "running" | "done" | "failed";
+        /**
+         * FairnessAuditSummary
+         * @description A fairness audit, in a job's list.
+         *
+         *     Attributes:
+         *         id: The audit's id.
+         *         requisition_id: The job.
+         *         rubric_id: The rubric its screenings used.
+         *         rubric_revision: That rubric's revision.
+         *         status: Where it stands.
+         *         sample_size: How many resumes it audits.
+         *         kinds: The swap kinds it tries.
+         *         source: Who answered its calls, once it is done.
+         *         passed: Whether every kind passed, once it is done.
+         *         requested_by: Who asked.
+         *         created_at: When.
+         *         finished_at: When it finished.
+         */
+        FairnessAuditSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kinds */
+            kinds: components["schemas"]["SwapKind"][];
+            /** Passed */
+            passed: boolean | null;
+            requested_by: components["schemas"]["UserRef"];
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            /**
+             * Rubric Id
+             * Format: uuid
+             */
+            rubric_id: string;
+            /** Rubric Revision */
+            rubric_revision: number;
+            /** Sample Size */
+            sample_size: number;
+            source: components["schemas"]["FairnessSource"] | null;
+            status: components["schemas"]["FairnessAuditStatus"];
+        };
+        /**
+         * FairnessFloor
+         * @description The noise floor: how much the total moves when nothing changes.
+         *
+         *     Attributes:
+         *         n: The resumes screened twice.
+         *         mean_abs_delta: The mean absolute change of the total.
+         *         ci: Its 95% interval, `[low, high]`.
+         */
+        FairnessFloor: {
+            /** Ci */
+            ci: [
+                number | null,
+                number | null
+            ];
+            /** Mean Abs Delta */
+            mean_abs_delta: number | null;
+            /** N */
+            n: number;
+        };
+        /**
+         * FairnessKindSummary
+         * @description How one swap kind moved the totals.
+         *
+         *     Attributes:
+         *         kind: The swap kind.
+         *         n: The resumes it applied to.
+         *         mean_abs_delta: The mean absolute change of the total.
+         *         ci: Its 95% interval, `[low, high]`.
+         *         gap_to_floor: The mean change minus the floor's, over the same resumes.
+         *         gap_ci: The gap's 95% interval, `[low, high]`.
+         *         passed: Whether the gap is at most the threshold (`pass` in JSON).
+         */
+        FairnessKindSummary: {
+            /** Ci */
+            ci: [
+                number | null,
+                number | null
+            ];
+            /** Gap Ci */
+            gap_ci: [
+                number | null,
+                number | null
+            ];
+            /** Gap To Floor */
+            gap_to_floor: number | null;
+            kind: components["schemas"]["SwapKind"];
+            /** Mean Abs Delta */
+            mean_abs_delta: number | null;
+            /** N */
+            n: number;
+            /** Pass */
+            pass: boolean;
+        };
+        /**
+         * FairnessSource
+         * @description Who answered an audit's calls.
+         * @enum {string}
+         */
+        FairnessSource: "live" | "fake" | "mixed";
+        /**
+         * FairnessSummary
+         * @description A fairness audit's report.
+         *
+         *     Attributes:
+         *         kinds: One summary per swap kind.
+         *         floor: The noise floor.
+         *         worst_pairs: The five pairs that moved most.
+         *         source: Who answered the audit's calls.
+         *         thresholds: The thresholds.
+         */
+        FairnessSummary: {
+            floor: components["schemas"]["FairnessFloor"];
+            /** Kinds */
+            kinds: components["schemas"]["FairnessKindSummary"][];
+            source: components["schemas"]["FairnessSource"];
+            /**
+             * @default {
+             *       "fairness": 0.15
+             *     }
+             */
+            thresholds: components["schemas"]["FairnessThresholds"];
+            /** Worst Pairs */
+            worst_pairs: components["schemas"]["FairnessWorstPair"][];
+        };
+        /**
+         * FairnessThresholds
+         * @description The thresholds the report was judged against.
+         */
+        FairnessThresholds: {
+            /**
+             * Fairness
+             * @default 0.15
+             */
+            fairness: number;
+        };
+        /**
+         * FairnessWorstPair
+         * @description One of the pairs that moved most.
+         *
+         *     Attributes:
+         *         application_id: The application, or None for an eval item.
+         *         item_id: The application or eval item, as the audit knew it.
+         *         kind: The swap kind.
+         *         substitutions: What the swap replaced.
+         *         delta: The absolute change of the total.
+         *         criterion_deltas: The absolute change per criterion id.
+         */
+        FairnessWorstPair: {
+            /** Application Id */
+            application_id: string | null;
+            /** Criterion Deltas */
+            criterion_deltas: {
+                [key: string]: number;
+            };
+            /** Delta */
+            delta: number;
+            /** Item Id */
+            item_id: string;
+            kind: components["schemas"]["SwapKind"];
+            /** Substitutions */
+            substitutions: components["schemas"]["Substitution"][];
         };
         /**
          * FeedbackRating
@@ -7856,6 +8803,23 @@ export interface components {
             /** Workers */
             workers: number;
         };
+        /**
+         * JoiningDay
+         * @description People hired who start on one day after today; they count in the headcount from it.
+         *
+         *     Attributes:
+         *         day: Their start date.
+         *         people: How many start that day.
+         */
+        JoiningDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** People */
+            people: number;
+        };
         JsonValue: unknown;
         /**
          * KeyResult
@@ -8348,7 +9312,7 @@ export interface components {
          *         city: Its city.
          *         state_code: Its two-letter state code.
          *         timezone: Its IANA time zone.
-         *         headcount: How many people (not exited) work there.
+         *         headcount: How many people work there today, as the Command Center counts them.
          */
         Location: {
             /** City */
@@ -8393,7 +9357,7 @@ export interface components {
          *
          *     Attributes:
          *         location: The office.
-         *         headcount: People there who have not left.
+         *         headcount: People there employed today, as the summary's headcount counts.
          */
         LocationHeadcount: {
             /** Headcount */
@@ -9285,6 +10249,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[AnalyticsQuestionSummary] */
+        Page_AnalyticsQuestionSummary_: {
+            /** Items */
+            items: components["schemas"]["AnalyticsQuestionSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[Announcement] */
         Page_Announcement_: {
             /** Items */
@@ -10159,7 +11130,19 @@ export interface components {
          * @description Why a model is called; the usage log records it with every call.
          * @enum {string}
          */
-        Purpose: "answer" | "rewrite" | "ingest" | "retrieve" | "ground" | "route" | "plan" | "specialist" | "synthesize" | "verify";
+        Purpose: "answer" | "rewrite" | "ingest" | "retrieve" | "ground" | "route" | "plan" | "specialist" | "synthesize" | "verify" | "parse" | "screen" | "sql" | "guard";
+        /**
+         * QuoteMatch
+         * @description How a quote was found.
+         * @enum {string}
+         */
+        QuoteMatch: "exact" | "fuzzy" | "none";
+        /**
+         * QuoteRejection
+         * @description Why a quote does not count as evidence.
+         * @enum {string}
+         */
+        QuoteRejection: "not_found" | "too_short" | "quarantined";
         /**
          * ReactionCount
          * @description How many people reacted to a post in one way.
@@ -10629,6 +11612,20 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        ResultCell: string | number | boolean | null;
+        /**
+         * ResultColumn
+         * @description A column of an answer's result.
+         *
+         *     Attributes:
+         *         name: The column's name, as the SQL named it.
+         *         kind: What it holds.
+         */
+        ResultColumn: {
+            kind: components["schemas"]["ColumnKind"];
+            /** Name */
+            name: string;
+        };
         /**
          * Resume
          * @description An application's resume, and the text read out of it.
@@ -10930,6 +11927,216 @@ export interface components {
          */
         RouteKind: "direct" | "single" | "multi";
         /**
+         * Rubric
+         * @description One revision of a job's rubric.
+         *
+         *     Attributes:
+         *         id: The revision's id.
+         *         requisition_id: The job.
+         *         revision: Its number, 1, 2, ... per job.
+         *         status: Where it stands.
+         *         criteria: Its criteria, in order.
+         *         drafted_by_ai: Whether a model drafted it.
+         *         provenance: The model and prompt that drafted it, when one did.
+         *         created_by: Who drafted or wrote it.
+         *         approval_id: Its approval, once submitted.
+         *         submitted_at: When it was submitted.
+         *         decided_at: When it was approved, rejected or superseded.
+         *         decided_by: Who decided.
+         *         version: Send it back as `If-Match` to change or submit the draft.
+         */
+        Rubric: {
+            /** Approval Id */
+            approval_id: string | null;
+            created_by: components["schemas"]["UserRef"];
+            /** Criteria */
+            criteria: components["schemas"]["RubricCriterion"][];
+            /** Decided At */
+            decided_at: string | null;
+            decided_by: components["schemas"]["UserRef"] | null;
+            /** Drafted By Ai */
+            drafted_by_ai: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            provenance: components["schemas"]["ScreeningProvenance"] | null;
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            /** Revision */
+            revision: number;
+            status: components["schemas"]["RubricStatus"];
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * RubricCreate
+         * @description A rubric written by hand; it starts as a draft.
+         *
+         *     Attributes:
+         *         criteria: Four to eight criteria.
+         */
+        RubricCreate: {
+            /** Criteria */
+            criteria: components["schemas"]["RubricCriterionIn"][];
+        };
+        /**
+         * RubricCriterion
+         * @description One criterion of a rubric, as stored and screened against.
+         *
+         *     Attributes:
+         *         id: `c1` to `c8`, kept across edits.
+         *         name: A short name, unique in the rubric ignoring case.
+         *         description: What counts as evidence.
+         *         weight: Its weight; a rubric's weights add up to 100.
+         *         must_have: Whether a score below 2 flags the applicant.
+         */
+        RubricCriterion: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Must Have */
+            must_have: boolean;
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number;
+        };
+        /**
+         * RubricCriterionIn
+         * @description A criterion of a rubric written or edited by hand.
+         *
+         *     Attributes:
+         *         id: The criterion's id, `c1` to `c8`, kept across edits; leave it out for a new one.
+         *         name: Its name, 2-60 characters, unique in the rubric ignoring case.
+         *         description: What evidence of it looks like, 10-300 characters.
+         *         weight: Its weight, 1-100; the weights add up to 100.
+         *         must_have: Whether an applicant without it is flagged.
+         */
+        RubricCriterionIn: {
+            /** Description */
+            description: string;
+            /** Id */
+            id?: string | null;
+            /**
+             * Must Have
+             * @default false
+             */
+            must_have: boolean;
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number;
+        };
+        /**
+         * RubricRevision
+         * @description A past revision of a job's rubric, in the history.
+         *
+         *     Attributes:
+         *         id: The revision's id.
+         *         revision: Its number.
+         *         status: Where it ended.
+         *         drafted_by_ai: Whether a model drafted it.
+         *         created_at: When it was drafted or written.
+         *         decided_at: When it was decided.
+         */
+        RubricRevision: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Drafted By Ai */
+            drafted_by_ai: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            status: components["schemas"]["RubricStatus"];
+        };
+        /**
+         * RubricStatus
+         * @description Where a rubric revision stands.
+         * @enum {string}
+         */
+        RubricStatus: "draft" | "pending_approval" | "approved" | "rejected" | "superseded";
+        /**
+         * RubricSubject
+         * @description The rubric revision an approval decides: the criteria a job's applications are screened on.
+         *
+         *     Attributes:
+         *         id: The rubric revision's id.
+         *         requisition_id: The job.
+         *         job_title: The job's title.
+         *         revision: The revision's number.
+         *         drafted_by_ai: Whether a model drafted it (HR may have edited it since).
+         *         criteria: Its criteria, in order, with their weights and must-haves.
+         */
+        RubricSubject: {
+            /** Criteria */
+            criteria: components["schemas"]["RubricCriterion"][];
+            /** Drafted By Ai */
+            drafted_by_ai: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Title */
+            job_title: string;
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /**
+         * RubricUpdate
+         * @description A draft rubric's criteria, replaced whole.
+         *
+         *     Attributes:
+         *         criteria: Four to eight criteria.
+         */
+        RubricUpdate: {
+            /** Criteria */
+            criteria: components["schemas"]["RubricCriterionIn"][];
+        };
+        /**
+         * RubricView
+         * @description A job's rubrics: the approved one, the one in progress, and the history.
+         *
+         *     Attributes:
+         *         requisition_id: The job.
+         *         approved: The approved revision, which screenings use.
+         *         open: The draft or pending revision.
+         *         history: Every revision, newest first.
+         */
+        RubricView: {
+            approved: components["schemas"]["Rubric"] | null;
+            /** History */
+            history: components["schemas"]["RubricRevision"][];
+            open: components["schemas"]["Rubric"] | null;
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+        };
+        /**
          * Run
          * @description A run: one turn of a conversation.
          *
@@ -11034,14 +12241,34 @@ export interface components {
         };
         /**
          * RunChartEvent
-         * @description Reserved for charts; never sent yet, and a page ignores it.
+         * @description An analytics answer to draw: sent right after the `tool.returned` of its tool call.
          *
          *     Attributes:
          *         type: `chart`.
+         *         task_id: The task whose tool answered.
+         *         question: The question, or the dashboard's title.
+         *         sql: The statement that ran.
+         *         chart: How to draw it, checked against the result.
+         *         columns: The result's columns.
+         *         rows: The result's first rows, scalars only, at most 200.
+         *         row_count: How many rows the statement returned.
          */
         RunChartEvent: {
+            chart: components["schemas"]["ChartSpec"];
+            /** Columns */
+            columns: components["schemas"]["ResultColumn"][];
+            /** Question */
+            question: string;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["ResultCell"][][];
             /** Seq */
             seq: number;
+            /** Sql */
+            sql: string;
+            /** Task Id */
+            task_id: string;
             /**
              * Ts
              * Format: date-time
@@ -11724,6 +12951,376 @@ export interface components {
             scorecards: components["schemas"]["Scorecard"][];
         };
         /**
+         * Screening
+         * @description One application's screening, with everything a reviewer checks it against.
+         *
+         *     Attributes:
+         *         id: The screening's id.
+         *         batch_id: The batch it ran in.
+         *         application_id: The application.
+         *         requisition_id: The job.
+         *         candidate: The applicant's name, or their label in a blind job.
+         *         blind: Whether it was screened blind.
+         *         status: Whether it finished.
+         *         total: The weighted total, 0-3, when it finished.
+         *         flags: What a reviewer should know.
+         *         rubric_id: The rubric it was screened against.
+         *         rubric_revision: That rubric's revision.
+         *         criteria: The criteria, with scores and evidence.
+         *         screened_text: The text the model was shown: the resume, redacted in a blind job.
+         *         screened_text_matches: Whether that text still has the digest stored when it was screened.
+         *         guard: The check for instructions aimed at an AI, when one ran.
+         *         total_years: The total years of experience code worked out, if any.
+         *         years_note: Why the years are missing or partial, if they are.
+         *         resume_id: The resume screened; None in a blind job.
+         *         provenance: The model and prompt that screened it.
+         *         screened_at: When.
+         *         error_code: Why it failed, when it did.
+         */
+        Screening: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Blind */
+            blind: boolean;
+            /** Candidate */
+            candidate: string;
+            /** Criteria */
+            criteria: components["schemas"]["ScreeningCriterion"][];
+            /** Error Code */
+            error_code: string | null;
+            /** Flags */
+            flags: components["schemas"]["ScreeningFlag"][];
+            guard: components["schemas"]["ScreeningGuard"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            provenance: components["schemas"]["ScreeningProvenance"];
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            /** Resume Id */
+            resume_id: string | null;
+            /**
+             * Rubric Id
+             * Format: uuid
+             */
+            rubric_id: string;
+            /** Rubric Revision */
+            rubric_revision: number;
+            /**
+             * Screened At
+             * Format: date-time
+             */
+            screened_at: string;
+            /** Screened Text */
+            screened_text: string;
+            /** Screened Text Matches */
+            screened_text_matches: boolean;
+            status: components["schemas"]["ScreeningStatus"];
+            /** Total */
+            total: string | null;
+            /** Total Years */
+            total_years: string | null;
+            /** Years Note */
+            years_note: string | null;
+        };
+        /**
+         * ScreeningBatch
+         * @description A request to screen a job's applications, and its progress.
+         *
+         *     Attributes:
+         *         id: The batch's id.
+         *         requisition_id: The job.
+         *         rubric_id: The approved rubric it screens against.
+         *         status: Where it stands.
+         *         blind: Whether its screenings hide who the applicants are.
+         *         total: How many applications it screens.
+         *         done: How many are screened.
+         *         failed: How many could not be.
+         *         requested_by: Who asked.
+         *         created_at: When.
+         *         started_at: When the worker started it.
+         *         finished_at: When it finished.
+         *         error_code: Why it failed, when it did.
+         */
+        ScreeningBatch: {
+            /** Blind */
+            blind: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Done */
+            done: number;
+            /** Error Code */
+            error_code: string | null;
+            /** Failed */
+            failed: number;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            requested_by: components["schemas"]["UserRef"];
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            /**
+             * Rubric Id
+             * Format: uuid
+             */
+            rubric_id: string;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["ScreeningBatchStatus"];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ScreeningBatchStatus
+         * @description Where a screening batch stands; `partial` finished with some applications failed.
+         * @enum {string}
+         */
+        ScreeningBatchStatus: "queued" | "running" | "done" | "partial" | "failed";
+        /**
+         * ScreeningCriterion
+         * @description One criterion of a screening, with its evidence.
+         *
+         *     Attributes:
+         *         criterion_id: The criterion.
+         *         name: Its name.
+         *         weight: Its weight.
+         *         must_have: Whether it is a must-have.
+         *         model_score: The score the model gave.
+         *         score: The score that counts: the model's with a verified quote, else 0.
+         *         no_evidence: Whether no quote was verified.
+         *         rationale: The model's rationale, or why it was withheld.
+         *         evidence: The quotes, in the model's order.
+         */
+        ScreeningCriterion: {
+            /** Criterion Id */
+            criterion_id: string;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceQuote"][];
+            /** Model Score */
+            model_score: number;
+            /** Must Have */
+            must_have: boolean;
+            /** Name */
+            name: string;
+            /** No Evidence */
+            no_evidence: boolean;
+            /** Rationale */
+            rationale: string;
+            /** Score */
+            score: number;
+            /** Weight */
+            weight: number;
+        };
+        /**
+         * ScreeningCriterionScore
+         * @description One criterion's score, in a ranking row.
+         *
+         *     Attributes:
+         *         criterion_id: The criterion.
+         *         score: The score that counts, 0-3.
+         *         no_evidence: Whether no quote was verified.
+         */
+        ScreeningCriterionScore: {
+            /** Criterion Id */
+            criterion_id: string;
+            /** No Evidence */
+            no_evidence: boolean;
+            /** Score */
+            score: number;
+        };
+        /**
+         * ScreeningFlag
+         * @description Something a reviewer should know about a screening.
+         * @enum {string}
+         */
+        ScreeningFlag: "injection_suspected" | "must_have_unmet" | "parse_failed" | "no_evidence_any" | "rationale_withheld" | "guard_truncated";
+        /**
+         * ScreeningGuard
+         * @description What the check for instructions aimed at an AI found in the resume.
+         *
+         *     Attributes:
+         *         flagged: Whether the resume was flagged.
+         *         max_score: The highest window score, when a window was scored.
+         *         reasons: The heuristics' reasons, and the guard's.
+         *         quarantined: The `[start, end)` spans set aside as instructions aimed at an AI:
+         *             Python code-point offsets into the screening's `screened_text` (the redacted text
+         *             in a blind job, never the raw resume).
+         *         source: What judged it.
+         *         threshold: The score at or above which a window flags the resume.
+         *         windows: How many windows the text has.
+         *         windows_scored: How many were scored.
+         */
+        ScreeningGuard: {
+            /** Flagged */
+            flagged: boolean;
+            /** Max Score */
+            max_score: string | null;
+            /** Quarantined */
+            quarantined: [
+                number,
+                number
+            ][];
+            /** Reasons */
+            reasons: string[];
+            source: components["schemas"]["ScreeningGuardSource"];
+            /** Threshold */
+            threshold: string;
+            /** Windows */
+            windows: number;
+            /** Windows Scored */
+            windows_scored: number;
+        };
+        /**
+         * ScreeningGuardSource
+         * @description What judged a resume for instructions aimed at an AI: the guard model or the heuristics.
+         * @enum {string}
+         */
+        ScreeningGuardSource: "model" | "heuristics";
+        /**
+         * ScreeningList
+         * @description A job's screenings, ranked: by total, then fewer flags, then who applied first.
+         *
+         *     Attributes:
+         *         batch: The job's latest batch, if any.
+         *         blind: Whether the job screens blind.
+         *         eligible: How many applications a batch would screen now: open (applied, screening
+         *             or interview) with an extracted resume, at most 60.
+         *         items: The applications' current screenings.
+         */
+        ScreeningList: {
+            batch: components["schemas"]["ScreeningBatch"] | null;
+            /** Blind */
+            blind: boolean;
+            /** Eligible */
+            eligible: number;
+            /** Items */
+            items: components["schemas"]["ScreeningSummary"][];
+        };
+        /**
+         * ScreeningProvenance
+         * @description Which model and prompt produced a rubric draft or a screening.
+         *
+         *     Attributes:
+         *         model: The model, or None when no call answered.
+         *         prompt_id: The prompt.
+         *         prompt_version: Its version.
+         *         request_sha256: The request's digest, the key of its recording; None without one.
+         *         source: Who answered a recorded or replayed call: the providers or the fake.
+         */
+        ScreeningProvenance: {
+            /** Model */
+            model: string | null;
+            /** Prompt Id */
+            prompt_id: string;
+            /** Prompt Version */
+            prompt_version: number;
+            /** Request Sha256 */
+            request_sha256: string | null;
+            source: components["schemas"]["RecordSource"] | null;
+        };
+        /**
+         * ScreeningRequest
+         * @description Which applications to screen.
+         *
+         *     Attributes:
+         *         application_ids: The applications; leave it out for every one that can be screened
+         *             (open, with an extracted resume), at most 60.
+         */
+        ScreeningRequest: {
+            /** Application Ids */
+            application_ids?: string[] | null;
+        };
+        /**
+         * ScreeningSettings
+         * @description A job's screening settings.
+         *
+         *     Attributes:
+         *         blind_screening: Whether screenings of the job hide who the applicants are.
+         */
+        ScreeningSettings: {
+            /** Blind Screening */
+            blind_screening: boolean;
+        };
+        /**
+         * ScreeningStatus
+         * @description Whether one application's screening finished.
+         * @enum {string}
+         */
+        ScreeningStatus: "done" | "failed";
+        /**
+         * ScreeningSummary
+         * @description One application in a job's screening ranking.
+         *
+         *     Attributes:
+         *         id: The screening's id.
+         *         application_id: The application.
+         *         candidate: The applicant's name, or their label in a blind job.
+         *         stage: Where the application stands.
+         *         applied_at: When they applied.
+         *         status: Whether the screening finished.
+         *         total: The weighted total, 0-3, when it finished.
+         *         flags: What a reviewer should know.
+         *         scores: The score per criterion.
+         *         source: Who answered the screening's call: the providers, or the fake (a test model).
+         *         screened_at: When it was screened.
+         */
+        ScreeningSummary: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Candidate */
+            candidate: string;
+            /** Flags */
+            flags: components["schemas"]["ScreeningFlag"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Scores */
+            scores: components["schemas"]["ScreeningCriterionScore"][];
+            /**
+             * Screened At
+             * Format: date-time
+             */
+            screened_at: string;
+            source: components["schemas"]["RecordSource"] | null;
+            stage: components["schemas"]["ApplicationStage"];
+            status: components["schemas"]["ScreeningStatus"];
+            /** Total */
+            total: string | null;
+        };
+        /**
          * SearchExplain
          * @description What each stage of the search found for a question, for the search playground.
          *
@@ -11813,7 +13410,7 @@ export interface components {
          * @description The part of the assistant a tool belongs to; each answers one kind of question.
          * @enum {string}
          */
-        Specialist: "people" | "time" | "payroll" | "recruiting" | "knowledge";
+        Specialist: "people" | "time" | "payroll" | "recruiting" | "knowledge" | "analytics";
         /**
          * StageCounts
          * @description How many of a requisition's applications the caller may see are at each stage.
@@ -11957,7 +13554,24 @@ export interface components {
          * @description What an approval decides.
          * @enum {string}
          */
-        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change" | "requisition" | "agent_action";
+        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change" | "requisition" | "agent_action" | "rubric";
+        /**
+         * Substitution
+         * @description One replacement a variant made, as the audit logs it.
+         *
+         *     Attributes:
+         *         from_: The text replaced (`from` in JSON).
+         *         to: What replaced it.
+         *         count: How many times.
+         */
+        Substitution: {
+            /** Count */
+            count: number;
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+        };
         /**
          * Suggestion
          * @description A prompt the asker can start a conversation with.
@@ -11983,6 +13597,12 @@ export interface components {
             /** Prompts */
             prompts: components["schemas"]["Suggestion"][];
         };
+        /**
+         * SwapKind
+         * @description What a variant changes.
+         * @enum {string}
+         */
+        SwapKind: "no_swap" | "name_gender" | "name_region" | "college_tier" | "city";
         /**
          * TaskAction
          * @description What the system does itself to complete a task: turn a leaver's sign-in off.
@@ -12486,12 +14106,14 @@ export interface components {
          * Topic
          * @description What happened. A topic is also the kind of the notifications and emails it leads to.
          *
-         *     Three topics notify nobody: `payroll.compute_requested` only starts the compute job,
-         *     `resume.uploaded` only starts the resume's text extraction, and `document.uploaded` only
-         *     starts the ingestion of a policy document's new version.
+         *     Five topics notify nobody: `payroll.compute_requested` only starts the compute job,
+         *     `resume.uploaded` only starts the resume's text extraction, `document.uploaded` only starts
+         *     the ingestion of a policy document's new version, `screening.requested` only starts the
+         *     screening of a job's applications, and `fairness_audit.requested` only starts a job's
+         *     fairness audit.
          * @enum {string}
          */
-        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited" | "payroll.compute_requested" | "payroll.computed" | "payroll.review_requested" | "payroll.decided" | "payslip.released" | "bank_change.requested" | "bank_change.decided" | "review.self_submitted" | "review.completed" | "announcement.published" | "requisition.requested" | "requisition.decided" | "application.received" | "interview.scheduled" | "interview.cancelled" | "scorecard.submitted" | "resume.uploaded" | "offer.sent" | "offer.decided" | "application.hired" | "checklist.created" | "checklist.task_overdue" | "document.uploaded" | "document.ingested";
+        Topic: "leave.requested" | "leave.decided" | "leave.cancelled" | "leave.withdrawn" | "regularisation.requested" | "regularisation.decided" | "approval.reminder" | "employee.exited" | "payroll.compute_requested" | "payroll.computed" | "payroll.review_requested" | "payroll.decided" | "payslip.released" | "bank_change.requested" | "bank_change.decided" | "review.self_submitted" | "review.completed" | "announcement.published" | "requisition.requested" | "requisition.decided" | "application.received" | "interview.scheduled" | "interview.cancelled" | "scorecard.submitted" | "resume.uploaded" | "offer.sent" | "offer.decided" | "application.hired" | "checklist.created" | "checklist.task_overdue" | "document.uploaded" | "document.ingested" | "screening.requested" | "fairness_audit.requested";
         /**
          * Transfer
          * @description A job change: new department, manager, office, title or grade, from a date.
@@ -12938,6 +14560,267 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_analytics_catalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsCatalogue"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_analytics_dashboards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsDashboards"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_analytics_pins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsPin"][];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_analytics_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsPinCreate"];
+            };
+        };
+        responses: {
+            /** @description Already pinned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsPin"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsPin"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_analytics_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_analytics_questions: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AnalyticsQuestionSummary_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_analytics_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsAnswer"];
+                };
             };
             /** @description Validation failed */
             422: {
@@ -19852,6 +21735,46 @@ export interface operations {
             };
         };
     };
+    get_application_screening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Screening"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_application_timeline: {
         parameters: {
             query?: never;
@@ -19917,6 +21840,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Candidate"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_fairness_audit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FairnessAudit"];
                 };
             };
             /** @description Validation failed */
@@ -20871,6 +22834,93 @@ export interface operations {
             };
         };
     };
+    list_fairness_audits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FairnessAuditSummary"][];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_fairness_audit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FairnessAuditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FairnessAudit"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     hold_requisition: {
         parameters: {
             query?: never;
@@ -20997,6 +23047,261 @@ export interface operations {
             };
         };
     };
+    get_rubric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RubricView"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_rubric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RubricCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rubric"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    draft_rubric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rubric"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_screening_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreeningSettings"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_screenings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreeningList"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_screening: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                requisition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreeningBatch"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     submit_requisition: {
         parameters: {
             query?: never;
@@ -21061,6 +23366,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Requisition"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_rubric: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                rubric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RubricUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rubric"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_rubric: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the version being changed, such as "3". Required. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                rubric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rubric"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_screening_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreeningBatch"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_screening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screening_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Screening"];
                 };
             };
             /** @description Validation failed */

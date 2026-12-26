@@ -15,7 +15,7 @@ import { TileAvatar } from "@/components/verve/tile-avatar";
 import type { Approval, ApprovalDetail, Decision } from "@/lib/api/types";
 import { PROPOSED_BY_VERA, deadlineText, reasonOf, subjectOf } from "@/lib/approvals/format";
 import { approvalDetailOptions } from "@/lib/approvals/queries";
-import { agentActionOf, agentActionSubjectOf, bankChangeSubjectOf, requisitionSubjectOf } from "@/lib/approvals/subjects";
+import { agentActionOf, agentActionSubjectOf, bankChangeSubjectOf, requisitionSubjectOf, rubricOf, rubricSubjectOf } from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { firstNameOf } from "@/lib/people/names";
 
@@ -24,6 +24,7 @@ import { BankChangeBrief } from "./bank-change-brief";
 import { ImpactBrief } from "./impact-brief";
 import { PayrollCardBrief } from "./payroll-card-brief";
 import { RequisitionBrief } from "./requisition-brief";
+import { RubricBrief } from "./rubric-brief";
 
 /** How the card on top leaves: thrown off the stack once decided, or put back when moving on. */
 export type ExitWay = "decided" | "moved";
@@ -157,8 +158,9 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
 /**
  * What the request would mean: what Vera's proposal would change, a payroll
  * run's people, preparers and open anomalies (with HR's totals), a bank
- * change's new account, a job opening's role and openings, or a leave's
- * impact brief once it has loaded. Corrections to attendance have none.
+ * change's new account, a job opening's role and openings, a screening
+ * rubric's criteria, or a leave's impact brief once it has loaded.
+ * Corrections to attendance have none.
  */
 function BriefOf({ approval, detail }: { approval: Approval; detail: UseQueryResult<ApprovalDetail> }) {
   const { payroll_run: payrollRun, bank_change: bankChange, requisition } = approval;
@@ -175,6 +177,10 @@ function BriefOf({ approval, detail }: { approval: Approval; detail: UseQueryRes
   }
   if (requisition) {
     return <RequisitionBrief subject={requisitionSubjectOf(requisition)} />;
+  }
+  const rubric = rubricOf(approval);
+  if (rubric) {
+    return <RubricBrief subject={rubricSubjectOf(rubric)} />;
   }
   if (detail.isPending) {
     return <Skeleton className="h-64" />;

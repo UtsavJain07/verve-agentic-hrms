@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nNaveen Kurian\nBackend Engineer | Noida | naveen.kurian@mail.example.com\nSummary\nBackend Engineer with 14 years of experience.\nEnjoys mentoring, and turning messy problems into simple plans.\nExperience\nBackend Engineer at Starling Orchard Foods, Nov 2020 - Present\n- Led the on-call rotation for a team of 6 engineers.\n- Built a billing service that handles 3 million events a day.\nSoftware Engineer at Mooncrest Retail Platforms, Nov 2012 - Oct 2020\n- Moved 17 services to containers with no downtime.\nEducation\nB.Tech in Computer Science, Kingfisher Valley University, 2012\nSkills\nReact, AWS, Machine Learning",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "cb865d9dd822b6be84418ad460ced9e8f4c40f25ffdd375783ac8feb931b6db4",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 133,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

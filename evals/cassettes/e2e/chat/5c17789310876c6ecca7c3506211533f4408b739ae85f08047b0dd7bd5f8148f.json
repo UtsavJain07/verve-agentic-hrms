@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nJagrati Patel\nBackend Engineer | Bengaluru | jagrati.patel@mail.example.com\nSummary\nBackend Engineer with 6 years of experience.\nEnjoys mentoring, and turning messy problems into simple plans.\nExperience\nBackend Engineer at Starling Orchard Foods, Nov 2023 - Present\n- Moved 26 services to containers with no downtime.\n- Led the on-call rotation for a team of 8 engineers.\nAssociate Engineer at Marigold Lantern Logistics, Nov 2020 - Oct 2023\n- Built a billing service that handles 37 million events a day.\nEducation\nB.Tech in Computer Science, Lotus Meadow Institute of Design, 2020\nSkills\nPython, Go, Kubernetes",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "5c17789310876c6ecca7c3506211533f4408b739ae85f08047b0dd7bd5f8148f",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 134,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nDipankar Bora\nFull Stack Engineer | Chennai | dipankar.bora@mail.example.com\nSummary\nFull Stack Engineer with 6 years of experience.\nCares about measurable outcomes and honest feedback.\nExperience\nFull Stack Engineer at Saffronstone Health Systems, Nov 2024 - Present\n- Cut the p95 latency of the checkout API by 31%.\n- Moved 23 services to containers with no downtime.\nSoftware Engineer at Cobaltwave Analytics, Nov 2020 - Oct 2024\n- Built a billing service that handles 25 million events a day.\nEducation\nB.Tech in Computer Science, Velvet Ridge Institute of Technology, 2020\nSkills\nPostgreSQL, Terraform, Kafka, GraphQL, Kubernetes",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "4d0cfb0287f4a84bc16a3f6de066698807013594be481ef20dbaaa6de553e561",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 137,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

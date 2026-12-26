@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nManan Saini\nBackend Engineer | Indore | manan.saini@mail.example.com\nSummary\nBackend Engineer with 8 years of experience.\nKnown for clear writing and steady delivery.\nExperience\nBackend Engineer at Copperkettle Learning Co, Nov 2020 - Present\n- Built a billing service that handles 3 million events a day.\n- Wrote the test suite that caught 5 regressions before release.\nSoftware Engineer at Hollowbrook Payments Lab, Nov 2018 - Oct 2020\n- Moved 19 services to containers with no downtime.\nEducation\nB.Tech in Computer Science, Lotus Meadow Institute of Design, 2018\nSkills\nReact, GraphQL, Java",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "d8720e5c09dbd6429d89e4e61a25f1167e7262d35d392fd5e0a5fa7b184f200f",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 132,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

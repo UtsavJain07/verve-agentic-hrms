@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nSaanvi Saxena\nBackend Engineer | Mumbai | saanvi.saxena@mail.example.com\nSummary\nBackend Engineer with 9 years of experience.\nEnjoys mentoring, and turning messy problems into simple plans.\nExperience\nBackend Engineer at Driftwood Circuit Studios, Nov 2019 - Present\n- Led the on-call rotation for a team of 7 engineers.\n- Built a billing service that handles 38 million events a day.\nAssociate Engineer at Quillfeather Media Labs, Nov 2017 - Oct 2019\n- Wrote the test suite that caught 39 regressions before release.\nEducation\nB.Tech in Computer Science, Ironbark Coast University, 2017\nSkills\nTerraform, Java, Python, Docker, Kafka",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "ad73552be93de6899ced5b63fb7df22ffbb279004160d34068a7f39310737007",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 137,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}

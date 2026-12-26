@@ -1,0 +1,46 @@
+/*
+ * The fairness bars draw in once: each bar grows from zero (transform only),
+ * its whisker and the floor's band fade in after it. Under reduced motion
+ * they only fade.
+ */
+.bar {
+  transform-origin: left center;
+  animation: grow var(--transition-duration-enter) var(--ease-soft) backwards;
+  animation-delay: calc(var(--row, 0) * 80ms);
+}
+
+.after {
+  animation: appear var(--transition-duration-ui) ease-out backwards;
+  animation-delay: calc(var(--row, 0) * 80ms + 200ms);
+}
+
+.band {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--lapis) 22%, transparent) 0 4px,
+    color-mix(in srgb, var(--lapis) 8%, transparent) 4px 8px
+  );
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: appear 150ms ease-out backwards;
+  }
+
+  .after {
+    animation-duration: 150ms;
+    animation-delay: 0ms;
+  }
+}

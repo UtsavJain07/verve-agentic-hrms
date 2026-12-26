@@ -33,7 +33,7 @@ export function UserMenu() {
   const color = viewer.employee?.tileColor ?? "#8c9bb0";
   // On phones, every page the bottom bar has no room for.
   const extraLinks = [
-    ...WORKSPACE_NAV,
+    ...visibleTo(viewer, WORKSPACE_NAV),
     ...visibleTo(viewer, TIME_NAV),
     ...visibleTo(viewer, PAY_NAV),
     ...GROWTH_NAV,

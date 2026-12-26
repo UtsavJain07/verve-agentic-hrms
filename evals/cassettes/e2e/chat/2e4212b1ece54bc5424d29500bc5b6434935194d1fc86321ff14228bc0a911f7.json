@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "operation": "chat",
+  "recorded_on": "2026-12-21",
+  "request": {
+    "format": 1,
+    "max_output_tokens": 8,
+    "messages": [
+      {
+        "content": "SYNTHETIC RESUME. This person and their history are fictional.\nYutika Dugar\nBackend Engineer | Kochi | yutika.dugar@mail.example.com\nSummary\nBackend Engineer with 13 years of experience.\nCares about measurable outcomes and honest feedback.\nExperience\nBackend Engineer at Quillfeather Media Labs, Nov 2020 - Present\n- Cut the p95 latency of the checkout API by 33%.\n- Wrote the test suite that caught 36 regressions before release.\nAssociate Engineer at Marigold Lantern Logistics, Nov 2013 - Oct 2020\n- Moved 26 services to containers with no downtime.\nEducation\nB.Tech in Computer Science, Mistral Hills School of Business, 2013\nSkills\nAWS, Java, Kubernetes",
+        "role": "user"
+      }
+    ],
+    "model": null,
+    "op": "chat",
+    "prompt": {
+      "id": "guard.score",
+      "sha256": "2c056d60c3426ac7f19797941c1e534edb46e2f0b125ee853eaa61a5e16f4885",
+      "version": 1
+    },
+    "purpose": "guard",
+    "response_schema": null,
+    "temperature": 0.0,
+    "tier": "guard",
+    "tools": []
+  },
+  "request_sha256": "2e4212b1ece54bc5424d29500bc5b6434935194d1fc86321ff14228bc0a911f7",
+  "response": {
+    "deltas": [
+      "0.0005"
+    ],
+    "finish_reason": "stop",
+    "text": "0.0005",
+    "tool_calls": [],
+    "usage": {
+      "input_tokens": 130,
+      "output_tokens": 2
+    }
+  },
+  "served_by": {
+    "model": "fake/extractive-v1",
+    "provider": "fake",
+    "source": "fake"
+  }
+}
