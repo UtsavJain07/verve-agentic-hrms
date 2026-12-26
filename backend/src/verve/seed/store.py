@@ -56,6 +56,7 @@ from verve.seed.knowledge import store_knowledge
 from verve.seed.onboarding import store_onboarding
 from verve.seed.payroll import store_payroll
 from verve.seed.recruiting import store_recruiting
+from verve.seed.screening import store_screening
 from verve.seed.talent import store_talent
 from verve.seed.timeoff import store_time_and_leave
 
@@ -73,6 +74,8 @@ SEEDED_TABLES: Final = (
     "ai.agent_messages",
     "ai.agent_runs",
     "ai.agent_threads",
+    "app.analytics_pins",
+    "ai.analytics_queries",
     "ai.rag_answers",
     "ai.llm_calls",
     "app.document_chunks",
@@ -82,6 +85,15 @@ SEEDED_TABLES: Final = (
     "app.checklists",
     "app.checklist_template_tasks",
     "app.checklist_templates",
+    "app.fairness_pairs",
+    "app.fairness_audits",
+    "app.screening_evidence",
+    "app.screening_scores",
+    "app.screenings",
+    "app.screening_batches",
+    "app.job_rubrics",
+    "app.resume_guard_checks",
+    "app.resume_profiles",
     "app.offers",
     "app.offer_templates",
     "app.scorecard_ratings",
@@ -144,6 +156,7 @@ class SeedPart(StrEnum):
     PAYROLL = "payroll"
     TALENT = "talent"
     RECRUITING = "recruiting"
+    SCREENING = "screening"
     ONBOARDING = "onboarding"
     KNOWLEDGE = "knowledge"
     AGENT = "agent"
@@ -158,9 +171,9 @@ def _seeded(part: SeedPart) -> TextClause:
 
 
 # A part is present when any of the tables only it (or HR) fills has rows. Attendance is not one
-# of them: anyone can clock in. Payroll, talent, recruiting, onboarding, knowledge and the
-# assistant's part are present when a seed run wrote them: their tables come with later migrations,
-# and people fill them as soon as they use those features.
+# of them: anyone can clock in. Payroll, talent, recruiting, screening, onboarding, knowledge and
+# the assistant's part are present when a seed run wrote them: their tables come with later
+# migrations, and people fill them as soon as they use those features.
 _PRESENT: Final = {
     SeedPart.COMPANY: text(
         "SELECT EXISTS (SELECT 1 FROM app.employees) OR EXISTS (SELECT 1 FROM app.users) "
@@ -173,6 +186,7 @@ _PRESENT: Final = {
     SeedPart.PAYROLL: _seeded(SeedPart.PAYROLL),
     SeedPart.TALENT: _seeded(SeedPart.TALENT),
     SeedPart.RECRUITING: _seeded(SeedPart.RECRUITING),
+    SeedPart.SCREENING: _seeded(SeedPart.SCREENING),
     SeedPart.ONBOARDING: _seeded(SeedPart.ONBOARDING),
     SeedPart.KNOWLEDGE: _seeded(SeedPart.KNOWLEDGE),
     SeedPart.AGENT: _seeded(SeedPart.AGENT),
@@ -316,6 +330,8 @@ async def store_parts(
         await store_talent(session, seed=plan.seed, anchor=plan.anchor)
     if SeedPart.RECRUITING in parts:
         await store_recruiting(session, seed=plan.seed, anchor=plan.anchor)
+    if SeedPart.SCREENING in parts:
+        await store_screening(session, seed=plan.seed, anchor=plan.anchor)
     if SeedPart.ONBOARDING in parts:
         await store_onboarding(session, seed=plan.seed, anchor=plan.anchor)
     if SeedPart.KNOWLEDGE in parts:

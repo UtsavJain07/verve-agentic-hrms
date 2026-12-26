@@ -1,16 +1,17 @@
 """The fake provider's chat model, `fake/extractive-v1`: answers quoted from the sources.
 
 A request whose prompt id starts with `copilot.` (the assistant's graph) is answered by the
-agent behaviours of `fake_agent`. For an `answer`, it reads the numbered `<source id="n">` blocks
-of the request (in its messages and its prompt's variables), scores each source by the share of
-the question's content words it holds, and answers with the best-matching sentence of each of
-the two best sources that reach 0.2, each citing its `[n]`; when none does, it answers
-`NOT_COVERED`. For a `rewrite`, it gives the question back unchanged. Any other purpose needs a
-script, a list of answers or a function of the request, or the call raises `FakeScriptMissing`;
-a script also replaces the built-in answer of its purpose, the agent behaviours included. A
-scripted answer is a text, or a `ScriptReply` that also asks for tool calls. Usage is 1.3 tokens
-a word, rounded up; a stream gives the answer word by word. Nothing depends on a clock or on
-chance.
+agent behaviours of `fake_agent`; one whose prompt id starts with `recruiting.` or `guard.` by
+`fake_recruiting`; one whose prompt id starts with `analytics.` by `fake_sql`. For an `answer`,
+it reads the numbered `<source id="n">` blocks of the request (in its messages and its prompt's
+variables), scores each source by the share of the question's content words it holds, and
+answers with the best-matching sentence of each of the two best sources that reach 0.2, each
+citing its `[n]`; when none does, it answers `NOT_COVERED`. For a `rewrite`, it gives the
+question back unchanged. Any other purpose needs a script, a list of answers or a function of
+the request, or the call raises `FakeScriptMissing`; a script also replaces the built-in answer
+of its purpose, the other modules' behaviours included. A scripted answer is a text, or a
+`ScriptReply` that also asks for tool calls. Usage is 1.3 tokens a word, rounded up; a stream
+gives the answer word by word. Nothing depends on a clock or on chance.
 """
 
 import re
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from verve.ai.llm.errors import FakeScriptMissing
-from verve.ai.llm.providers import fake_agent
+from verve.ai.llm.providers import fake_agent, fake_recruiting, fake_sql
 from verve.ai.llm.providers.base import ProviderCall, ProviderDelta, ProviderReply
 from verve.ai.llm.providers.fake_vectors import stems
 from verve.ai.llm.types import LLMRequest, MessageRole, Purpose, ToolCall, Usage
@@ -83,6 +84,10 @@ class FakeChat:
             return _scripted_reply(call, self._scripted(call.request, script))
         if fake_agent.answers(call):
             return fake_agent.reply(call)
+        if fake_recruiting.answers(call):
+            return fake_recruiting.reply(call)
+        if fake_sql.answers(call):
+            return fake_sql.reply(call)
         text = self._answer(call)
         return ProviderReply(
             text=text, finish_reason=FINISHED, usage=_usage(call, text), model=call.model.id

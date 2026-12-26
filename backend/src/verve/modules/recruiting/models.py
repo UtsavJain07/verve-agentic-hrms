@@ -1,15 +1,26 @@
-"""Tables of the recruiting module (migrations 0015 and 0017), and the values their columns take."""
+"""Tables of the recruiting module (migrations 0015, 0017 and 0028 to 0031), and their values."""
 
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Final
+from typing import Any, Final
 
-from sqlalchemy import CHAR, ForeignKey, ForeignKeyConstraint, Numeric, SmallInteger, Uuid, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import (
+    CHAR,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Numeric,
+    SmallInteger,
+    Text,
+    Uuid,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from verve.ai.recruiting.evidence import QuoteMatch, QuoteRejection
+from verve.core.config import RecordSource
 from verve.core.models import Base, Entity, TextEnum
 from verve.modules.org.models import EmploymentType
 
@@ -167,6 +178,7 @@ class RequisitionRow(Entity, Base):
         opened_at: When HR approved it.
         closed_at: When it closed.
         created_by: The user who drafted it.
+        blind_screening: Whether its AI screenings hide who the applicants are.
     """
 
     __tablename__ = "requisitions"
@@ -188,6 +200,7 @@ class RequisitionRow(Entity, Base):
     opened_at: Mapped[datetime | None]
     closed_at: Mapped[datetime | None]
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.users.id"))
+    blind_screening: Mapped[bool] = mapped_column(default=False)
 
 
 class CandidateRow(Entity, Base):
@@ -500,3 +513,321 @@ class OfferRow(Entity, Base):
     decline_note: Mapped[str | None]
     withdraw_reason: Mapped[str | None]
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.users.id"))
+
+
+# AI screening (migrations 0028 to 0031)
+
+
+class ResumeProfileStatus(StrEnum):
+    """Whether parsing a resume into a profile worked."""
+
+    PARSED = "parsed"
+    FAILED = "failed"
+
+
+class RubricStatus(StrEnum):
+    """Where a rubric revision stands."""
+
+    DRAFT = "draft"
+    PENDING_APPROVAL = "pending_approval"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    SUPERSEDED = "superseded"
+
+
+class ScreeningBatchStatus(StrEnum):
+    """Where a screening batch stands; `partial` finished with some applications failed."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
+class ScreeningStatus(StrEnum):
+    """Whether one application's screening finished."""
+
+    DONE = "done"
+    FAILED = "failed"
+
+
+class ScreeningGuardSource(StrEnum):
+    """What judged a resume for instructions aimed at an AI: the guard model or the heuristics."""
+
+    MODEL = "model"
+    HEURISTICS = "heuristics"
+
+
+class ResumeProfileRow(Entity, Base):
+    """The structured profile parsed from one upload of a resume.
+
+    Attributes:
+        resume_id: The resume.
+        resume_version: The resume's version when it was parsed; a new upload is parsed again.
+        application_id: The resume's application.
+        status: Whether the parse worked.
+        profile: The profile without contact details, once parsed.
+        contact: The contact details: personal data, never sent to a screening prompt.
+        total_years: The years of experience code worked out from the dated roles, if any.
+        years_note: Why the years are missing or partial, if they are.
+        model: The model that answered.
+        prompt_id: The prompt.
+        prompt_version: Its version.
+        request_sha256: The request's digest, the key of its recording.
+        source: Who answered a recorded or replayed call: the providers or the fake.
+        error_code: Why the parse failed, when it did.
+        parsed_at: When it was parsed.
+    """
+
+    __tablename__ = "resume_profiles"
+    __table_args__ = {"schema": "app"}  # noqa: RUF012
+
+    resume_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.resumes.id"))
+    resume_version: Mapped[int]
+    application_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.applications.id"))
+    status: Mapped[ResumeProfileStatus] = mapped_column(TextEnum(ResumeProfileStatus))
+    profile: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    contact: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    total_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
+    years_note: Mapped[str | None]
+    model: Mapped[str | None]
+    prompt_id: Mapped[str | None]
+    prompt_version: Mapped[int | None]
+    request_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    source: Mapped[RecordSource | None] = mapped_column(TextEnum(RecordSource))
+    error_code: Mapped[str | None]
+    parsed_at: Mapped[datetime]
+
+
+class ResumeGuardCheckRow(Entity, Base):
+    """What the check for instructions aimed at an AI found in one upload of a resume.
+
+    Attributes:
+        resume_id: The resume.
+        resume_version: The resume's version when it was checked.
+        application_id: The resume's application.
+        flagged: Whether the heuristics or the guard model flagged it.
+        max_score: The highest window score, when a window was scored.
+        windows: How many windows the text has.
+        windows_scored: How many the guard model scored.
+        reasons: The heuristics' reasons, and `guard_score` or `guard_truncated`.
+        quarantined: The `[start, end)` character spans of the resume's text set aside.
+        source: Whether the guard model or only the heuristics judged it.
+        guard_model: The guard model, when it judged.
+        threshold: The window score at or above which a resume is flagged.
+        checked_at: When it was checked.
+    """
+
+    __tablename__ = "resume_guard_checks"
+    __table_args__ = {"schema": "app"}  # noqa: RUF012
+
+    resume_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.resumes.id"))
+    resume_version: Mapped[int]
+    application_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.applications.id"))
+    flagged: Mapped[bool]
+    max_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
+    windows: Mapped[int] = mapped_column(SmallInteger)
+    windows_scored: Mapped[int] = mapped_column(SmallInteger)
+    reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    quarantined: Mapped[list[list[int]]] = mapped_column(JSONB, default=list)
+    source: Mapped[ScreeningGuardSource] = mapped_column(TextEnum(ScreeningGuardSource))
+    guard_model: Mapped[str | None]
+    threshold: Mapped[Decimal] = mapped_column(Numeric(3, 2))
+    checked_at: Mapped[datetime]
+
+
+class JobRubricRow(Entity, Base):
+    """One revision of a job's rubric: the weighted criteria its applications are screened on.
+
+    Attributes:
+        requisition_id: The job.
+        revision: Its number, 1, 2, ... per job.
+        status: Where it stands.
+        criteria: Four to eight `{id, name, description, weight, must_have}`, weights adding up
+            to 100.
+        drafted_by_ai: Whether a model drafted it.
+        model: The model that drafted it, when one did.
+        prompt_id: The prompt, when a model drafted it.
+        prompt_version: Its version.
+        request_sha256: The request's digest, the key of its recording.
+        source: Who answered a recorded or replayed call: the providers or the fake.
+        created_by: The user who drafted or wrote it.
+        approval_id: Its approval, once submitted.
+        submitted_at: When it was submitted.
+        decided_at: When its approval was decided.
+        decided_by: The user who decided it.
+    """
+
+    __tablename__ = "job_rubrics"
+    __table_args__ = {"schema": "app"}  # noqa: RUF012
+
+    requisition_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.requisitions.id"))
+    revision: Mapped[int]
+    status: Mapped[RubricStatus] = mapped_column(TextEnum(RubricStatus))
+    criteria: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    drafted_by_ai: Mapped[bool]
+    model: Mapped[str | None]
+    prompt_id: Mapped[str | None]
+    prompt_version: Mapped[int | None]
+    request_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    source: Mapped[RecordSource | None] = mapped_column(TextEnum(RecordSource))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.users.id"))
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app.approvals.id"))
+    submitted_at: Mapped[datetime | None]
+    decided_at: Mapped[datetime | None]
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app.users.id"))
+
+
+class ScreeningBatchRow(Entity, Base):
+    """A request to screen some of a job's applications, and its progress.
+
+    Attributes:
+        requisition_id: The job.
+        rubric_id: The approved rubric it screens against.
+        requested_by: The user who asked.
+        status: Where it stands.
+        blind: Whether its screenings hide who the applicants are, as the job said when asked.
+        application_ids: The applications it screens, in the order they applied.
+        total: How many.
+        done: How many are screened.
+        failed: How many could not be.
+        started_at: When the worker started it.
+        finished_at: When it finished.
+        error_code: Why it failed as a whole, when it did.
+    """
+
+    __tablename__ = "screening_batches"
+    __table_args__ = {"schema": "app"}  # noqa: RUF012
+
+    requisition_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.requisitions.id"))
+    rubric_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.job_rubrics.id"))
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.users.id"))
+    status: Mapped[ScreeningBatchStatus] = mapped_column(TextEnum(ScreeningBatchStatus))
+    blind: Mapped[bool]
+    application_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid))
+    total: Mapped[int] = mapped_column(SmallInteger)
+    done: Mapped[int] = mapped_column(SmallInteger, default=0)
+    failed: Mapped[int] = mapped_column(SmallInteger, default=0)
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    error_code: Mapped[str | None]
+
+
+class ScreeningRow(Entity, Base):
+    """One application's screening in a batch; an application's current one is its latest done.
+
+    Attributes:
+        batch_id: The batch.
+        application_id: The application.
+        requisition_id: Its job.
+        rubric_id: The rubric revision screened against.
+        rubric_revision: That revision's number.
+        resume_id: The resume screened.
+        resume_version: Its version.
+        status: Whether it finished.
+        blind: Whether the text screened was redacted.
+        total: The weighted total of the verified scores, 0 to 3, when it finished.
+        flags: What a reviewer should know, such as `injection_suspected`.
+        screened_text_sha256: The digest of the text the model saw.
+        total_years: The years of experience code worked out, if any.
+        model: The model that screened it.
+        prompt_id: The prompt.
+        prompt_version: Its version.
+        request_sha256: The request's digest, the key of its recording.
+        source: Who answered a recorded or replayed call: the providers or the fake.
+        cassette: How the recordings were used: `none`, `hit` or `recorded`.
+        screened_at: When it was screened.
+        error_code: Why it failed, when it did.
+    """
+
+    __tablename__ = "screenings"
+    __table_args__ = {"schema": "app"}  # noqa: RUF012
+
+    batch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.screening_batches.id"))
+    application_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.applications.id"))
+    requisition_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.requisitions.id"))
+    rubric_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.job_rubrics.id"))
+    rubric_revision: Mapped[int]
+    resume_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app.resumes.id"))
+    resume_version: Mapped[int]
+    status: Mapped[ScreeningStatus] = mapped_column(TextEnum(ScreeningStatus))
+    blind: Mapped[bool]
+    total: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    flags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    screened_text_sha256: Mapped[str] = mapped_column(CHAR(64))
+    total_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
+    model: Mapped[str | None]
+    prompt_id: Mapped[str]
+    prompt_version: Mapped[int]
+    request_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    source: Mapped[RecordSource | None] = mapped_column(TextEnum(RecordSource))
+    cassette: Mapped[str | None]
+    screened_at: Mapped[datetime]
+    error_code: Mapped[str | None]
+
+
+class ScreeningScoreRow(Base):
+    """One criterion's score in a screening; never changed.
+
+    Attributes:
+        screening_id: The screening.
+        criterion_id: The criterion, `c1` to `c8`.
+        ordinal: Its place in the rubric, from 1.
+        name: Its name.
+        weight: Its weight.
+        must_have: Whether it is a must-have.
+        model_score: The score the model gave, 0 to 3.
+        score: The score that counts: the model's with a verified quote, else 0.
+        no_evidence: Whether no quote was verified.
+        rationale: The model's rationale, or why it was withheld.
+    """
+
+    __tablename__ = "screening_scores"
+    __table_args__ = {"schema": "app"}  # noqa: RUF012
+
+    screening_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("app.screenings.id", ondelete="CASCADE"), primary_key=True
+    )
+    criterion_id: Mapped[str] = mapped_column(primary_key=True)
+    ordinal: Mapped[int] = mapped_column(SmallInteger)
+    name: Mapped[str]
+    weight: Mapped[int] = mapped_column(SmallInteger)
+    must_have: Mapped[bool]
+    model_score: Mapped[int] = mapped_column(SmallInteger)
+    score: Mapped[int] = mapped_column(SmallInteger)
+    no_evidence: Mapped[bool]
+    rationale: Mapped[str]
+
+
+class ScreeningEvidenceRow(Base):
+    """One quote the model gave for a criterion, with what checking it found; never changed.
+
+    Attributes:
+        screening_id: The screening.
+        criterion_id: The criterion.
+        ordinal: Its place among the criterion's quotes, 1 to 3.
+        quote: The quote as given.
+        verified: Whether it counts as evidence.
+        match: How it was found.
+        similarity: Its similarity, for a fuzzy match.
+        span_start: Where it starts in the screened text, when found.
+        span_end: Where it ends, when found.
+        rejected_because: Why it does not count, when it does not.
+    """
+
+    __tablename__ = "screening_evidence"
+    __table_args__ = {"schema": "app"}  # noqa: RUF012
+
+    screening_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("app.screenings.id", ondelete="CASCADE"), primary_key=True
+    )
+    criterion_id: Mapped[str] = mapped_column(primary_key=True)
+    ordinal: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    quote: Mapped[str]
+    verified: Mapped[bool]
+    match: Mapped[QuoteMatch] = mapped_column(TextEnum(QuoteMatch))
+    similarity: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    span_start: Mapped[int | None]
+    span_end: Mapped[int | None]
+    rejected_because: Mapped[QuoteRejection | None] = mapped_column(TextEnum(QuoteRejection))

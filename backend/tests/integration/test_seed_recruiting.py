@@ -24,6 +24,7 @@ from verve.modules.identity.schemas import Persona
 from verve.ops.migrations import run_migrations
 from verve.seed.company import DEFAULT_SEED, MIN_SIZE
 from verve.seed.documents import SYNTHETIC_LINE
+from verve.seed.screening import APPLICANTS
 from verve.seed.store import seed_database
 
 ANCHOR: Final = date(2026, 10, 26)
@@ -65,9 +66,19 @@ WRITTEN_AT: Final = (
     "UNION ALL SELECT created_at FROM app.files "
     "UNION ALL SELECT updated_at FROM app.resumes) moments"
 )
+# The screening part's applicants, when it ran: one candidate, application and PDF each.
+SCREENING_PART: Final = (
+    "SELECT EXISTS (SELECT 1 FROM audit.audit_log WHERE action = 'seed.generated' "
+    "AND after -> 'parts' @> '[\"screening\"]'::jsonb)"
+)
 UPCOMING_PANELS: Final = (
     "SELECT starts_at, panel_ids FROM app.interviews WHERE status = 'scheduled' AND starts_at > %s"
 )
+
+
+def screening_applicants(url: str) -> int:
+    """How many rows of each kind the screening part added beside this part's."""
+    return APPLICANTS if one(url, SCREENING_PART) else 0
 
 
 def start_of(anchor: date) -> datetime:
@@ -161,8 +172,10 @@ def test_about_80_candidates_apply_about_95_times_in_every_stage(company: Databa
         for (email,) in rows_of(company.owner_url, "SELECT email FROM app.candidates")
     }
 
-    assert 70 <= candidates <= 90
-    assert 85 <= sum(stages.values()) <= 105
+    added = screening_applicants(company.owner_url)
+
+    assert 70 <= candidates - added <= 90
+    assert 85 <= sum(stages.values()) - added <= 105
     assert set(stages) == STAGES
     assert set(per_candidate) == {1, 2}
     assert unapproved == 0
@@ -326,7 +339,7 @@ def test_every_application_has_a_resume_and_each_candidate_one_file(company: Dat
     assert outcomes.keys() == {"parsed", "empty", "encrypted"}
     assert outcomes["empty"] == outcomes["encrypted"] == 1
     assert 10 <= kinds[FileKind.DOCX.value] <= 20
-    assert 55 <= kinds[FileKind.PDF.value] <= 75
+    assert 55 <= kinds[FileKind.PDF.value] - screening_applicants(company.owner_url) <= 75
     assert files == candidates
     assert shared > 0
     assert first_lines == {SYNTHETIC_LINE}

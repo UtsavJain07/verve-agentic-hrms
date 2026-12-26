@@ -76,6 +76,19 @@ FILLED_BY_USE: Final = {
     "langgraph.checkpoints",
     "langgraph.checkpoint_blobs",
     "langgraph.checkpoint_writes",
+    # Screening: parsed resumes, guard checks, rubrics, screening runs and fairness audits.
+    "app.resume_profiles",
+    "app.resume_guard_checks",
+    "app.job_rubrics",
+    "app.screening_batches",
+    "app.screenings",
+    "app.screening_scores",
+    "app.screening_evidence",
+    "app.fairness_audits",
+    "app.fairness_pairs",
+    # Data questions and the charts people pin.
+    "ai.analytics_queries",
+    "app.analytics_pins",
 }
 # Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
 MAY_BE_EMPTY: Final = {"app.payroll_anomalies"}
@@ -479,10 +492,10 @@ async def test_if_empty_adds_time_and_leave_to_a_company_seeded_before_it(
     upgraded = [copy_database(admin_url, roles, company_template.name) for _ in range(2)]
     try:
         for database in upgraded:
-            # A company seeded before time and leave existed. The assistant's proposals refer to
-            # approvals, so they are emptied with them (there are none in a seeded company).
-            tables = (*TIME_AND_LEAVE_TABLES, "ai.agent_actions")
-            execute(database.owner_url, f"TRUNCATE {', '.join(tables)}")
+            # A company seeded before time and leave existed. What refers to approvals (the
+            # assistant's proposals, the jobs' rubrics and the screenings run against them) is
+            # made by use, never seeded, so CASCADE empties only empty tables.
+            execute(database.owner_url, f"TRUNCATE {', '.join(TIME_AND_LEAVE_TABLES)} CASCADE")
         before = table_digests(upgraded[0])
 
         results = [

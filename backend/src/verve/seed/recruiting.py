@@ -1559,10 +1559,10 @@ class RecruitingSeed:
             if candidate is scan:
                 document = scanned_resume(subject)
             elif candidate is locked:
-                document = locked_resume(subject, self._rng)
+                document = locked_resume(subject, self._rng, self._anchor)
             else:
                 kind = FileKind.DOCX if candidate.id in words else FileKind.PDF
-                document = resume(subject, self._rng, kind=kind)
+                document = resume(subject, self._rng, kind=kind, today=self._anchor)
             file_id = self._file(candidate, document, files)
             for slot in candidate.slots:
                 self._resume(slot, document, file_id)

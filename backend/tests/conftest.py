@@ -27,6 +27,7 @@ from verve.core.config import (
     AppProfile,
     ClockSettings,
     CommonSettings,
+    GuardSettings,
     LlmSettings,
     MaintenanceSettings,
     OwnerSettings,
@@ -49,6 +50,7 @@ SETTINGS_CLASSES: Final = (
     AdminSettings,
     WorkerSettings,
     PayrollRulesSettings,
+    GuardSettings,
 )
 CONFIGURATION_VARIABLES: Final = frozenset(
     {field.upper() for settings_class in SETTINGS_CLASSES for field in settings_class.model_fields}

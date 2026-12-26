@@ -1,18 +1,25 @@
 """Resumes for the demo data, built by code at seed time: the same seed gives the same bytes.
 
-Each resume is one page about a fictional person, and its first line says so. Employers and
-schools come from the fixed lists below, all invented; no resume has a phone number, a birth date
-or a photo. PDFs are PDF 1.7 in Helvetica with WinAnsi encoding, one uncompressed content stream
-per page, titled "Synthetic resume" (or the title a caller names) and dated nowhere. A DOCX holds
-the four parts a Word document needs, stored uncompressed with a fixed timestamp, so its bytes do
-not depend on the zlib build. One resume is a scan with no text and one is locked with a password,
-so the pages show those outcomes as well.
+Each resume is one page about a fictional person, and its first line says so, in the layout of
+`verve.ai.recruiting.layout`. Employers come from the fixed list below and schools from the
+layout's, all invented; no resume has a phone number, a birth date or a photo. Each role is
+dated: the latest runs to the present (the anchor's month) and each earlier one ends the month
+before the next starts, its length the number of years drawn for it, and the degree's year is
+the year the first role started. The dates come from the lengths already drawn, so no other
+seeded value changes.
+
+PDFs are PDF 1.7 in Helvetica with WinAnsi encoding, one uncompressed content stream per page,
+titled "Synthetic resume" (or the title a caller names) and dated nowhere. A DOCX holds the four
+parts a Word document needs, stored uncompressed with a fixed timestamp, so its bytes do not
+depend on the zlib build. One resume is a scan with no text and one is locked with a password, so
+the pages show those outcomes as well.
 
 The seed stores each resume's text as the extractor reads it: lines of printable ASCII with no
 blank line between them, joined by newlines. A test reads a sample with the extractor and
 compares.
 """
 
+import datetime as dt
 import hashlib
 import html
 import io
@@ -23,11 +30,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from verve.ai.recruiting import layout
 from verve.core.storage import FileKind
 from verve.modules.files.extract import LOCKED_REASON, NO_TEXT_REASON
 from verve.modules.recruiting.resumes import ParseStatus
 
-SYNTHETIC_LINE: Final = "SYNTHETIC RESUME. This person and their history are fictional."
+SYNTHETIC_LINE: Final = layout.SYNTHETIC_MARKER
 DOCUMENT_TITLE: Final = "Synthetic resume"
 
 EMPLOYERS: Final = (
@@ -46,16 +54,7 @@ EMPLOYERS: Final = (
     "Starling Orchard Foods",
     "Tidepool Robotics Works",
 )
-INSTITUTES: Final = (
-    "Granite Harbor University",
-    "Ironbark Coast University",
-    "Kingfisher Valley University",
-    "Lotus Meadow Institute of Design",
-    "Mistral Hills School of Business",
-    "Seabright College of Engineering",
-    "Silverfern College of Commerce",
-    "Velvet Ridge Institute of Technology",
-)
+INSTITUTES: Final = layout.INSTITUTES
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +165,7 @@ SUMMARIES: Final = (
     "Comfortable with ambiguity and fast-moving teams.",
     "Cares about measurable outcomes and honest feedback.",
 )
-FALLBACK_SKILLS: Final = ("Writing", "Planning", "Spreadsheets")
+FALLBACK_SKILLS: Final = layout.FALLBACK_SKILLS
 
 # Page layout, in points: US Letter, an inch of margin.
 PAGE_WIDTH: Final = 612
@@ -278,18 +277,21 @@ class SeedResume:
     parse_error: str | None
 
 
-def resume(subject: ResumeSubject, rng: random.Random, *, kind: FileKind) -> SeedResume:
+def resume(
+    subject: ResumeSubject, rng: random.Random, *, kind: FileKind, today: dt.date
+) -> SeedResume:
     """Return a readable one-page resume about `subject`, as a PDF or a DOCX.
 
     Args:
         subject: Who it is about.
         rng: The seed's random stream; the same state gives the same resume.
         kind: PDF or DOCX.
+        today: The seed's anchor: the latest role runs to its month.
 
     Returns:
         The resume, with the text the extractor reads from it.
     """
-    lines = resume_lines(subject, rng)
+    lines = resume_lines(subject, rng, today)
     is_pdf = kind is FileKind.PDF
     return SeedResume(
         kind=kind,
@@ -317,11 +319,11 @@ def scanned_resume(subject: ResumeSubject) -> SeedResume:
     )
 
 
-def locked_resume(subject: ResumeSubject, rng: random.Random) -> SeedResume:
+def locked_resume(subject: ResumeSubject, rng: random.Random, today: dt.date) -> SeedResume:
     """Return a resume PDF that no password opens: it has an `/Encrypt` dictionary."""
     return SeedResume(
         kind=FileKind.PDF,
-        data=pdf_document([resume_lines(subject, rng)], locked=True),
+        data=pdf_document([resume_lines(subject, rng, today)], locked=True),
         filename=resume_filename(subject, FileKind.PDF),
         parse_status=ParseStatus.ENCRYPTED,
         text=None,
@@ -330,9 +332,10 @@ def locked_resume(subject: ResumeSubject, rng: random.Random) -> SeedResume:
     )
 
 
-def resume_lines(subject: ResumeSubject, rng: random.Random) -> list[str]:
+def resume_lines(subject: ResumeSubject, rng: random.Random, today: dt.date) -> list[str]:
     """Return the lines of a resume about `subject`, the synthetic notice first.
 
+    The draws from `rng` are the same whatever `today` is: only the dates depend on it.
     Every line is printable ASCII, at most 90 characters, without spaces at either end.
     """
     field = FIELDS.get(subject.department, GENERAL)
@@ -342,28 +345,31 @@ def resume_lines(subject: ResumeSubject, rng: random.Random) -> list[str]:
     recent, other, earlier = (
         _achievement(template, rng) for template in rng.sample(field.achievements, 3)
     )
-    contact = _joined(subject.headline, subject.city, subject.email)
+    contact = layout.contact_line(subject.headline, subject.city, subject.email)
     if len(contact) > LINE_MAX:
         # The summary names the job too; the address matters more here.
-        contact = _joined(subject.city, subject.email)
+        contact = layout.contact_line(subject.city, subject.email)
+    recent_start, earlier_start = _role_starts(today, recent_years, total_years - recent_years)
+    earlier_end = layout.months_before(recent_start, 1)
     lines = [
         SYNTHETIC_LINE,
         f"{subject.first_name} {subject.last_name}",
         contact,
-        "Summary",
+        layout.SUMMARY,
         f"{subject.headline} with {total_years} years of experience.",
         rng.choice(SUMMARIES),
-        "Experience",
-        f"{subject.headline} at {recent_employer}, {_years(recent_years)}",
-        f"- {recent}",
-        f"- {other}",
-        f"{rng.choice(field.earlier_titles)} at {earlier_employer}, "
-        f"{_years(total_years - recent_years)}",
-        f"- {earlier}",
-        "Education",
-        f"{field.degree}, {rng.choice(INSTITUTES)}",
-        "Skills",
-        ", ".join(subject.skills or FALLBACK_SKILLS),
+        layout.EXPERIENCE,
+        layout.role_line(subject.headline, recent_employer, recent_start, None),
+        f"{layout.BULLET}{recent}",
+        f"{layout.BULLET}{other}",
+        layout.role_line(
+            rng.choice(field.earlier_titles), earlier_employer, earlier_start, earlier_end
+        ),
+        f"{layout.BULLET}{earlier}",
+        layout.EDUCATION,
+        layout.education_line(field.degree, rng.choice(INSTITUTES), earlier_start[0]),
+        layout.SKILLS,
+        layout.SKILL_SEPARATOR.join(subject.skills or FALLBACK_SKILLS),
     ]
     # Lines are never wrapped, so each one is kept short enough to fit the page.
     return [_printable(line)[:LINE_MAX].rstrip() for line in lines]
@@ -573,11 +579,6 @@ def _printable(text: str) -> str:
     return " ".join(ascii_text.split())
 
 
-def _joined(*parts: str | None) -> str:
-    """Return the given parts separated by bars, the missing ones left out."""
-    return " | ".join(part for part in parts if part)
-
-
 def _achievement(template: str, rng: random.Random) -> str:
     """Fill a bullet point's numbers."""
     longer = rng.randint(6, 12)
@@ -590,5 +591,15 @@ def _achievement(template: str, rng: random.Random) -> str:
     )
 
 
-def _years(count: int) -> str:
-    return f"{count} years" if count != 1 else "1 year"
+def _role_starts(
+    today: dt.date, recent_years: int, earlier_years: int
+) -> tuple[layout.Month, layout.Month]:
+    """Return the first months of the latest and the earlier role.
+
+    The latest role runs to `today`'s month and the earlier one ends the month before it
+    starts, each lasting its whole number of years, so together they cover the total exactly.
+    """
+    this_month = (today.year, today.month)
+    recent_start = layout.months_before(this_month, recent_years * layout.MONTHS_A_YEAR - 1)
+    earlier_start = layout.months_before(recent_start, earlier_years * layout.MONTHS_A_YEAR)
+    return recent_start, earlier_start

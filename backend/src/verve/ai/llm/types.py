@@ -35,6 +35,13 @@ class Purpose(StrEnum):
     SPECIALIST = "specialist"
     SYNTHESIZE = "synthesize"
     VERIFY = "verify"
+    # Recruiting and analytics: reading a resume into a profile, drafting a rubric and scoring a
+    # resume against it (both `screen`), writing SQL over the analytics views, and the guard
+    # model's score of a text for instructions aimed at an AI.
+    PARSE = "parse"
+    SCREEN = "screen"
+    SQL = "sql"
+    GUARD = "guard"
 
 
 class Tier(StrEnum):
@@ -155,6 +162,10 @@ class LLMRequest(_Value):
         run_id: The run the call belongs to, such as an answer's id.
         user_id: The person the call is for, if any.
         run_budget: What the run may still spend, shared by its calls.
+        replica: Which repeat of an otherwise identical request this is: 0 for the first, 1 for
+            a second answer to the same prompt (the fairness audit's unchanged re-score). It
+            enters the recording's digest only above 0, so a repeat is recorded apart from the
+            first and every earlier recording keeps its digest; it is never sent to a provider.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
@@ -172,6 +183,7 @@ class LLMRequest(_Value):
     run_id: uuid.UUID | None = None
     user_id: uuid.UUID | None = None
     run_budget: RunBudget | None = None
+    replica: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def _tier_or_model(self) -> Self:
@@ -228,6 +240,8 @@ class LLMResponse(_Value):
         failover_from: The model that failed before this one served the call, if any.
         latency_ms: How long the call took.
         first_token_ms: How long the first piece of a stream took; `None` for a whole answer.
+        request_sha256: The digest of the request that was answered, the key its recording is
+            filed under; `None` for an answer made outside the gateway.
     """
 
     text: str
@@ -242,6 +256,7 @@ class LLMResponse(_Value):
     failover_from: str | None = None
     latency_ms: int = Field(ge=0)
     first_token_ms: int | None = Field(default=None, ge=0)
+    request_sha256: str | None = None
 
 
 class StreamDelta(_Value):
