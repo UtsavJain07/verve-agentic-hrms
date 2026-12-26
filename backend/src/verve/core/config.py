@@ -5,7 +5,8 @@ Each process reads only what it needs:
 - `Settings` for the API,
 - `WorkerSettings` for `verve worker`, which runs the job queue and the outbox relay,
 - `PayrollRulesSettings` for `verve payroll check-rules` (the API and the worker read it too),
-- `OwnerSettings` for `verve migrate`, which runs as the schema owner,
+- `OwnerSettings` for `verve migrate` and `verve analytics check`, which run as the schema
+  owner,
 - `MaintenanceSettings` for `verve seed`, `verve users` and `verve knowledge`, which also need the
   clock settings,
 - `AdminSettings` for `verve db bootstrap`, which creates the database roles.
@@ -13,7 +14,8 @@ Each process reads only what it needs:
 The API, the worker and the maintenance commands also read `LlmSettings`: how the AI gateway
 reaches its models (the seed embeds the policy documents through it). The API also reads
 `AgentSettings`: how many assistant runs it executes at once, for how long, and the faults
-injected into them in development.
+injected into them in development. The API and the worker read `GuardSettings`: the score at
+which the guard model's verdict flags a resume as holding instructions aimed at an AI.
 
 Every process refuses to start while the graph library's tracing is switched on
 (`LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and their older spellings), so no trace of a run
@@ -137,6 +139,12 @@ DEFAULT_AGENT_MAX_ACTIVE_RUNS: Final = 2
 DEFAULT_AGENT_ACTIVE_SECONDS: Final = 90
 DEFAULT_AGENT_THREAD_RETENTION_DAYS: Final = 90
 
+# A guard window scoring at or above this flags its resume; provisional until live data exists.
+DEFAULT_GUARD_FLAG_THRESHOLD: Final = 0.5
+# The threshold is stored beside each guard check with two decimals.
+GUARD_THRESHOLD_DECIMALS: Final = 2
+GUARD_THRESHOLD_PRECISION_MESSAGE: Final = "must have at most two decimals, such as 0.5 or 0.75"
+
 # HMAC keys shorter than the SHA-256 output weaken the signature they protect.
 MIN_SECRET_LENGTH: Final = 32
 ACCESS_TOKEN_TTL: Final = timedelta(minutes=15)
@@ -146,6 +154,8 @@ REFRESH_GRACE: Final = timedelta(seconds=30)
 STATEMENT_TIMEOUT_MS: Final = 5000
 # Jobs work on many rows at once (accruing leave for everyone, say), so they may take longer.
 JOB_STATEMENT_TIMEOUT_MS: Final = 60_000
+# A question asked of the analytics views gets three seconds, enforced by the database.
+ANALYTICS_STATEMENT_TIMEOUT_MS: Final = 3000
 
 
 def url_scheme(url: str) -> str | None:
@@ -362,11 +372,30 @@ class AgentSettings(CommonSettings):
         return self
 
 
-class Settings(LlmSettings, AgentSettings, PayrollRulesSettings):
+class GuardSettings(CommonSettings):
+    """How the guard model's score is read when a resume is checked for instructions to an AI.
+
+    Attributes:
+        guard_flag_threshold: A window of a resume scoring at or above it flags the resume
+            (0.01 to 1, two decimals at most; default 0.5). The heuristics flag a resume
+            whatever the score.
+    """
+
+    guard_flag_threshold: float = Field(default=DEFAULT_GUARD_FLAG_THRESHOLD, gt=0, le=1)
+
+    @field_validator("guard_flag_threshold", mode="after")
+    @classmethod
+    def _two_decimals_at_most(cls, value: float) -> float:
+        if round(value, GUARD_THRESHOLD_DECIMALS) != value:
+            raise ValueError(GUARD_THRESHOLD_PRECISION_MESSAGE)
+        return value
+
+
+class Settings(LlmSettings, AgentSettings, PayrollRulesSettings, GuardSettings):
     """Settings of the API process.
 
-    It also reads the AI gateway's settings (see `LlmSettings`) and the assistant's (see
-    `AgentSettings`).
+    It also reads the AI gateway's settings (see `LlmSettings`), the assistant's (see
+    `AgentSettings`) and the guard's threshold (see `GuardSettings`).
 
     Attributes:
         app_commit: Short git commit of the build, shown by `/api/v1/meta`.
@@ -389,6 +418,7 @@ class Settings(LlmSettings, AgentSettings, PayrollRulesSettings):
         agent_max_active_runs: Runs executed at once (see `AgentSettings`).
         agent_active_seconds: A run's active time limit (see `AgentSettings`).
         agent_faults: Faults injected into runs (see `AgentSettings`).
+        guard_flag_threshold: The guard score that flags a resume (see `GuardSettings`).
     """
 
     app_commit: str = "unknown"
@@ -451,10 +481,11 @@ class Settings(LlmSettings, AgentSettings, PayrollRulesSettings):
         return self
 
 
-class WorkerSettings(LlmSettings, PayrollRulesSettings):
+class WorkerSettings(LlmSettings, PayrollRulesSettings, GuardSettings):
     """Settings of `verve worker`: the job queue's worker and the outbox relay in one process.
 
-    It also reads the AI gateway's settings (see `LlmSettings`), for the jobs that embed.
+    It also reads the AI gateway's settings (see `LlmSettings`), for the jobs that embed, parse
+    and screen, and the guard's threshold (see `GuardSettings`), for the screening job.
 
     Attributes:
         database_url: The app role's database URL, for the services the jobs call.
@@ -467,6 +498,7 @@ class WorkerSettings(LlmSettings, PayrollRulesSettings):
             before the nightly prune deletes it, with its runs, events, actions and checkpoints
             (what its executed actions created stays).
         payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
+        guard_flag_threshold: The guard score that flags a resume (see `GuardSettings`).
     """
 
     database_url: PostgresUrl
@@ -493,7 +525,7 @@ class WorkerSettings(LlmSettings, PayrollRulesSettings):
 
 
 class OwnerSettings(CommonSettings):
-    """Settings of `verve migrate`.
+    """Settings of `verve migrate` and `verve analytics check`.
 
     Attributes:
         database_url_direct: Direct (not pooled) URL of the schema owner role, `verve_owner`.

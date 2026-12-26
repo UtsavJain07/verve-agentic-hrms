@@ -16,9 +16,11 @@ from verve.core.config import (
     AGENT_FAULTS_REFUSED_MESSAGE,
     ANCHOR_REQUIRED_MESSAGE,
     DATABASE_REQUIRED_MESSAGE,
+    DEFAULT_GUARD_FLAG_THRESHOLD,
     ENV_SETTINGS,
     FAKE_RECORDINGS_REFUSED_MESSAGE,
     FAULTS_REFUSED_MESSAGE,
+    GUARD_THRESHOLD_PRECISION_MESSAGE,
     JWT_KEY_REQUIRED_MESSAGE,
     MIN_SECRET_LENGTH,
     REFRESH_GRACE,
@@ -30,6 +32,7 @@ from verve.core.config import (
     AppProfile,
     ClockSettings,
     CommonSettings,
+    GuardSettings,
     LlmMode,
     LlmSettings,
     MaintenanceSettings,
@@ -54,6 +57,7 @@ SETTINGS_CLASSES = (
     MaintenanceSettings,
     AdminSettings,
     PayrollRulesSettings,
+    GuardSettings,
 )
 
 
@@ -124,6 +128,7 @@ def test_defaults() -> None:
     assert not settings.agent_faults
     assert settings.langsmith_tracing is None
     assert settings.langchain_tracing_v2 is None
+    assert settings.guard_flag_threshold == DEFAULT_GUARD_FLAG_THRESHOLD == 0.5
 
 
 @pytest.mark.parametrize("settings_class", SETTINGS_CLASSES)
@@ -475,6 +480,38 @@ def test_agent_limits_must_be_positive(field: str) -> None:
     settings_class = WorkerSettings if field == "agent_thread_retention_days" else Settings
     with pytest.raises(ValidationError, match=field):
         settings_class(_env_file=None, database_url=postgres_url(), **{field: 0})
+
+
+def test_the_api_and_the_worker_read_the_guard_threshold(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GUARD_FLAG_THRESHOLD", "0.75")
+
+    assert Settings(_env_file=None).guard_flag_threshold == 0.75
+    assert WorkerSettings(_env_file=None, database_url=postgres_url()).guard_flag_threshold == 0.75
+
+
+@pytest.mark.parametrize("threshold", [0.01, 0.5, 0.99, 1])
+def test_the_guard_threshold_is_above_zero_and_at_most_one(threshold: float) -> None:
+    assert GuardSettings(_env_file=None, guard_flag_threshold=threshold).guard_flag_threshold == (
+        threshold
+    )
+
+
+@pytest.mark.parametrize("threshold", [0, -0.5, 1.01, 2])
+def test_a_guard_threshold_outside_its_range_is_refused(threshold: float) -> None:
+    with pytest.raises(ValidationError, match="guard_flag_threshold"):
+        GuardSettings(_env_file=None, guard_flag_threshold=threshold)
+
+
+@pytest.mark.parametrize("threshold", ["0.505", "0.001", "0.999"])
+def test_a_guard_threshold_has_two_decimals_at_most(
+    monkeypatch: pytest.MonkeyPatch, threshold: str
+) -> None:
+    monkeypatch.setenv("GUARD_FLAG_THRESHOLD", threshold)
+
+    with pytest.raises(ValidationError, match=re.escape(GUARD_THRESHOLD_PRECISION_MESSAGE)):
+        Settings(_env_file=None)
 
 
 @pytest.mark.parametrize("variable", TRACING_VARIABLES)

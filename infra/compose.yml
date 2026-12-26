@@ -20,6 +20,8 @@ x-model-settings: &model-settings
   GROQ_API_KEY: ${GROQ_API_KEY:-}
   CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
   CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+  # The prompt guard's score from which a resume's window is flagged (the API and the worker).
+  GUARD_FLAG_THRESHOLD: ${GUARD_FLAG_THRESHOLD:-}
 
 services:
   db:

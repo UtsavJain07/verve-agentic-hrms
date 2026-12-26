@@ -83,6 +83,8 @@ SESSION_SECRET=$(new_key)
 # AGENT_ACTIVE_SECONDS=90
 # AGENT_THREAD_RETENTION_DAYS=90
 # AGENT_FAULTS=
+# The resume guard's flag threshold, with its default (see .env.example).
+# GUARD_FLAG_THRESHOLD=0.5
 # Tracing (LANGSMITH_TRACING, LANGCHAIN_TRACING_V2) must stay unset: the API refuses to start.
 EOF
 echo "Created $target with new local secrets (compose project: $project)."

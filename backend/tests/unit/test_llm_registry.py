@@ -82,7 +82,8 @@ def test_disabled_models_are_listed_but_no_tier_calls_them() -> None:
     guard = registry.model("meta-llama/llama-prompt-guard-2-86m")
     assert guard is not None
     assert not guard.enabled
-    assert guard.limits_source == "unrecorded"
+    assert guard.limits_source is not None
+    assert guard.limits_source.startswith("Groq rate-limits page 2026-12-14")
     assert registry.tier_models(Tier.GUARD) == []
     assert registry.tier_models(Tier.SAFETY) == []
     assert registry.tier_models(Tier.JUDGE) == []

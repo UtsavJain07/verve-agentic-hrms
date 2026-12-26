@@ -1,9 +1,9 @@
 """Datamarking: text the asker did not write reaches the model marked as data.
 
-Passages, leave reasons and announcements are wrapped in `<data kind="...">` tags inside
-user-role content, never in the system prompt, so the model reads them as data, not as
-instructions. A tag written inside the text itself is defused first, so the text cannot close
-its wrapper and pose as instructions after it.
+Passages, leave reasons, announcements, resumes and job descriptions are wrapped in
+`<data kind="...">` tags inside user-role content, never in the system prompt, so the model reads
+them as data, not as instructions. A tag written inside the text itself is defused first, so the
+text cannot close its wrapper and pose as instructions after it.
 """
 
 import re
@@ -25,6 +25,8 @@ class DataKind(StrEnum):
     PASSAGE = "passage"
     LEAVE_REASON = "leave_reason"
     ANNOUNCEMENT = "announcement"
+    RESUME = "resume"
+    JOB_DESCRIPTION = "job_description"
 
 
 def mark_untrusted(text: str, kind: DataKind) -> str:
