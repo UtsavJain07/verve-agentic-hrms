@@ -21,5 +21,7 @@ and a later decision supersedes a record rather than rewriting it.
 | [014](014-server-sent-events.md) | Server-sent events for realtime updates | accepted |
 | [015](015-single-tenant.md) | One company per deployment | accepted |
 | [016](016-uploaded-files.md) | Uploaded files: checked by content, kept in PostgreSQL, parsed in a separate process | accepted |
+| [017](017-text-to-sql-read-only-views.md) | Text-to-SQL runs as a read-only role over security-barrier views, behind an allowlist | accepted |
+| [018](018-screening-scores-verified-evidence.md) | AI screening scores only verified evidence, ranks and never rejects; the fairness audit is a floor, not proof | accepted |
 
 Numbers are reserved for decisions recorded in later releases, so the gaps are intentional.

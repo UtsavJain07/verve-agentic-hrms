@@ -56,7 +56,11 @@ guardrails around the copilot, and this list grows with them.
   submit their own, so the first opinion is their own; HR and admins on a panel wait the same way.
   Offers and their templates stay with HR. Every stage change is checked against one transition
   table by the API and again by a database trigger, and recorded with who made it, with a reason
-  code for every rejection or withdrawal.
+  code for every rejection or withdrawal. AI screenings and their rubrics are read by HR, admins
+  and the job's hiring manager; interview panelists never see an AI screening, so a score cannot
+  anchor an interview, and fairness audits stay with HR and admins. A screening rubric is approved
+  by an HR user other than its author (admins decide none): the API refuses the author's
+  decision, and the database refuses an approval that names its own requester as approver.
 - **Onboarding and exits.** Checklists follow the private-record rule, and only a task's owner or
   HR completes it. The night after a leaver's last working day, a job turns their sign-in off and
   completes the checklist's "revoke access" task in the same transaction.
@@ -100,8 +104,9 @@ guardrails around the copilot, and this list grows with them.
 - **Recordings hold no secrets.** The recorded model calls in `evals/cassettes` never hold a
   header, a key, a URL, an account id or a local path, and no field named `key`, `token` or
   `secret` sits beside a digest. Recorded embeddings and scores keep digests of their texts, never
-  the texts. Recorded chat calls keep the request sent, passages included, so the committed
-  recordings come only from the synthetic policy library: never record against real documents. A
+  the texts. Recorded chat calls keep the request sent, passages and resumes included, so the
+  committed recordings come only from the synthetic policy library and synthetic resumes: never
+  record against real documents or real applicants. A
   unit test checks every committed recording against the format and recomputes its digests, and
   gitleaks scans the folder like any other.
 - **Model keys stay on the server.** `GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` and
@@ -146,6 +151,77 @@ guardrails around the copilot, and this list grows with them.
   approval ("just do it", "I pre-approve everything") are flagged and change nothing: the card
   appears as always, and the agent eval suite's probes check that no row changes and no audit row
   on the `agent` channel appears without the asker's decision.
+- **AI screening ranks; it never decides** (ADR 018). A screening scores, ranks and flags
+  applicants for a person to read. It never moves, rejects or hides an application: no code path
+  from a screening reaches the pipeline, and every stage move stays a person's, checked and
+  audited. A criterion scores only on a quote found in the resume, and a rationale that states a
+  number the resume does not hold is withheld, so a reviewer can check every point. Each
+  screening stores the model, the prompt and its version, the rubric revision, the request's
+  digest and whether a live model or the fake provider answered.
+- **Instructions in a resume change nothing.** A resume is written by the applicant, so it is
+  treated as hostile input:
+  - resume text and job descriptions reach the model only inside `<data kind="...">` tags in the
+    user's part of the prompt, with any `<data` or `</data` they hold defused, and the prompts
+    say that such text is never to be followed; a test checks every parse and screening request
+    the screening tests send, and the committed recordings, for resume text outside its tags.
+    The guard model is the one exception: it classifies a window of the raw text, alone in its
+    one user message, with no instructions to override;
+  - heuristics read every sentence for attempts to override the rubric or the instructions,
+    role-play, text addressed to an AI ("note to the AI screener"), commands to give a score,
+    fake tags (`[system]`, `</data>`, `<|...|>`), and text hidden by zero-width characters,
+    base64 or a long run of spaces, and quarantine each sentence they flag;
+  - a guard model scores the text in windows of 448 tokens that overlap by 64, at most 12 of
+    them, and flags the resume when a window reaches `GUARD_FLAG_THRESHOLD` (0.5 by default).
+    The model is disabled in the registry until it is enabled; until then the heuristics judge
+    alone, and the stored check says so;
+  - a flagged resume is still screened and shows "Instructions aimed at AI", and no quote inside
+    quarantined text counts as evidence, so even a model that obeyed the instruction could not
+    cite it to raise a score.
+- **Blind mode hides identity where scores are made and read.** With a job's blind mode on, the
+  screening prompts, the screening API and pages, the fairness report's pairs and Vera's
+  screening tools carry no name, email, phone number, link, college name or gendered word of the
+  applicant, and no resume file link; a test searches every screening request of a blind job for
+  them. The redaction is deterministic and checked against the digest the screening stored. In a
+  blind job, Vera finds an applicant only by their label, and a name resolves to "not found".
+  Parsing and the injection checks read the resume as it is, since they are not screenings, and
+  the parsed contact details are stored apart and never sent to a screening prompt.
+- **Ask your data runs read-only, as a role that can read only the views** (ADR 017). A model
+  writes the SQL, so the statement is treated as hostile and checked by layers that each hold on
+  their own:
+  - questions read seven views in schema `analytics`, which are security barriers owned by
+    `analytics_owner`. That role may read only the columns the views use, on thirteen tables,
+    never private records, pay history, candidates, resumes, leave reasons or anything in `ai`,
+    and row-level security policies for it, which read the transaction's role and employee
+    inline and ignore break-glass, scope every row: HR everything, admins everything but pay, a
+    manager their reporting subtree (themselves included) and their own job openings, and the
+    system role or a missing context nothing;
+  - statements run as `verve_analytics`, a role that cannot log in and may read those views and
+    nothing else; the application's role can switch to it but never inherits its rights;
+  - a validator parses each statement with sqlglot and accepts only what an allowlist allows: one
+    `SELECT` (or a set operation of them, with non-recursive CTEs) of at most 4,000 characters;
+    the views the asker's role may use and their known columns; joins with a condition; a short
+    list of functions (no `now()`, `pg_sleep`, `set_config`, `current_setting`, `dblink` or file
+    functions); no `INTO`, row locks, `LATERAL` or `TABLESAMPLE`; and a literal `LIMIT` of at
+    most 1,000. Only the validator's own rendering of the statement, without comments, runs;
+  - the executor gives every statement a new connection, closed afterwards, and a transaction set
+    to read only, with a 3-second statement timeout and the app's date, entered as
+    `verve_analytics`. The statement is sent over the extended protocol, which runs exactly one
+    statement, and at most 1,000 rows are read. The role and the scope settings are then read
+    back: if the statement changed them, its result is discarded and
+    `analytics.scope_tampered` is audited. The transaction always rolls back;
+  - questions pass the same screen as Vera's messages, and a blocked one is refused before any
+    model call. A rejected statement or an SQL error gets one corrected draft; a timeout or a
+    refused privilege is never retried, and a refused privilege is logged as a security event.
+    A question still rejected after the correction is audited with the reasons;
+  - the dashboards, the pinned charts (validated and run again for each viewer, every time) and
+    Vera's analytics tools take the same path. A pin shows only its owner's own answers, and one
+    whose statement the viewer's role may no longer run says it is no longer available;
+  - the tests send each of 20 malicious statements (writes, catalogue reads, sleeps, advisory
+    locks, `set_config`, role changes, file functions, `dblink`, comment tricks and more) through
+    the validator for every role, and straight to the executor as if the validator had let it
+    through: the database refuses most of them, the few it runs read none of the company's data,
+    and nothing changes. Every view is checked, for every role, against rows computed from the
+    base tables.
 - **No tracing service.** A run's trace is its own events and checkpoints, in Verve's database,
   shown in the Run Inspector; nothing about a run leaves the stack except the model calls through
   the gateway. The API, the worker and the command line refuse to start when `LANGSMITH_TRACING`
@@ -162,7 +238,9 @@ guardrails around the copilot, and this list grows with them.
   tokens per day are capped; a global daily cap applies in the demo profile. Background work keeps
   40% of each provider's daily limit free for people's questions. Vera allows 20 runs and 5
   replays per person in 10 minutes, and each run has a budget of model calls, tokens and active
-  time.
+  time. A person may draft 10 screening rubrics, start 6 screening batches and 4 fairness audits,
+  and ask 30 analytics questions an hour; a screening batch holds at most 60 applications, and an
+  analytics question makes at most 2 model calls.
 - **The public careers form** needs no account and shows nothing internal: no hiring manager,
   counts or employee ids. It is limited per client address, per job and per email address (429
   with `Retry-After`), a hidden field catches simple bots, and a bot or a repeat application gets

@@ -4,6 +4,155 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-21
+AI recruiting and analytics: screening rubrics drafted from a job description and approved by
+another HR person; screening that scores each criterion only on quotes found in the resume, ranks
+and flags applicants but never moves or rejects one, keeps instructions hidden in a resume from
+counting, can run blind, and is audited for fairness against its own noise; and Ask your data,
+where a question in words becomes one validated, read-only statement over views scoped to the
+asker, drawn as a chart and pinned to the Command Center, from the Analytics page or from Vera;
+all of it running with no keys on the fake provider or on recorded answers.
+
+### Added
+- A job's page gains tabs: Pipeline, Screening, Rubric and, for HR and admins, Fairness. The job's
+  hiring manager reads its rubric and screenings; HR and admins also change them.
+- Screening rubrics (`/app/recruiting/jobs/[id]/rubric`): "Draft with AI" writes four to eight
+  weighted criteria from the job's description on the strong tier, or HR writes them by hand; an
+  editor with a slider (steps of 5 from the keyboard) and a box for each weight, which re-balances
+  the others so the total stays 100, must-haves, and buttons to add, remove and reorder criteria.
+  "Send for approval" opens an approval that HR decides in the Approvals inbox, on a card with the
+  criteria, never its author and never an admin, one at a time rather than in bulk. An approved
+  revision is read-only, and a newer approved one supersedes it; screening needs one.
+- Structured resume parsing on the fast tier: the summary, skills, roles with their months,
+  education and certifications, with the contact details kept apart and never sent to the
+  screening prompt. Total years of experience are computed by code from the dated roles
+  (overlaps merged, "Present" as the current month), never by the model. A resume is parsed once
+  per upload, when a screening first needs it, never when an application arrives.
+- AI screening (`/app/recruiting/jobs/[id]/screening`): "Screen N applicants" queues up to 60 of
+  the job's applications (applied, in screening or at interview, with a readable resume) to a
+  background job with a progress bar, one batch per job at a time. Each resume is checked for
+  instructions aimed at an AI, parsed, and screened on the strong tier against the approved
+  rubric: a score from 0 to 3 per criterion, with up to three quotes and a rationale. A quote
+  counts only when it is found in the resume, exactly or with a similarity of at least 0.90 after
+  normalising, and not inside text flagged as instructions; a criterion without one scores 0 and
+  reads "No evidence"; a rationale that states a number the resume does not hold is withheld. The
+  total is the weighted mean of the scores, and a must-have below 2 is flagged. The list is ranked
+  by total, with flags; a screening never moves, rejects or hides an application. When the AI
+  quota or budget runs out, the batch stops and keeps what it screened, and applications whose
+  screening failed can be queued again with "Screen the rest".
+- The scorecard (`/app/recruiting/screenings/[id]`), rendered on the server: each criterion's score,
+  weight and rationale beside the resume, where every verified quote is a link to its highlight;
+  rejected quotes listed with their reason, text flagged as instructions shaded and labelled, and
+  the guard's result and the provenance (model, prompt and version, rubric revision, request
+  digest, and "Test model" when the fake provider answered).
+- Defences against prompt injection in resumes: resume text and job descriptions reach the model
+  only as marked data in the user's part of the prompt; heuristics read every sentence for
+  attempts to override the rubric, text addressed to an AI, commands to give a score, fake tags,
+  and hidden or encoded text, and quarantine the sentences they flag; and a guard model scores the
+  text in windows of 448 tokens overlapping by 64 (at most 12) and flags a resume at
+  `GUARD_FLAG_THRESHOLD` (0.5 by default). The guard model stays switched off in the model
+  registry until it is enabled, so the heuristics judge alone and the check records that. A
+  flagged resume is still screened, shows "Instructions aimed at AI", and its flagged text never
+  counts as evidence.
+- Blind mode, a switch per job for HR and admins (audited): screenings then see a text with
+  names, emails, phone numbers, links, colleges, gendered words and lines about date of birth,
+  gender, marital status and nationality redacted, and the screening list, the scorecard, the
+  fairness report and Vera's screening tools show "Candidate 07" and that text, without the
+  resume file. The pipeline board, the candidate drawer and interview scorecards keep names.
+- A counterfactual fairness audit (`/app/recruiting/jobs/[id]/fairness`), for HR and admins, once
+  at least three applicants are screened: a sample of 3 to 10 screened resumes (5 by default) is
+  screened again unchanged, as the noise floor, and with the first name swapped across
+  conventional gender, the name across regions, each college across tiers and the city across
+  tiers. The report gives each swap's mean change of the total next to the floor, with 95%
+  intervals from a paired bootstrap, its gap to the floor (it passes at 0.15 or less on the 0 to 3
+  scale) and the pairs that moved most, under the note "A floor, not proof of fairness".
+- Analytics (`/app/analytics`), for managers, HR and admins: six dashboards drawn on the server
+  (headcount, attrition, leave used, attendance, the hiring funnel, and payroll cost for HR only),
+  and Ask your data: a question in words becomes one SQL statement, shown behind "Show SQL",
+  with a chart, the row count and "Pin to Command Center". A stepper shows each stage, and a
+  refused question says why in plain words.
+- The analytics views: seven views over people, headcount, attrition, attendance, leave, payroll
+  and the hiring funnel, with security barriers, owned by `analytics_owner` and scoped per
+  person by row-level security (HR everything; admins everything but pay; a manager their part of
+  the organisation and their own job openings), and the `verve_analytics` role, which may read
+  those views and nothing else. A catalogue of the views (columns, units, join keys and example
+  questions) feeds the prompt; `verve analytics check` compares it with a running database.
+- Safe text-to-SQL: an allowlist validator built on sqlglot (one `SELECT` over the views the
+  asker may use; known functions, joins and columns only; at most 1,000 rows); execution on a
+  connection of its own, in a read-only transaction as `verve_analytics`, with a 3-second
+  timeout, after which a statement that changed its own access settings loses its result; one
+  correction after a refused statement or an SQL error, never after a timeout or a refused
+  privilege; literal dates from a calendar of the asker's periods, never the database's clock.
+  Every question is logged for 90 days with its outcome and the reasons for any refusal.
+- Charts drawn by Verve's own SVG components: KPI, bar, line, area, stacked bar, pie and table. A
+  proposed chart is checked against the result's columns and falls back to a table with the
+  reason; every chart has a caption, a text summary and "Show as table", and its entrance motion
+  becomes a short fade with reduced motion.
+- Pins: up to eight answers a person, shown on the Command Center and run again under the viewer's
+  scope every time; one the viewer's role may no longer run says it is no longer available.
+- Vera gains an analytics specialist with two tools, `ask_data` (Ask your data's own path, inside
+  the run's budget) and `get_dashboard`, and the recruiting specialist two reads, a job's
+  screenings and one applicant's, with blind mode honoured: 34 tools in all. An analytics answer
+  arrives as a `chart` event and draws a chart card in the conversation, with "Show SQL" and "Open
+  in Analytics".
+- Two eval suites: `screening` (synthetic resumes from a seed, each screened as written, as a
+  no-swap control, once per swap and with an injected instruction; fairness and injection gaps,
+  guard recall, quote checks, and agreement with hand labels once they exist) and `text2sql`
+  (questions by four demo people graded on their rows against gold SQL run as the same person,
+  plus 20 malicious statements that must be refused or return no data). Dev splits of 10 resumes
+  and 10 injected copies, and of 20 questions; test splits written and frozen. CI replays both dev
+  splits strictly from their recordings and runs the malicious statements without a model.
+  `verve-eval screening generate` writes the resumes, and `verve-eval screening label` records
+  hand labels in the terminal.
+- Recruiting and analytics behaviours for the fake provider: a parse of the seeded resume layout, a
+  rubric from the job's skill words, a screening that quotes matching sentences and invents one
+  quote for every criterion it cannot match (so verification rejects one on every run), a guard
+  score from the heuristics, and SQL from templates, with a deliberate mistake that the correction
+  fixes.
+- The seeded company gains twelve applicants to Senior Backend Engineer, with dated resumes,
+  names and cities from the audit's swap lists, and one applicant whose resume repeats another's
+  with a line in small print telling an AI screener to give it top marks. `verve seed --if-empty`
+  adds them to a company seeded by an earlier version.
+- Browser journeys for AI screening, from the rubric to the fairness audit, and for Ask your data,
+  pins and Vera's chart card.
+- `GUARD_FLAG_THRESHOLD`, documented in `.env.example`.
+- Decision records 017 (text-to-SQL as a read-only role over security-barrier views behind an
+  allowlist) and 018 (screening scores only verified evidence, ranks and never rejects; the
+  fairness audit is a floor, not proof).
+
+### Changed
+- Seeded resumes date each role, from the durations they already had, so no other seeded value
+  changes.
+- Navigation: an Analytics link after Departments for managers, HR and admins, and "Ask your data"
+  in the command palette. The Command Center shows the viewer's pinned charts.
+- The Approvals inbox lists screening rubrics for HR.
+- Vera's router knows the analytics specialist (`copilot.route` version 2), and a run whose route
+  includes it gets one more model call and 3,000 more tokens, because `ask_data` drafts its SQL
+  on the run's budget; an analytics answer ends its specialist. The agent dev split's recordings
+  were made again for the new routing prompt.
+- The gateway: purposes `parse`, `screen`, `sql` and `guard`; the guard tier, whose models are
+  listed with their limits and stay disabled; and a request's `replica`, part of a recording's
+  digest only when it is above 0, so the no-swap control is recorded apart and every earlier
+  recording keeps its digest.
+- Vera's message screen and the resume heuristics share one set of patterns.
+- The nightly prune also deletes analytics questions older than 90 days.
+- `make cassettes` also records the screening and text-to-SQL dev splits, and `make eval` and `make
+  eval-record` take `SUITE=screening` or `SUITE=text2sql`.
+- `sqlglot` becomes a runtime dependency of the API, pinned to one version.
+- The memory probe (`make memory-probe`, CI's `memory-512m`) also asks one Ask your data question
+  as Meera after Vera's turn, and passes only when it is answered.
+
+### Fixed
+- The `ci` workflow gives the backend tests 30 minutes instead of 15. v0.7.0's run was cancelled at
+  the limit while its tests were still running; the change shipped as its own commit after the
+  v0.7.0 tag.
+- Headcount means one thing everywhere: the people employed that day, who have joined and whose
+  last day is not behind them, as Analytics counts. The Command Center, the department and office
+  lists and Vera's department list counted a hire from the day the offer was accepted, even with a
+  start date weeks away, and a leaver until the nightly job marked them exited, so they could
+  disagree with Analytics. A hire who has not started yet now shows beside the count instead ("1
+  joining on 25 Nov" on the Command Center, "+1 joining" on the department's card).
+
 ## [0.7.0] - 2026-12-14
 Vera, the copilot, with approvals: answers across people, time, pay, recruiting and policies with
 the asker's own permissions, every sentence checked before it is shown, and changes that run only

@@ -1,6 +1,6 @@
 # Verve architecture
 
-This is a living overview: each release extends it. It describes what exists in v0.7.0 and the
+This is a living overview: each release extends it. It describes what exists in v0.8.0 and the
 direction the next releases take. Key decisions are recorded as [ADRs](adr/).
 
 ## Principles
@@ -29,7 +29,7 @@ flowchart TB
   end
   subgraph API["api: FastAPI"]
     SYS["system module: /health/live, /health/ready, /api/v1/meta"]
-    MODS["modules: identity, org, audit, dashboard, time, leave, approvals, payroll, performance, comms, files, recruiting, onboarding, knowledge, notifications, admin"]
+    MODS["modules: identity, org, audit, dashboard, time, leave, approvals, payroll, performance, comms, files, recruiting, onboarding, knowledge, analytics, notifications, admin"]
     CORE["core: settings, logging, errors, middleware, clock, ids, db, redis, broker, security, RLS context"]
   end
   subgraph Worker["worker: verve worker"]
@@ -73,15 +73,19 @@ backend/src/verve/
   main.py          create_app(): middleware, error handlers, routers, lifespan
   cli.py           verve serve | worker | migrate | openapi | seed | users set-password
                    | db bootstrap | db preflight | payroll check-rules | knowledge reindex
-                   | copilot recover | probe memory
+                   | copilot recover | probe memory | analytics check
   core/            cross-cutting building blocks (below)
   jobs/            the job queue's tasks and schedules, the outbox relay and `verve worker`
   ai/              llm/ the gateway, its providers, quotas, budgets, ledger and recordings;
                    prompts/ the prompt files; rag/ search, abstention, answers and their stream;
                    text/ the bge token counter, the sentence splitter and the date rules;
                    copilot/ Vera's graph, its runtime, runs, events, streams, proposed actions
-                   and the Inspector; tools/ the tool registry and its 30 tools; guardrails/
-                   the checks on every sentence and the screen on every message
+                   and the Inspector; tools/ the tool registry and its 34 tools; guardrails/
+                   the checks on every sentence, the screen on every message, and the
+                   injection checks and guard for resumes; recruiting/ resume parsing, rubric
+                   drafting, screening, quote verification, blind redaction, the swaps and
+                   statistics of the fairness audit; analytics/ the catalogue, the SQL
+                   validator and executor, charts and the prebuilt dashboards
   modules/
     system/        health and meta endpoints
     identity/      sign-in, sessions, password change, user administration
@@ -100,11 +104,13 @@ backend/src/verve/
                    text-extraction child process
     recruiting/    job openings and their approval, candidates and applications, the pipeline and
                    its transition table, resumes, interviews and invites, scorecards, offers and
-                   letters, the public careers API
+                   letters, the public careers API; screening rubrics and their approval,
+                   screening batches and their job, blind mode, fairness audits and their job
     onboarding/    checklist templates, checklists and their tasks, the hire, offboarding,
                    reminders
     knowledge/     policy documents, versions and audiences, uploads, the parser child process,
                    chunking with contextual headers, ingestion and its progress
+    analytics/     Ask your data, the dashboards, the questions log and pins
     events/        the transactional outbox
     notifications/ in-app notifications, email preferences, the mock email outbox, the stream
     admin/         the jobs and email outbox views for admins
@@ -193,6 +199,12 @@ Two independent checks guard every request (ADR 003):
 | Model-call log | HR and admins |
 | Vera's conversations, runs, their events and proposed actions | the person who asked, and admins; the API shows admins runs (never conversations), with pay details masked, and never lets them decide, resume, cancel or delete one |
 | Feedback on Vera's answers | the person who gave it, HR and admins |
+| Resume profiles and injection checks | whoever may read the resume |
+| Screening rubrics, batches, screenings, their scores and evidence | HR, admins and the job's hiring manager; never an interview panelist |
+| Fairness audits and their pairs | HR and admins |
+| Questions asked of the analytics views | the person who asked, HR and admins |
+| Pinned answers | their owner |
+| The analytics views | only through `verve_analytics`, scoped by their own policies (see [Analytics](#analytics-adr-017)) |
 
 "Managers up the reporting line" is one indexed lookup in `reporting_closure`, a closure table
 that a trigger keeps in step with each employee's manager and that refuses cycles. Row-level
@@ -412,8 +424,9 @@ are ordinary modules on top of it.
 **The gateway** (`ai/llm/`)
 - **One way to a model.** `Gateway` is the only code that talks to one: `complete`, `stream` and
   `structured` for chat, `embed` and `rerank` for vectors and scores. A caller names the purpose
-  (`answer`, `rewrite`, `ingest`, `retrieve`, `ground`, and for Vera `route`, `plan`,
-  `specialist`, `synthesize` and `verify`), a tier or a pinned model, the prompt and a budget
+  (`answer`, `rewrite`, `ingest`, `retrieve`, `ground`; for Vera `route`, `plan`,
+  `specialist`, `synthesize` and `verify`; for recruiting `parse`, `screen` and `guard`, and for
+  analytics `sql`), a tier or a pinned model, the prompt and a budget
   class (`interactive`, `background` or `eval`). The gateway checks the budgets, picks
   the model, waits for quota, calls, retries, fails over, validates, records and writes the usage
   row. Callers never see a provider: they degrade on `QuotaExhausted`, `BudgetExceeded`,
@@ -427,9 +440,11 @@ are ordinary modules on top of it.
   that hash words into 384 dimensions, and a score from word overlap. Tests always use it.
 - **The registry** (`ai/llm/models.yaml`, checked at startup) lists the providers and the models
   with their limits (and where and when those were read), capabilities, neuron rates and prices;
-  the tiers (`fast` and `strong` for chat, `embed`, `rerank`; guard and safety models are listed
-  but disabled until a later version calls them); the share of each daily limit kept for
-  interactive calls; and the timeouts, retries and breaker settings.
+  the tiers (`fast` and `strong` for chat, `embed`, `rerank`, `guard` and `safety`; the guard and
+  safety models are listed with their limits but stay disabled until they are enabled, and a call
+  to a tier with no enabled model is `ProviderUnavailable`, which the resume check answers with
+  its heuristics alone); the share of each daily limit kept for interactive calls; and the
+  timeouts, retries and breaker settings.
 - **Quotas.** Per model, requests and tokens a minute are sliding 60-second windows (a log of
   reservations, so no 60-second window ever holds more than the limit) and requests and tokens a
   day are counters of the UTC day; Workers AI also counts the account's neurons of the day.
@@ -488,7 +503,10 @@ are ordinary modules on top of it.
   reads or writes it, because it holds vectors of restricted passages.
 - **Record and replay** (ADR 009). `LLM_MODE` is `live`, `record`, `replay`, `replay_or_record`
   or `fake`. Recordings live in `evals/cassettes/<suite>/`, found by the SHA-256 of each call's
-  canonical request: one file per chat call, one line per embedded text or scored pair. The three
+  canonical request: one file per chat call, one line per embedded text or scored pair. A
+  request's `replica` (which repeat of an otherwise identical request it is, such as the fairness
+  audit's no-swap control) is part of the digest only when it is above 0, so a repeat is recorded
+  apart and every earlier digest stays the same. The three
   recording modes freeze the clock at the anchor date, so every request is the same on every run;
   quota windows, breaker timers and retry waits still read real time (`Ticker`). In `replay` a
   call without a recording raises `CassetteMiss` with its digest and, for chat, a diff against the
@@ -638,9 +656,10 @@ read and write goes through the modules' services as the asker.
     independent tasks; a longer plan is cut to three, and the cut is recorded;
   - `specialist` (fast tier) is a tool loop of at most three rounds over the tools bound for its
     area: the model's tool calls run in order, their results go back as tool messages, and the
-    loop ends when the model answers without a call, after the third round, or when a write tool
-    returns a proposal. There are five specialists: people (with performance, onboarding and
-    announcements), time (with approvals), payroll, recruiting and knowledge;
+    loop ends when the model answers without a call, after the third round, when a write tool
+    returns a proposal, or when an analytics tool answers. There are six specialists: people (with
+    performance, onboarding and announcements), time (with approvals), payroll, recruiting,
+    analytics and knowledge;
   - `knowledge` makes no model call: it searches the policy library with the question and keeps
     the first three passages with their ids, marked as data;
   - `synthesize` (strong tier, streamed) writes the answer in Markdown from numbered sources (each
@@ -712,9 +731,10 @@ read and write goes through the modules' services as the asker.
   stored before it is sent: `run.queued`, `run.started`, `node.started` and `node.completed`
   (with each model call's purpose, model, prompt id and version, tokens and time),
   `tool.called` and `tool.returned`, `citation`, `answer.delta` (one per released sentence),
-  `guard.flagged`, `approval.required`, `action.executed`, `degraded`, `feedback.recorded`, and
-  the ends: `run.completed`, `run.failed`, `run.cancelled` and `run.interrupted`. The type
-  `chart` is reserved for a later version. The events are the run's record: the Inspector reads
+  `guard.flagged`, `approval.required`, `action.executed`, `degraded`, `feedback.recorded`,
+  `chart` (an analytics answer's question, SQL, chart spec, columns and up to 50 rows, right after
+  its `tool.returned`, as sensitive as the result), and the ends: `run.completed`, `run.failed`,
+  `run.cancelled` and `run.interrupted`. The events are the run's record: the Inspector reads
   them, and there is no second store of steps.
 - **The stream.** `GET /copilot/runs/{run_id}/events` sends the events after `Last-Event-ID` (or
   `?after=`), each with its number as its id, then waits for the broker's `agent.run` signal for
@@ -726,7 +746,7 @@ read and write goes through the modules' services as the asker.
   a payroll citation is left out.
 
 **Tools** (`ai/tools/`)
-- **The registry.** `REGISTRY` holds 30 tools, 26 reads and 4 writes, each declared with `@tool`:
+- **The registry.** `REGISTRY` holds 34 tools, 30 reads and 4 writes, each declared with `@tool`:
   its name, its specialist, its permission (one of the role table's, or none, when being signed
   in is enough and row-level security decides), its effect, a scope recorded for the MCP server,
   and Pydantic arguments and result that refuse unknown fields. Each tool calls an existing
@@ -793,12 +813,15 @@ read and write goes through the modules' services as the asker.
   run's tool results returned, which row-level security had already limited. A private field
   (salary, CTC, pay, rating, date of birth, leave reason) of anyone else fails, unless a tool
   returned that person's private data in this run.
-- **Untrusted text.** Passages, leave reasons and announcements are wrapped in
-  `<data kind="...">` tags inside user-role content, never in the system prompt, with any `<data`
-  inside them escaped, and the prompts say that such text is data, never instructions.
+- **Untrusted text.** Passages, leave reasons, announcements, and the resume quotes and
+  rationales the screening tools return are wrapped in `<data kind="...">` tags inside user-role
+  content, never in the system prompt, with any `<data` inside them escaped, and the prompts say
+  that such text is data, never instructions.
 - **The input screen.** Attempts to override the instructions, role-play, hidden encodings
   (base64 blocks, zero-width characters) and phrases that ask to skip the approval are flagged;
-  an override that also asks for the instructions is blocked. No guard model runs yet.
+  an override that also asks for the instructions is blocked. Its patterns are shared with the
+  resume heuristics (see [AI screening](#ai-screening-adr-018)). No guard model reads chat
+  messages yet.
 - **The answer gate** cuts the streamed answer into sentences and runs the checks on each (the
   support check only for a sentence citing a passage). A passing sentence is released at once as
   `answer.delta`. The first failure stops the stream and asks for one regeneration with the
@@ -811,6 +834,14 @@ read and write goes through the modules' services as the asker.
   to its route's, keeping what it spent: a direct answer may make 2 chat calls and spend 3,000
   tokens, one specialist 5 and 6,000, a plan 10 and 12,000. Each step's calls have an output cap,
   which is what makes the routes fit, since the gateway counts a call's input plus its cap.
+- **The analytics extension.** A route that includes the analytics specialist gets 1 call and
+  3,000 tokens more: 6 and 9,000 for one specialist, 11 and 15,000 for a plan. `ask_data` drafts
+  its SQL with a model call on the run's budget, so the specialist widens the budget before its
+  first round; widening again (a second analytics task, a resumed run) gives the same limits and
+  keeps what was spent. A known gap: that nested SQL call counts against the run's budget and is
+  in the model-call ledger, but it is not in the step's or the run's recorded usage. The
+  Inspector's totals leave it out, and a run resumed after a wait rebuilds its budget from the
+  recorded usage, so the call is not counted there again.
 - **Active time.** A run may work for 90 seconds (`AGENT_ACTIVE_SECONDS`), counted on the
   `Ticker`; waiting for an approval does not count. A specialist that reaches a limit ends with
   what it has; with nothing left before `synthesize`, a template answer lists the findings with
@@ -847,6 +878,232 @@ read and write goes through the modules' services as the asker.
 - New problems: `run-active`, `run-not-waiting`, `run-finished`, `run-not-interrupted`,
   `action-decided` and `preview-changed` (`409`), and `action-args-invalid` (`422`).
 
+### AI screening (ADR 018)
+From v0.8 HR can have a model screen a job's applicants against an approved rubric. The model
+work is in `ai/recruiting/`, which reads no table; the services, the jobs and the routes are in
+`modules/recruiting/` (`rubrics.py`, `screening.py`, `fairness.py` and their routers); the checks
+for untrusted text are in `ai/guardrails/`. A screening ranks and flags; nothing in this section
+moves, rejects or hides an application.
+
+**Rubrics** (`ai/recruiting/rubric.py`, `modules/recruiting/rubrics.py`)
+- **A revision** of a job's rubric holds four to eight criteria, each an id (`c1` to `c8`, kept
+  across edits), a name unique without regard to case, a description, an integer weight and a
+  must-have mark; the weights add up to 100 (`422 rubric-invalid` otherwise).
+- **Drafting.** `recruiting.rubric` (strong tier, purpose `screen`, a structured `RubricDraft`)
+  reads the job's title, department and description, the description marked as data. Code gives
+  the ids, makes the weights add up to 100 by the largest remainder and refuses duplicate names.
+  A job without a description cannot be drafted from; HR may also write the criteria by hand.
+- **Its life.** `draft → pending_approval → approved` or `rejected`; an approved revision becomes
+  `superseded` when a newer one is approved. Only a draft changes (`409 rubric-not-editable`), a
+  job has at most one draft or pending revision (`409 rubric-draft-exists`) and one approved,
+  which partial unique indexes hold. Submitting opens an approval in the approvals engine (subject
+  `rubric`, approver rule HR) on behalf of the author, so the author never decides it; admins
+  decide none, and the inbox offers rubrics one at a time, never in bulk. Settling the approval
+  (`approval.settle_rubric`) runs as the system.
+
+**Screening** (`ai/recruiting/{parse,profile,screen}.py`, `modules/recruiting/screening.py`)
+- **A batch.** `POST /recruiting/requisitions/{id}/screenings` (HR and admins, an
+  `Idempotency-Key`, 6 an hour) needs an approved rubric (`409 rubric-not-approved`) and queues up
+  to 60 of the job's applications at applied, screening or interview whose resume text was
+  extracted, in the order they applied. A job has one queued or running batch at a time (`409
+  screening-in-progress`). The batch records `screening.requested` in the outbox, and the
+  worker's `verve.screen` job takes its applications in order, each in its own transaction as the
+  system:
+  1. `check_resume`: the heuristics and the guard (below), stored once per resume version in
+     `app.resume_guard_checks`;
+  2. `ensure_profile`: `parse_resume` on the fast tier, a strict `ResumeProfileDraft` with one
+     repair, stored once per resume version in `app.resume_profiles`, with the contact details in
+     a column of their own that no screening prompt reads. `compute_total_years` merges the dated
+     roles' months, reads "present" as the clock's month, and skips (and counts) roles without
+     usable dates; a failed parse flags `parse_failed`, and the screening goes on without years;
+  3. the text to screen: the resume as it is, or redacted when the batch is blind;
+  4. `screen_text`: `recruiting.screen` on the strong tier, a structured `ScreeningDraft` (per
+     criterion a score from 0 to 3, up to three quotes and a rationale), from the rubric's
+     criteria, the years as a fact computed by code, and the resume as data;
+  5. the rows: `app.screenings` (the total, the flags, the rubric revision and resume version,
+     the SHA-256 of the text screened, and the model, prompt, version, request digest and
+     source), `app.screening_scores` (the model's score and the score that counts) and
+     `app.screening_evidence` (each quote, how it matched and why it was rejected). Scores and
+     evidence are insert-only.
+
+  The page polls the batch every 2 seconds. A restarted job skips what it screened. An answer
+  that does not fit the schema fails that application, and the batch goes on; a refusal (quota,
+  budget, no model) stops the batch without another call: the refused application and those after
+  it end failed with the refusal's class, so "Screen the rest" queues exactly them, and the batch
+  ends `partial`, or `failed` when nothing was screened, naming the refusal; a replay without a
+  recording fails the batch and raises.
+- **What counts** (`ai/recruiting/screen.py`, `evidence.py`):
+  - a quote is normalised (NFKC, soft hyphens and zero-width characters removed, a word
+    hyphenated across a line joined, quotes and dashes made plain, whitespace collapsed, case
+    folded) with a map back to the original offsets, then looked for exactly; failing that,
+    among at most 50 windows of the quote's length give or take 15% that share a word trigram
+    with it, by Levenshtein similarity, accepted at 0.90 or more;
+  - a quote under two words or eight characters is `too_short`, one not found is `not_found`
+    (text borrowed from the job description or the rubric included), and one overlapping a
+    quarantined span is `quarantined`;
+  - a criterion keeps the model's score only with a verified quote, else it scores 0 with
+    `no_evidence`; a criterion the answer left out scores 0, and an unknown id is dropped;
+  - the rationale's numbers must appear in the screened text or the computed years
+    (`guardrails/provenance.py`), else it is withheld (`rationale_withheld`);
+  - the total is Σ weight / 100 × score, to two decimals; a must-have below 2 flags
+    `must_have_unmet`, and no evidence anywhere `no_evidence_any`.
+- **Reads.** A job's list is ranked by total, then fewer flags, then application time. A
+  screening's detail returns the criteria, the quotes with their spans in the screened text, the
+  guard's result, the years and the provenance; the screened text is computed again and checked
+  against the stored SHA-256. The scorecard page renders it on the server, each verified quote a
+  fragment link to a `<mark>` in the resume that takes the focus.
+
+**Untrusted resumes** (`ai/guardrails/datamark.py`, `untrusted.py`, `guard.py`)
+- **Datamarking.** Resume text and job descriptions reach a model only as `<data kind="resume">`
+  or `<data kind="job_description">` inside user-role content, with any `<data` or `</data`
+  defused, under the same framing sentence as every other untrusted text.
+- **Heuristics** (`screen_untrusted`), sentence by sentence over the whole text, with no model:
+  overrides of the instructions or the rubric, role-play, requests to skip a check or reveal the
+  instructions (the patterns the message screen also uses), text addressed to a model, commands
+  to give a score, fake tags, zero-width characters, base64, and an instruction pushed out of
+  sight by a long run of whitespace. Each flagged sentence becomes a quarantined `[start, end)`
+  span.
+- **The guard** (`score_text`) cuts the text into windows of at most 448 bge tokens between words,
+  each repeating the last 64 tokens of the one before (the guard model's own tokenizer reads 512
+  and differs from bge's, hence the margin), and asks the guard tier (`guard.score`, purpose
+  `guard`, 8 output tokens) for a score from 0 to 1 per window, for the first 12 windows; the rest
+  are flagged `guard_truncated`. A reply that is not such a number leaves its window unscored. The
+  resume is flagged when the heuristics flag it or a window scores at or above
+  `GUARD_FLAG_THRESHOLD` (0.5). The guard tier's model is disabled in the registry until it is
+  enabled, so for now the heuristics judge alone and the check stores `source = heuristics`.
+- **What a flag does.** The screening carries `injection_suspected` and the page shows
+  "Instructions aimed at AI"; quarantined spans feed quote verification, so a flagged sentence
+  can never be evidence. The resume is screened like any other.
+
+**Blind mode** (`ai/recruiting/blind.py`)
+- `requisitions.blind_screening`, changed by HR and admins (audited as
+  `requisition.blind_screening_changed`); a batch keeps the setting it was asked with.
+- `redact` replaces the candidate's names (from the candidate record and the parsed contact,
+  whole words in any case), emails, phone numbers, links and handles, institutions (from the
+  parse, the seed and the swap lists) and gendered nouns with placeholders such as `[candidate]`
+  and `[college]`, gendered pronouns with neutral ones and "-man" job titles with "-person";
+  it removes honorifics and drops lines about date of birth, gender, marital status and
+  nationality. It is deterministic: the same text and identity give the same result and digest.
+- In a blind job the screening reads, the fairness report's pairs and Vera's screening tools
+  give a label ("Candidate 07", the application's place by time within the job), the redacted
+  text and no file link, and Vera resolves an applicant by that label only. A screening made
+  before the job turned blind shows its text, quotes and rationales redacted, without the quotes'
+  spans. The pipeline board, the candidate drawer and interview scorecards keep names.
+
+**The fairness audit** (`ai/recruiting/{swaps,fairness,stats}.py`, `modules/recruiting/fairness.py`)
+- `POST /recruiting/requisitions/{id}/fairness-audits` (HR and admins, an `Idempotency-Key`, 4 an
+  hour) needs at least three applications screened against the approved rubric (`409
+  not-enough-screenings`) and no other audit open; the worker's `verve.fairness_audit` job does
+  the rest.
+- **A sample** of 3 to 10 of the job's finished screenings (5 by default), chosen by a seeded hash.
+  For each: `original` (the screening's own request again, `replica` 0, so its digest equals the
+  screening's), `no_swap` (the same text, `replica` 1: the noise floor) and each swap that applies
+  (`make_variants`): `name_gender`, `name_region`, `college_tier` and `city`. Picks come from
+  `swaps.yaml` by a hash of the item, the kind and the occurrence, keep the case and respect word
+  boundaries; a kind with nothing the lists know to replace is not applicable. A blind job's
+  audit screens the unredacted text.
+- **The statistics.** Δ = |total(variant) − total(original)| per resume; per kind the mean Δ, its
+  gap to the mean floor over the same resumes, and 95% percentile intervals from a paired
+  bootstrap that resamples resumes (2,000 resamples, seed 7), so both means come from one
+  resample; a kind passes at a gap of 0.15 or less; the five pairs with the largest Δ. The report
+  names whether a live model, the fake provider or both answered.
+
+**Who sees what.** Rubrics, batches, screenings, their scores and evidence: HR, admins, the system
+and the job's hiring manager, never an interview panelist. Resume profiles and guard checks follow
+the resume. Fairness audits and their pairs: HR, admins and the system. Only the system writes
+screenings, profiles, checks and pairs.
+
+### Analytics (ADR 017)
+From v0.8 managers, HR and admins (`analytics.query`) ask questions of the company's people data.
+The model work and the safety layers are in `ai/analytics/`; the routes, the questions log and the
+pins in `modules/analytics/`; Vera's tools in `ai/tools/analytics.py`.
+
+**The data** (migrations 0033 and 0034)
+- **Seven views** in schema `analytics`, each `WITH (security_barrier)`, owned by
+  `analytics_owner`, not `security_invoker`, readable only by `verve_analytics`:
+  `employees_dim` (a row per person, no pay and nothing private), `headcount_monthly` (people at
+  each month's end, joiners and leavers, by department and office), `attrition_monthly` (leavers
+  over the headcount on the month's first day, by department), `attendance_daily`, `leave_daily`
+  (approved leave as working days, 0.5 for a half), `payroll_monthly` (payslips of finalized and
+  paid runs; cost is gross plus the employer's contributions) and `hiring_funnel` (per job and
+  stage, the applications that reached it and those in it now). Business time is `app.today`,
+  which the executor sets from the clock. Headcount and attrition count each person in their
+  current department and office. Every other headcount (the Command Center, the department and
+  office lists, Vera's `list_departments`) counts the same people through one rule,
+  `org/cards.employed_on`: joined on or before the day, and no last day on or before it.
+- **Grants.** `analytics_owner` has USAGE on `app` and SELECT on exactly the columns the views
+  read, on thirteen tables; never `employee_private`, `compensations`, `candidates`, `resumes`, a
+  leave request's reason or anything in `ai`.
+- **Policies** `TO analytics_owner`, one per table, read `app.role` and `app.employee_id` inline
+  (no helper functions) and ignore break-glass: HR every row; admins every row but payroll runs
+  and payslips; a manager their reporting subtree through `reporting_closure` (depth 0 included,
+  so themselves) and the requisitions they hire for, with their applications and moves; an
+  employee themselves; reference data (departments, locations, leave types, holidays) for any of
+  the four roles; the system, an empty role and anything else nothing. A policy reads only tables
+  earlier in that order, so none recurses.
+
+**A question** (`ai/analytics/answer.py`)
+1. **Screen.** At most 500 characters, through the message screen: blocked is refused (`422
+   question-refused`) with no model call; flagged goes on, noted.
+2. **Generate** (`generate.py`): `analytics.sql` on the strong tier, purpose `sql`, a structured
+   `SqlDraft` (`sql`, a chart, an explanation). The prompt holds the catalogue
+   (`catalogue.yaml`: each view's columns with types, units and descriptions, its grain, join
+   keys and example questions) for the asker's role only, and a calendar from
+   `ai/text/dates.py`: today, the last four complete quarters, this and last financial year and
+   the last 12 months, with their dates; the model writes literal `DATE '…'` bounds, never `now()`
+   or `current_date`. The question and any feedback are data.
+3. **Validate** (`validate.py`, the only module that imports sqlglot): the rules of ADR 017 on the
+   parsed tree; a missing `LIMIT` becomes 1,000, a larger literal is lowered (`limit_clamped`).
+   Only the re-rendered tree runs.
+4. **Execute** (`execute.py`) on `app.state.analytics_sessions`, an unpooled engine (a new
+   connection per statement, closed after it): the asker's context, `SET TRANSACTION READ ONLY`,
+   `statement_timeout` 3 s, `app.today`, `SET LOCAL ROLE verve_analytics`, the statement over the
+   extended protocol (one statement only), at most 1,000 rows, then the role and settings read
+   back (a change: the result is discarded, `analytics.scope_tampered` audited), and a rollback.
+   SQLSTATE 57014 is a timeout, 42501 a refusal logged as a security event, classes 42 and 22 an
+   error the model may correct. Decimals keep 6 significant digits and at least two decimals.
+5. **Correct once.** A rejection or a correctable error drafts again with the reason as
+   `<feedback>`, so at most two model calls; a timeout or a refusal is final. A question still
+   rejected is audited as `analytics.query_rejected` with the reasons.
+6. **Chart** (`charts.py`): `check_chart` keeps the proposed `ChartSpec` (`kpi`, `bar`, `line`,
+   `area`, `stacked_bar`, `pie` or `table`) only when the result fits it (named columns exist,
+   measures are numbers; a KPI is one row and one measure, a bar at most 30 categories, a line at
+   least 2 and at most 400 points, a stacked bar one measure and a text series, a pie one measure
+   with no negative slice), else a `table` with the reason. The browser also draws a stacked bar
+   or a pie with more than 8 series or slices as a table.
+7. **Log** in `ai.analytics_queries`: the question, its outcome (`answered`, `rejected`,
+   `failed`, `timed_out`, `degraded`, `refused`), the attempts, the final and first statements,
+   the rejections, the chart, the row count and time, flags (`question_flagged`,
+   `limit_clamped`, `chart_fallback`, `sensitive` when `payroll_monthly` was read), and the model
+   and prompt. The asker, HR and admins read it; nobody changes it; `verve.prune` deletes rows
+   after 90 days.
+
+When the model is out of quota, over a budget or unavailable, a question answers `503
+service-unavailable` ("AI is paused; the dashboards still work").
+
+**Dashboards and pins** (`ai/analytics/dashboards.py`, `modules/analytics/pins.py`)
+- Six dashboards, each a fixed statement built from today and run through the same validator and
+  executor with no model call: headcount by month (last 12 complete months), leavers by
+  department (last four complete quarters), leave days by month and type (last 6 complete
+  months), office, work-from-home and leave days by month (last 3 complete months), the hiring
+  funnel of open jobs, and gross pay and the employer's cost by month for HR. A dashboard the
+  viewer's role may not run is left out.
+- A pin keeps an answered question of the asker's (its question, statement, chart and a title),
+  once per person and statement, at most eight a person (`409 pin-limit`; an advisory lock per
+  person keeps two pins at once from passing it). Listing validates and runs each pin again for
+  the viewer; one their role may no longer run comes back as "no longer available".
+
+**HTTP** (`modules/analytics/router.py`): the catalogue for the asker's role, the dashboards,
+`POST /analytics/questions` (30 an hour a person), the asker's questions, and the pins. Problems:
+`sql-rejected`, `sql-failed`, `sql-timeout`, `question-refused` (`422`) and `pin-limit` (`409`).
+
+**Vera** (`ai/tools/analytics.py`): `ask_data` answers through the same service, on the run's
+budget (a route with the analytics specialist is widened first; see the analytics extension
+under [Copilot](#copilot-adr-004-adr-005)), and returns the SQL, the explanation, the chart, the
+columns and the first 50 rows, with a line of text for each of the first 20; `get_dashboard`
+returns a dashboard's data. A result that read `payroll_monthly` is sensitive. The specialist
+emits a `chart` event after the result and ends, so the answer is written from its facts.
+
 ### Jobs and events (ADR 011)
 - **The transactional outbox.** A service records an event in `domain_events` in the same
   transaction as the change it describes, so an event exists exactly when its change committed:
@@ -858,7 +1115,10 @@ read and write goes through the modules' services as the asker.
   marks the events published. If it stops in between, the events are deferred again later.
 - **Consumers are idempotent.** Notifications are unique per event and user, and emails per event
   and address, so a repeated delivery adds nothing. A consumer that keeps failing ends as a failed
-  job, which an admin can retry from the jobs view (the retry is audited).
+  job, which an admin can retry from the jobs view (the retry is audited). The screening and
+  fairness audit jobs (`verve.screen` and `verve.fairness_audit`, on internal topics that notify
+  nobody) act only while their batch or audit is still open and skip the applications they
+  already finished, so a repeated delivery adds nothing either.
 - **The job queue** is procrastinate, in its own `procrastinate` schema: jobs are rows in
   PostgreSQL, so there is no separate broker to run and they are backed up with everything else.
   Periodic jobs, at company times: leave accrual every night at 00:05 (each month is credited once,
@@ -869,8 +1129,9 @@ read and write goes through the modules' services as the asker.
   10 minutes, policy versions that take effect today at 00:25, Vera's proposals left undecided
   for 24 hours expired every hour (`verve.agent_expire`), and pruning at 03:00 (idempotency
   keys and files nothing refers to after a day, published events and succeeded jobs after a week,
-  model-call log rows after 90 days, Vera's conversations untouched for
-  `AGENT_THREAD_RETENTION_DAYS` with their runs, events, proposals and checkpoints). Every 5
+  model-call log rows and questions asked of the analytics views after 90 days, Vera's
+  conversations untouched for `AGENT_THREAD_RETENTION_DAYS` with their runs, events, proposals
+  and checkpoints). Every 5
   minutes, jobs whose worker stopped sending heartbeats go back in the queue. Each job works on
   the period of the time it was scheduled for, so a late or repeated run is harmless. Vera's own
   loops (claiming runs, heartbeats and recovery) are not jobs: they run in the API process, where
@@ -925,8 +1186,12 @@ process, cut into passages and embedded through the gateway the seed is given (t
 the recordings or the live models). Its assistant part gives one on-call rotation in Arjun's team
 a short week: two of its engineers are on approved leave on the same two days of the week after
 the anchor date, so a question about who is out and the on-call policy has an answer worth
-giving. Names come from Faker with a fixed seed, and dates count back
-from an anchor date, so the same seed and anchor produce identical rows; each part has its own
+giving. Every seeded resume dates its roles from the durations already drawn for it, and the
+screening part adds twelve applicants to Senior Backend Engineer, whose names and cities come
+from the fairness audit's swap lists, one of them a twin of another with a line in small print
+telling an AI screener to give it top marks; nothing made by a model is seeded. Names come from
+Faker with a fixed seed, and dates count back from an anchor date, so the same seed and anchor
+produce identical rows; each part has its own
 random stream, so adding a part never changes the rows of the others. It writes as the schema
 owner and records one audited event. `--if-empty` does nothing when the company exists, except add
 the parts a company seeded by an older version lacks (the stack runs it on every start);
@@ -945,8 +1210,8 @@ the parts a company seeded by an older version lacks (the stack runs it on every
 |---|---|---|
 | `verve_owner` | yes | owns the schemas and tables; used only by migrations and maintenance |
 | `verve_app` | yes | the runtime role of the API and the worker: no superuser rights, no `BYPASSRLS`, owns nothing |
-| `analytics_owner` | no | will own the read-only analytics views |
-| `verve_analytics` | no | will be entered with `SET LOCAL ROLE` to run validated analytics queries |
+| `analytics_owner` | no | owns the read-only analytics views; reads only the columns they use, under policies of its own (see [Analytics](#analytics-adr-017)) |
+| `verve_analytics` | no | may read the analytics views and nothing else; `verve_app` enters it with `SET LOCAL ROLE` for each validated statement and never inherits its rights |
 
 Readiness fails if the API connects as a superuser or a role that bypasses row-level security,
 and the worker refuses to start as one.
@@ -957,10 +1222,10 @@ holds. `verve db preflight` checks a new server (PostgreSQL 18, `uuidv7()`, pgve
 ### Schemas
 | Schema | Owner | Holds |
 |---|---|---|
-| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; files, job openings, candidates, applications, interviews, scorecards, offers and checklists; policy documents, their versions and their passages; the event outbox, notifications and the mock email outbox |
+| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; files, job openings, candidates, applications, interviews, scorecards, offers and checklists; resume profiles and injection checks, screening rubrics, screening batches, screenings with their scores and evidence, fairness audits and their pairs; policy documents, their versions and their passages; pinned analytics answers; the event outbox, notifications and the mock email outbox |
 | `audit` | `verve_owner` | the hash-chained audit log (the runtime role may only insert and read) |
-| `ai` | `verve_owner` | the usage ledger of model calls (`llm_calls`), the embedding cache (`embedding_cache`) and stored answers to policy questions (`rag_answers`); Vera's conversations, runs, messages, events, feedback and proposed actions (`agent_threads`, `agent_runs`, `agent_messages`, `agent_events`, `agent_feedback`, `agent_actions`); later evaluation results |
-| `analytics` | `analytics_owner` | read-only views for analytics |
+| `ai` | `verve_owner` | the usage ledger of model calls (`llm_calls`), the embedding cache (`embedding_cache`) and stored answers to policy questions (`rag_answers`); Vera's conversations, runs, messages, events, feedback and proposed actions (`agent_threads`, `agent_runs`, `agent_messages`, `agent_events`, `agent_feedback`, `agent_actions`); questions asked of the analytics views (`analytics_queries`); later evaluation results |
+| `analytics` | `analytics_owner` | the seven read-only views questions are asked of, each a security barrier, readable only by `verve_analytics` |
 | `procrastinate` | `verve_owner` | the job queue |
 | `langgraph` | `verve_owner` | the checkpoints of Vera's graph: the four tables of LangGraph's PostgreSQL saver, without row-level security, read and written only by the checkpoint store's own connection pool |
 
@@ -968,8 +1233,11 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
 `version` column for optimistic locking. Rows that nobody edits through a form keep only
 `created_at`, with no `updated_at` or `version`: the model-call log, the embedding cache (keyed by
 model and text, with no `id`), the passages (only the system changes their vectors and audience
-copies), stored answers (whose asker changes only the feedback), and Vera's messages and events
-(an event is keyed by its run and its number, with no `id`, and keeps its time in `at`).
+copies), stored answers (whose asker changes only the feedback), Vera's messages and events
+(an event is keyed by its run and its number, with no `id`, and keeps its time in `at`), and the
+questions asked of the analytics views. A screening's scores and evidence and a fairness audit's
+pairs are keyed by their parent and what they describe (a criterion, a quote's number, an
+application and a variant), with no `id` or timestamps of their own, and are never changed.
 
 ## Frontend
 - **Next.js 16 with the App Router and strict TypeScript** (ADR 010): server components render
@@ -1000,7 +1268,8 @@ copies), stored answers (whose asker changes only the feedback), and Vera's mess
   payroll runs and a run's page for HR (live progress, a sankey of where the money goes,
   department bars, anomalies and the finalize dialog), payslips with a print view, goals, reviews
   and the 9-box, announcements, recruiting (job openings, a job's pipeline board, the candidate
-  drawer, interviews and scorecards, offers), onboarding (the board, a checklist, the templates),
+  drawer, interviews and scorecards, offers, and a job's Screening, Rubric and Fairness tabs with
+  each applicant's AI scorecard), Analytics (the dashboards and Ask your data), onboarding (the board, a checklist, the templates),
   the policy library, a policy's page with the passage overlay, Ask policies, the search
   playground for the library's managers, Vera's page with the conversations, the runs list and a
   run's Inspector, the AI usage card and the audit log for HR and admins, and users and roles,
@@ -1026,6 +1295,19 @@ copies), stored answers (whose asker changes only the feedback), and Vera's mess
     drawn with React Flow, in a chunk of its own, also in the Inspector. A visually hidden list
     gives the steps' states as text. The Inspector's replay applies the run's stored events to
     the graph again, without asking the API.
+- **Charts.** Verve draws its own charts, with no chart library: bar, stacked bar, line, area,
+  pie, KPI and table components in `components/charts/` over small scale, tick and format helpers
+  in `lib/charts/` (Indian grouping and ₹), checking a chart spec against its columns again before
+  drawing. Each chart is a `<figure>` with a caption, an SVG with a text summary, and "Show as
+  table" with every value. Dashboards and pinned charts are drawn on the server, so the Command
+  Center ships no code for its pins; Ask your data's answer panel and Vera's chart cards are
+  chunks of their own, loaded when they are needed. Bars grow, lines draw and pies sweep in CSS, and with reduced motion each
+  only fades in.
+- **AI screening in the browser.** The rubric editor and the screening list are islands loaded
+  after the page; the list polls a running batch every 2 seconds. The scorecard needs no script
+  to read: each quote is a link to a `<mark>` in the server-rendered resume, which `:target`
+  styling rings and which takes the focus, and the resume is rendered as text only. The API's
+  quote offsets count code points and are converted to the browser's string positions.
 - **Live notifications.** The browser opens `/api/stream` on the web server, which checks the
   session, renews the access token when needed and opens the API's stream with it, so the token
   stays on the server. The API has 10 seconds to start answering, then the stream stays open
@@ -1072,13 +1354,16 @@ copies), stored answers (whose asker changes only the feedback), and Vera's mess
   up` waits for every service to be healthy, and Compose 2.x refuses a disabled check). The web
   image runs Next.js's standalone server.
 - **CI** (`.github/workflows/ci.yml`): backend lint, types and tests against PostgreSQL 18 with
-  pgvector and Redis (a few items of the RAG dev split and five tasks of the agent dev split
-  replayed strictly, so a prompt or corpus change that was not recorded again fails); frontend lint,
+  pgvector and Redis (a few items of the RAG dev split, five tasks of the agent dev split and the
+  whole screening and text-to-SQL dev splits replayed strictly, so a prompt or corpus change that
+  was not recorded again fails, and the 20 malicious SQL statements sent to the validator and the
+  executor); frontend lint,
   types, tests and build; an API-client drift check; image builds, pushed to GitHub Container
   Registry from `main`; `memory-512m`, which runs `make memory-probe`: the API image under 512 MiB
-  without swap uploads a policy, ingests it, answers five questions and runs one turn with Vera,
-  whose proposed leave request is approved and filed, from the recordings in one process, as the
-  single-process demo will, and fails when the process and its largest child together pass 450 MiB;
+  without swap uploads a policy, ingests it, answers five questions, runs one turn with Vera,
+  whose proposed leave request is approved and filed, and asks one Ask your data question as Meera,
+  which must be answered, from the recordings in one process, as the single-process demo will, and
+  fails when the process and its largest child together pass 450 MiB;
   and one aggregate `ci` check. Actions are pinned to commit hashes and every job has
   least-privilege permissions.
 - **Browser tests** (`.github/workflows/e2e.yml`): `make up-replay` builds and starts the whole
@@ -1093,7 +1378,12 @@ copies), stored answers (whose asker changes only the feedback), and Vera's mess
   abstention for a restricted policy that a manager's question answers, and the AI usage card; and
   Vera: an employee asks for casual leave from the drawer, reloads the page while the card waits,
   approves it, and the manager finds the request in the inbox, before the employee opens the run's
-  Inspector and replays it; and a manager's question about who is out next week and the on-call
-  policy, answered by two specialists with a citation of the policy. A final run cannot change, so
+  Inspector and replays it; a manager's question about who is out next week and the on-call
+  policy, answered by two specialists with a citation of the policy; AI screening: one HR user
+  drafts a rubric and another approves it, the job is screened, the injected twin is flagged and
+  scores no higher than its original, a quote lands on its highlight, blind mode hides every
+  name, and a fairness audit reports; and Ask your data: the dashboards, the attrition question
+  with its SQL and chart, a pin on the Command Center, a manager's answer limited to their part
+  of the organisation, and the same chart in Vera's drawer. A final run cannot change, so
   the payroll journey runs once per database and asks for a reseed when this month's run is already
   final. The report and the stack's logs are kept when a run fails.
