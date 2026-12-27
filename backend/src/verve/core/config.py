@@ -15,7 +15,10 @@ The API, the worker and the maintenance commands also read `LlmSettings`: how th
 reaches its models (the seed embeds the policy documents through it). The API also reads
 `AgentSettings`: how many assistant runs it executes at once, for how long, and the faults
 injected into them in development. The API and the worker read `GuardSettings`: the score at
-which the guard model's verdict flags a resume as holding instructions aimed at an AI.
+which the guard model's verdict flags a resume as holding instructions aimed at an AI. The API
+also reads `McpSettings`: whether its MCP server is on, the public addresses of the API and the
+web app, and the hosts and origins an MCP request may name. The API, the worker and the
+evaluations read `TracingSettings`: the folder their spans are written to, if any.
 
 Every process refuses to start while the graph library's tracing is switched on
 (`LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and their older spellings), so no trace of a run
@@ -29,15 +32,18 @@ count as unset so that a copy of `.env.example` falls back to the defaults.
 
 import datetime as dt
 import os
+import re
 from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Final, Self, cast
+from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 from fastapi import Depends, Request
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     DirectoryPath,
     Field,
     SecretStr,
@@ -145,6 +151,27 @@ DEFAULT_GUARD_FLAG_THRESHOLD: Final = 0.5
 GUARD_THRESHOLD_DECIMALS: Final = 2
 GUARD_THRESHOLD_PRECISION_MESSAGE: Final = "must have at most two decimals, such as 0.5 or 0.75"
 
+# The API's and the web app's addresses as the local stack publishes them.
+DEFAULT_PUBLIC_API_URL: Final = "http://localhost:8000"
+DEFAULT_PUBLIC_WEB_URL: Final = "http://localhost:3000"
+# The hosts an MCP request may name besides the public API URL's own.
+DEFAULT_MCP_ALLOWED_HOSTS: Final = ("localhost:8000", "127.0.0.1:8000")
+PUBLIC_URL_SCHEMES: Final = frozenset({"http", "https"})
+# `host[:port]`, lower case: a DNS name, an IPv4 address or a bracketed IPv6 address.
+HOST_PATTERN: Final = re.compile(
+    r"(?:\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)"
+    r"(?::[0-9]{1,5})?"
+)
+PUBLIC_URL_MESSAGE: Final = (
+    "must be an http or https address with a host and nothing after it but an optional path, "
+    "without a trailing slash, such as http://localhost:8000"
+)
+HOST_MESSAGE: Final = "must list host or host:port entries separated by commas, such as {example}"
+ORIGIN_MESSAGE: Final = (
+    "must list origins separated by commas, each a scheme, a host and an optional port with "
+    "nothing after them, such as https://editor.example.com"
+)
+
 # HMAC keys shorter than the SHA-256 output weaken the signature they protect.
 MIN_SECRET_LENGTH: Final = 32
 ACCESS_TOKEN_TTL: Final = timedelta(minutes=15)
@@ -182,6 +209,51 @@ def _require_long_secret(value: SecretStr) -> SecretStr:
     return value
 
 
+def comma_list(value: object) -> object:
+    """Split a comma-separated setting into its trimmed, non-empty items; other values pass."""
+    if isinstance(value, str):
+        return tuple(item.strip() for item in value.split(",") if item.strip())
+    return value
+
+
+def _require_public_url(value: str) -> str:
+    parts = urlsplit(value)
+    if (
+        parts.scheme not in PUBLIC_URL_SCHEMES
+        or not parts.hostname
+        or parts.username is not None
+        or parts.query
+        or parts.fragment
+        or value.endswith("/")
+    ):
+        raise ValueError(PUBLIC_URL_MESSAGE)
+    return value
+
+
+def _require_hosts(value: tuple[str, ...]) -> tuple[str, ...]:
+    hosts = tuple(host.lower() for host in value)
+    if not all(HOST_PATTERN.fullmatch(host) for host in hosts):
+        raise ValueError(HOST_MESSAGE.format(example=",".join(DEFAULT_MCP_ALLOWED_HOSTS)))
+    return hosts
+
+
+def _require_origins(value: tuple[str, ...]) -> tuple[str, ...]:
+    origins = tuple(origin.lower() for origin in value)
+    for origin in origins:
+        scheme, separator, host = origin.partition("://")
+        if scheme not in PUBLIC_URL_SCHEMES or not separator or not HOST_PATTERN.fullmatch(host):
+            raise ValueError(ORIGIN_MESSAGE)
+    return origins
+
+
+def public_host(url: str) -> str:
+    """Return the `host[:port]` of a public URL, in lower case, as a client's `Host` names it."""
+    return urlsplit(url).netloc.lower()
+
+
+PublicUrl = Annotated[str, AfterValidator(_require_public_url)]
+HostList = Annotated[tuple[str, ...], NoDecode, BeforeValidator(comma_list)]
+OriginList = Annotated[tuple[str, ...], NoDecode, BeforeValidator(comma_list)]
 PostgresUrl = Annotated[SecretStr, AfterValidator(_require_postgres_url)]
 RedisUrl = Annotated[SecretStr, AfterValidator(_require_redis_url)]
 LongSecret = Annotated[SecretStr, AfterValidator(_require_long_secret)]
@@ -391,11 +463,69 @@ class GuardSettings(CommonSettings):
         return value
 
 
-class Settings(LlmSettings, AgentSettings, PayrollRulesSettings, GuardSettings):
+class TracingSettings(CommonSettings):
+    """Where a process writes its spans (a run, a node, a tool call, a model call, a request).
+
+    Attributes:
+        trace_dir: The folder the spans go to, as JSON lines; created when missing. Unset means
+            no tracing at all: the tracing library is not even loaded.
+    """
+
+    trace_dir: Path | None = None
+
+
+class McpSettings(CommonSettings):
+    """How the API serves MCP clients, such as an editor's agent holding a personal access token.
+
+    Attributes:
+        mcp_enabled: Whether `/mcp` and its metadata routes are served; off, they answer 404.
+        public_api_url: The API's address as clients reach it, without a trailing slash; the MCP
+            URL is this address followed by `/mcp`.
+        public_web_url: The web app's address as people reach it, without a trailing slash; the
+            links in MCP results point there.
+        mcp_allowed_hosts: The `host[:port]` values an MCP request's `Host` may name (others get
+            421). The public API URL's own host is always added to the list given.
+        mcp_allowed_origins: The origins an MCP request's `Origin` may name; empty, the default,
+            refuses every request that carries one (editors send none, and the web app never
+            calls `/mcp`).
+    """
+
+    mcp_enabled: bool = True
+    # Declared before the hosts: their validator reads it.
+    public_api_url: PublicUrl = DEFAULT_PUBLIC_API_URL
+    public_web_url: PublicUrl = DEFAULT_PUBLIC_WEB_URL
+    # Checked even when left unset, so the public API URL's host joins the default list too.
+    mcp_allowed_hosts: HostList = Field(default=DEFAULT_MCP_ALLOWED_HOSTS, validate_default=True)
+    mcp_allowed_origins: OriginList = ()
+
+    @field_validator("mcp_allowed_hosts", mode="after")
+    @classmethod
+    def _add_the_public_host(cls, value: tuple[str, ...], info: ValidationInfo) -> tuple[str, ...]:
+        hosts = _require_hosts(value)
+        url = info.data.get("public_api_url")
+        # An invalid public URL is reported on its own field; it adds nothing here.
+        extra = (public_host(url),) if isinstance(url, str) else ()
+        return tuple(dict.fromkeys(hosts + extra))
+
+    @field_validator("mcp_allowed_origins", mode="after")
+    @classmethod
+    def _check_origins(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return _require_origins(value)
+
+    @property
+    def mcp_url(self) -> str:
+        """The address MCP clients connect to: the public API URL followed by `/mcp`."""
+        return f"{self.public_api_url}/mcp"
+
+
+class Settings(
+    LlmSettings, AgentSettings, PayrollRulesSettings, GuardSettings, McpSettings, TracingSettings
+):
     """Settings of the API process.
 
     It also reads the AI gateway's settings (see `LlmSettings`), the assistant's (see
-    `AgentSettings`) and the guard's threshold (see `GuardSettings`).
+    `AgentSettings`), the guard's threshold (see `GuardSettings`), the MCP server's (see
+    `McpSettings`) and the tracing folder (see `TracingSettings`).
 
     Attributes:
         app_commit: Short git commit of the build, shown by `/api/v1/meta`.
@@ -419,6 +549,12 @@ class Settings(LlmSettings, AgentSettings, PayrollRulesSettings, GuardSettings):
         agent_active_seconds: A run's active time limit (see `AgentSettings`).
         agent_faults: Faults injected into runs (see `AgentSettings`).
         guard_flag_threshold: The guard score that flags a resume (see `GuardSettings`).
+        mcp_enabled: Whether the MCP server is on (see `McpSettings`).
+        public_api_url: The API's public address (see `McpSettings`).
+        public_web_url: The web app's public address (see `McpSettings`).
+        mcp_allowed_hosts: The hosts an MCP request may name (see `McpSettings`).
+        mcp_allowed_origins: The origins an MCP request may name (see `McpSettings`).
+        trace_dir: The folder spans are written to (see `TracingSettings`).
     """
 
     app_commit: str = "unknown"
@@ -481,11 +617,12 @@ class Settings(LlmSettings, AgentSettings, PayrollRulesSettings, GuardSettings):
         return self
 
 
-class WorkerSettings(LlmSettings, PayrollRulesSettings, GuardSettings):
+class WorkerSettings(LlmSettings, PayrollRulesSettings, GuardSettings, TracingSettings):
     """Settings of `verve worker`: the job queue's worker and the outbox relay in one process.
 
     It also reads the AI gateway's settings (see `LlmSettings`), for the jobs that embed, parse
-    and screen, and the guard's threshold (see `GuardSettings`), for the screening job.
+    and screen, the guard's threshold (see `GuardSettings`), for the screening job, and the
+    tracing folder (see `TracingSettings`).
 
     Attributes:
         database_url: The app role's database URL, for the services the jobs call.
@@ -499,6 +636,7 @@ class WorkerSettings(LlmSettings, PayrollRulesSettings, GuardSettings):
             (what its executed actions created stays).
         payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
         guard_flag_threshold: The guard score that flags a resume (see `GuardSettings`).
+        trace_dir: The folder spans are written to (see `TracingSettings`).
     """
 
     database_url: PostgresUrl

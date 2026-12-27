@@ -15,6 +15,12 @@ builds the copilot (unless one was handed to `create_app`), marks the runs a pre
 behind as interrupted, and only then starts the supervisor that claims queued runs; on shutdown it
 stops the supervisor, finishing nothing, so a run still in flight is recovered later.
 
+The MCP server's endpoint (`/mcp`) and its metadata are mounted without the API's prefix and
+left out of the OpenAPI schema. FastAPI's own telemetry stays off: it would record request
+attributes, query strings included, on whatever tracer provider is global. Verve's tracing
+(`verve.ai.tracing`) is configured by the lifespan before the gateway, never installed as the
+global provider, and shut down last.
+
 Background jobs run in a separate process, `verve worker`; the API only records events.
 """
 
@@ -30,6 +36,7 @@ from typing import Any, Final
 import structlog
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
+from fastapi.telemetry import TelemetryConfig
 from pydantic import SecretStr
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -37,8 +44,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from verve import __version__
 from verve.ai.copilot import runs
 from verve.ai.copilot.router import router as copilot_router
+from verve.ai.guardrails.router import router as guardrail_events_router
 from verve.ai.llm import Gateway, gateway_from_settings
 from verve.ai.llm.router import router as ai_usage_router
+from verve.ai.tracing import configure_tracing
 from verve.core.broker import broker_for
 from verve.core.clock import Clock, SystemClock, clock_from_settings
 from verve.core.config import ANALYTICS_STATEMENT_TIMEOUT_MS, Settings
@@ -56,6 +65,9 @@ from verve.core.payroll_rules import load_payroll_rules
 from verve.core.ratelimit import LoginLimiter, RateLimiter, limiter_clock
 from verve.core.redis import RedisConnector
 from verve.core.security import PasswordHasher
+from verve.mcp.confirm import McpExecutor
+from verve.mcp.router import MCP_PATH, mcp_router
+from verve.mcp.router import api_router as mcp_api_router
 from verve.modules.admin.router import router as jobs_admin_router
 from verve.modules.analytics.router import router as analytics_router
 from verve.modules.approvals.router import router as approvals_router
@@ -65,6 +77,7 @@ from verve.modules.dashboard.router import router as dashboard_router
 from verve.modules.files.limits import UPLOAD_BODY_LIMIT
 from verve.modules.identity.admin_router import router as admin_router
 from verve.modules.identity.router import router as auth_router
+from verve.modules.identity.tokens_router import router as tokens_router
 from verve.modules.knowledge.ask_router import router as policy_answers_router
 from verve.modules.knowledge.router import router as knowledge_router
 from verve.modules.leave.router import availability_router
@@ -135,6 +148,9 @@ API_ROUTERS: Final = (
     ai_usage_router,
     analytics_router,
     copilot_router,
+    tokens_router,
+    mcp_api_router,
+    guardrail_events_router,
 )
 # The routes that take a file (multipart), so a larger body; every other route takes 1 MiB. A
 # name counts once a route has it.
@@ -147,6 +163,14 @@ UPLOAD_ROUTES: Final = frozenset(
         "upload_document_version",
     }
 )
+
+# FastAPI's native telemetry, all of it off and never configured from the environment.
+NATIVE_TELEMETRY_OFF: Final[TelemetryConfig] = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "auto_configure": False,
+}
 
 log = structlog.get_logger(__name__)
 
@@ -201,6 +225,7 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
         redoc_url=None,
         openapi_url="/openapi.json" if settings.docs_enabled else None,
         generate_unique_id_function=_operation_id,
+        telemetry=NATIVE_TELEMETRY_OFF,
     )
     app.state.settings = settings
     app.state.clock = clock
@@ -217,6 +242,9 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
         secrets.token_urlsafe(EPHEMERAL_SECRET_BYTES)
     )
     app.state.password_hasher = PasswordHasher()
+    # The approvals inbox reaches MCP execution through this, without importing the MCP server.
+    app.state.mcp = McpExecutor(app.state)
+    app.state.tracing = None
     limits_clock = limiter_clock(settings.app_profile, clock)
     app.state.login_limiter = LoginLimiter.for_redis(RedisConnector(None), limits_clock)
     app.state.rate_limiter = RateLimiter.for_redis(RedisConnector(None), limits_clock)
@@ -224,10 +252,16 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
     # Starlette runs the last-added middleware first: security headers wrap everything,
     # including the 500 response the request context middleware may send, and the body limit
     # runs inside both, so its 413 carries the request id and the headers too.
-    app.add_middleware(BodyLimitMiddleware, default=DEFAULT_BODY_LIMIT, routes=upload_limits())
+    app.add_middleware(
+        BodyLimitMiddleware,
+        default=DEFAULT_BODY_LIMIT,
+        routes=upload_limits(),
+        jsonrpc_paths=(MCP_PATH,),
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hsts_enabled)
     app.include_router(health_router)
+    app.include_router(mcp_router)
     for router in API_ROUTERS:
         app.include_router(router, prefix=API_PREFIX)
     return app
@@ -269,7 +303,7 @@ def client_openapi(app: FastAPI) -> dict[str, Any]:
 
 
 @asynccontextmanager
-async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - each part in order
     settings: Settings = app.state.settings
     # Fail at startup, not at the first probe, if the image lacks the migration files.
     head = head_revision()
@@ -307,6 +341,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         redis_url=redis_url, database_url=direct_url.get_secret_value() if direct_url else None
     )
     app.state.stream_lifetime = STREAM_LIFETIME
+    # Before the gateway, so its model calls are traced; `None` without TRACE_DIR.
+    tracing = configure_tracing(settings, "verve-api")
+    app.state.tracing = tracing
     injected: Gateway | None = app.state.injected_gateway
     gateway = injected or gateway_from_settings(
         settings, sessions=app.state.sessions, redis=app.state.redis
@@ -354,6 +391,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             await analytics_engine.dispose()
         if engine is not None:
             await engine.dispose()
+        # Last, so the spans of everything above are exported.
+        if tracing is not None:
+            tracing.shutdown()
 
 
 def _analytics_sessions(app: FastAPI, settings: Settings) -> AsyncEngine | None:

@@ -1,4 +1,8 @@
-"""The request body limit: a body over its route's limit is refused before anything reads it."""
+"""The request body limit: a body over its route's limit is refused before anything reads it.
+
+A JSON-RPC path (the MCP endpoint) is refused with a JSON-RPC error; every other path with a
+problem.
+"""
 
 import json
 from collections.abc import AsyncIterator, Sequence
@@ -27,6 +31,13 @@ UPLOAD_LIMIT: Final = 16
 # A route with a limit of its own, as an upload route has.
 UPLOAD: Final = ("PUT", "/api/v1/uploads/{upload_id}")
 NOTES: Final = "/api/v1/notes"
+RPC: Final = "/mcp"
+# The refusal a JSON-RPC client reads, at the application's limit of 1 MiB.
+RPC_REFUSAL: Final = {
+    "jsonrpc": "2.0",
+    "id": None,
+    "error": {"code": -32600, "message": "The request body is larger than 1 MiB."},
+}
 
 
 @dataclass
@@ -61,6 +72,7 @@ async def send_through(
     *,
     default: int = LIMIT,
     complete: bool = True,
+    jsonrpc_paths: Sequence[str] = (),
 ) -> Exchange:
     """Send a body in `chunks` through the limit to a route that reads all of it.
 
@@ -104,7 +116,9 @@ async def send_through(
             (name.encode("latin-1"), value.encode("latin-1")) for name, value in headers.items()
         ],
     }
-    limited = BodyLimitMiddleware(route, default=default, routes={UPLOAD: UPLOAD_LIMIT})
+    limited = BodyLimitMiddleware(
+        route, default=default, routes={UPLOAD: UPLOAD_LIMIT}, jsonrpc_paths=jsonrpc_paths
+    )
     await limited(scope, receive, send)
     return exchange
 
@@ -215,6 +229,52 @@ async def test_the_refusal_names_the_routes_limit() -> None:
     )
 
 
+async def test_a_declared_size_over_the_limit_on_a_json_rpc_path_is_a_json_rpc_error() -> None:
+    exchange = await send_through(
+        "POST", RPC, [b""], {"content-length": str(MIB + 1)}, default=MIB, jsonrpc_paths=[RPC]
+    )
+
+    assert exchange.status == HTTPStatus.CONTENT_TOO_LARGE
+    assert exchange.headers["content-type"] == "application/json"
+    assert json.loads(exchange.body) == RPC_REFUSAL
+    assert exchange.routed == []
+    assert exchange.receives == 0
+
+
+async def test_a_streamed_body_over_the_limit_on_a_json_rpc_path_is_a_json_rpc_error() -> None:
+    chunks = [b"x" * MIB, b"x", b"x"]
+
+    exchange = await send_through(
+        "POST", RPC, chunks, {"transfer-encoding": "chunked"}, default=MIB, jsonrpc_paths=[RPC]
+    )
+
+    assert exchange.status == HTTPStatus.CONTENT_TOO_LARGE
+    assert exchange.headers["content-type"] == "application/json"
+    assert json.loads(exchange.body) == RPC_REFUSAL
+    assert exchange.routed == []
+    assert exchange.receives == 2
+
+
+@pytest.mark.parametrize("headers", [{"content-length": "9"}, {"transfer-encoding": "chunked"}])
+async def test_other_paths_keep_the_problem_beside_a_json_rpc_path(
+    headers: dict[str, str],
+) -> None:
+    exchange = await send_through("POST", NOTES, [b"x" * 9], headers, jsonrpc_paths=[RPC])
+
+    assert exchange.status == HTTPStatus.CONTENT_TOO_LARGE
+    assert exchange.problem()["type"] == "urn:verve:problem:payload-too-large"
+    assert exchange.routed == []
+
+
+async def test_a_json_rpc_body_within_the_limit_reaches_the_route() -> None:
+    exchange = await send_through(
+        "POST", RPC, [b"x" * 8], {"content-length": "8"}, jsonrpc_paths=[RPC]
+    )
+
+    assert exchange.status == HTTPStatus.OK
+    assert exchange.routed == [b"x" * 8]
+
+
 async def test_other_connection_types_pass_through() -> None:
     seen: list[str] = []
 
@@ -291,6 +351,22 @@ async def test_the_api_refuses_a_larger_streamed_body(
     assert response.status_code == HTTPStatus.CONTENT_TOO_LARGE
     assert response.json()["type"] == "urn:verve:problem:payload-too-large"
     assert notes == []
+
+
+async def test_the_api_refuses_a_larger_body_on_the_mcp_endpoint_as_json_rpc(
+    client: httpx.AsyncClient,
+) -> None:
+    async def chunks() -> AsyncIterator[bytes]:
+        yield b"x" * MIB
+        yield b"x"
+
+    declared = await client.post(RPC, content=b"x" * (MIB + 1))
+    streamed = await client.post(RPC, content=chunks())
+
+    for response in (declared, streamed):
+        assert response.status_code == HTTPStatus.CONTENT_TOO_LARGE
+        assert response.headers["content-type"] == "application/json"
+        assert response.json() == RPC_REFUSAL
 
 
 def test_the_upload_routes_take_six_mebibytes_and_every_other_route_one(

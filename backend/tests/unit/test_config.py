@@ -36,10 +36,12 @@ from verve.core.config import (
     LlmMode,
     LlmSettings,
     MaintenanceSettings,
+    McpSettings,
     OwnerSettings,
     PayrollRulesSettings,
     RecordSource,
     Settings,
+    TracingSettings,
     WorkerSettings,
     read_secret,
     url_scheme,
@@ -58,6 +60,8 @@ SETTINGS_CLASSES = (
     AdminSettings,
     PayrollRulesSettings,
     GuardSettings,
+    McpSettings,
+    TracingSettings,
 )
 
 
@@ -129,6 +133,13 @@ def test_defaults() -> None:
     assert settings.langsmith_tracing is None
     assert settings.langchain_tracing_v2 is None
     assert settings.guard_flag_threshold == DEFAULT_GUARD_FLAG_THRESHOLD == 0.5
+    assert settings.mcp_enabled
+    assert settings.public_api_url == "http://localhost:8000"
+    assert settings.public_web_url == "http://localhost:3000"
+    assert settings.mcp_url == "http://localhost:8000/mcp"
+    assert settings.mcp_allowed_hosts == ("localhost:8000", "127.0.0.1:8000")
+    assert settings.mcp_allowed_origins == ()
+    assert settings.trace_dir is None
 
 
 @pytest.mark.parametrize("settings_class", SETTINGS_CLASSES)
@@ -748,3 +759,73 @@ def test_read_secret_treats_unset_and_empty_as_missing(
 
     assert read_secret("EMPTY_PROBE_URL") is None
     assert read_secret("UNSET_PROBE_URL") is None
+
+
+def test_the_public_api_urls_host_is_always_an_allowed_mcp_host() -> None:
+    hosted = Settings(_env_file=None, public_api_url="https://Verve.example.com")
+    local = Settings(_env_file=None, public_api_url="http://LOCALHOST:8000")
+
+    assert hosted.mcp_allowed_hosts == ("localhost:8000", "127.0.0.1:8000", "verve.example.com")
+    assert hosted.mcp_url == "https://Verve.example.com/mcp"
+    assert local.mcp_allowed_hosts == ("localhost:8000", "127.0.0.1:8000")
+
+
+def test_mcp_hosts_and_origins_are_comma_lists_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MCP_ENABLED", "false")
+    monkeypatch.setenv("PUBLIC_API_URL", "https://hr.example.com/verve")
+    monkeypatch.setenv("PUBLIC_WEB_URL", "https://app.example.com")
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", " API.example.com:8443 ,, [::1]:8000")
+    monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "https://Editor.example.com, http://127.0.0.1:5173")
+
+    settings = Settings(_env_file=None)
+
+    assert not settings.mcp_enabled
+    assert settings.mcp_url == "https://hr.example.com/verve/mcp"
+    assert settings.public_web_url == "https://app.example.com"
+    assert settings.mcp_allowed_hosts == ("api.example.com:8443", "[::1]:8000", "hr.example.com")
+    assert settings.mcp_allowed_origins == ("https://editor.example.com", "http://127.0.0.1:5173")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8000/",
+        "localhost:8000",
+        "ftp://files.example.com",
+        "https://user@verve.example.com",
+        "https://verve.example.com?mode=demo",
+        "https://verve.example.com#mcp",
+        "https://",
+    ],
+)
+@pytest.mark.parametrize("field", ["public_api_url", "public_web_url"])
+def test_a_public_url_must_be_a_bare_http_address(field: str, url: str) -> None:
+    with pytest.raises(ValidationError, match="without a trailing slash"):
+        McpSettings(_env_file=None, **{field: url})
+
+
+@pytest.mark.parametrize("hosts", ["http://localhost:8000", "local host", "localhost:8000/mcp"])
+def test_an_allowed_host_is_a_host_and_an_optional_port(hosts: str) -> None:
+    with pytest.raises(ValidationError, match="host or host:port"):
+        McpSettings(_env_file=None, mcp_allowed_hosts=hosts)
+
+
+@pytest.mark.parametrize(
+    "origins", ["editor.example.com", "https://editor.example.com/", "ws://editor.example.com"]
+)
+def test_an_allowed_origin_is_a_scheme_a_host_and_an_optional_port(origins: str) -> None:
+    with pytest.raises(ValidationError, match="must list origins"):
+        McpSettings(_env_file=None, mcp_allowed_origins=origins)
+
+
+def test_the_api_and_the_worker_read_the_trace_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("TRACE_DIR", str(tmp_path))
+    worker = WorkerSettings(_env_file=None, database_url=postgres_url(), app_profile=AppProfile.DEV)
+
+    assert Settings(_env_file=None).trace_dir == tmp_path
+    assert worker.trace_dir == tmp_path
+    assert TracingSettings(_env_file=None).trace_dir == tmp_path

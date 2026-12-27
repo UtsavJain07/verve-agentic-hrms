@@ -8,7 +8,7 @@ carries the request id and the security headers.
 `SecurityHeadersMiddleware` adds the headers every API response should carry.
 
 `BodyLimitMiddleware` refuses a request body over its route's limit with 413 `payload-too-large`
-before anything parses it.
+before anything parses it (the MCP endpoint gets the same refusal as a JSON-RPC error).
 """
 
 import logging
@@ -16,13 +16,14 @@ import re
 import time
 import uuid
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from http import HTTPStatus
 from typing import Final
 
 import structlog
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 from starlette.routing import compile_path
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -52,6 +53,8 @@ STRICT_TRANSPORT_SECURITY: Final = "max-age=31536000; includeSubDomains"
 MIB: Final = 1024 * 1024
 # Every route takes at most this much; the routes that take a file are given more.
 DEFAULT_BODY_LIMIT: Final = MIB
+# JSON-RPC's code for a request the server will not read.
+JSONRPC_INVALID_REQUEST: Final = -32600
 
 access_log = structlog.get_logger("verve.access")
 
@@ -152,11 +155,21 @@ class BodyLimitMiddleware:
         default: The largest body, in bytes, of a route not named in `routes`.
         routes: Routes with a limit of their own: (method, path template) to the limit in
             bytes, such as `{("PUT", "/api/v1/recruiting/applications/{id}/resume"): 6 * MIB}`.
+        jsonrpc_paths: Paths that speak JSON-RPC (the MCP endpoint), refused with a JSON-RPC
+            error (-32600) rather than a problem.
     """
 
-    def __init__(self, app: ASGIApp, *, default: int, routes: Mapping[tuple[str, str], int]):
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        default: int,
+        routes: Mapping[tuple[str, str], int],
+        jsonrpc_paths: Collection[str] = (),
+    ):
         self.app = app
         self._default = default
+        self._jsonrpc_paths = frozenset(jsonrpc_paths)
         self._routes = [
             (method, compile_path(path)[0], limit) for (method, path), limit in routes.items()
         ]
@@ -171,7 +184,7 @@ class BodyLimitMiddleware:
         declared = headers.get("content-length", "")
         if "transfer-encoding" not in headers and declared.isascii() and declared.isdigit():
             if int(declared) > limit:
-                await _refuse(scope, receive, send, limit)
+                await self._refuse(scope, receive, send, limit)
             else:
                 await self.app(scope, receive, send)
             return
@@ -184,7 +197,7 @@ class BodyLimitMiddleware:
                 break  # The client left; the route learns it as it would have.
             size += len(message.get("body", b""))
             if size > limit:
-                await _refuse(scope, receive, send, limit)
+                await self._refuse(scope, receive, send, limit)
                 return
             if not message.get("more_body", False):
                 break
@@ -196,12 +209,24 @@ class BodyLimitMiddleware:
                 return limit
         return self._default
 
-
-async def _refuse(scope: Scope, receive: Receive, send: Send, limit: int) -> None:
-    size = f"{limit // MIB} MiB" if limit % MIB == 0 else f"{limit:,} bytes"
-    error = PayloadTooLarge(f"The request body is larger than the {size} this route accepts.")
-    response = problem_response(Request(scope), error)
-    await response(scope, receive, send)
+    async def _refuse(self, scope: Scope, receive: Receive, send: Send, limit: int) -> None:
+        size = f"{limit // MIB} MiB" if limit % MIB == 0 else f"{limit:,} bytes"
+        response: Response
+        if scope["path"] in self._jsonrpc_paths:
+            error = {
+                "code": JSONRPC_INVALID_REQUEST,
+                "message": f"The request body is larger than {size}.",
+            }
+            response = JSONResponse(
+                {"jsonrpc": "2.0", "id": None, "error": error},
+                status_code=HTTPStatus.CONTENT_TOO_LARGE,
+            )
+        else:
+            problem = PayloadTooLarge(
+                f"The request body is larger than the {size} this route accepts."
+            )
+            response = problem_response(Request(scope), problem)
+        await response(scope, receive, send)
 
 
 def _replay(messages: list[Message], receive: Receive) -> Receive:

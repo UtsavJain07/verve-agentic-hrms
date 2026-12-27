@@ -11,6 +11,8 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from fastapi.telemetry import _asgi as native_telemetry
+from opentelemetry import trace
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 
@@ -18,6 +20,7 @@ from testkit import AppRunner, LogCapture, SettingsMaker
 from verve import main
 from verve.ai.copilot import runs
 from verve.ai.copilot.router import router as copilot_router
+from verve.ai.guardrails.router import router as guardrail_events_router
 from verve.ai.llm import Gateway, GatewayDep
 from verve.ai.llm.router import router as ai_usage_router
 from verve.core.clock import FrozenClock, SystemClock
@@ -26,12 +29,26 @@ from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import IdFactory
 from verve.core.payroll_rules import PayrollRulesDep
 from verve.main import client_openapi, create_app
+from verve.mcp.router import api_router as mcp_api_router
+from verve.mcp.router import mcp_router
 from verve.modules.analytics.router import router as analytics_router
+from verve.modules.approvals.mcp_actions import McpActionExecutor
+from verve.modules.identity.tokens_router import router as tokens_router
 from verve.modules.knowledge.ask_router import router as policy_answers_router
 from verve.modules.knowledge.router import router as knowledge_router
 from verve.modules.payroll.rules import RulesError
 from verve.modules.recruiting.fairness_router import router as fairness_router
 from verve.modules.recruiting.screening_router import router as screening_router
+
+
+class ClosedOrder:
+    """Stands for the API's tracing: notes, among other steps, when it shuts down."""
+
+    def __init__(self) -> None:
+        self.steps: list[str] = []
+
+    def shutdown(self) -> None:
+        self.steps.append("tracing shut down")
 
 
 class ClosedCount:
@@ -150,7 +167,7 @@ async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0035"
+    assert started["migrations_head"] == "0039"
     assert started["clock_frozen"] is False
     assert started["payroll_rules"] == []
 
@@ -477,3 +494,123 @@ def test_operation_ids_are_route_names(app: FastAPI) -> None:
 
     assert paths["/api/v1/meta"]["get"]["operationId"] == "get_meta"
     assert paths["/health/ready"]["get"]["operationId"] == "health_ready"
+
+
+def test_the_mcp_token_and_guardrail_routers_are_registered_with_their_prefixes(
+    app: FastAPI,
+) -> None:
+    assert all(
+        router in main.API_ROUTERS
+        for router in (tokens_router, mcp_api_router, guardrail_events_router)
+    )
+    assert mcp_router not in main.API_ROUTERS
+    assert (tokens_router.prefix, mcp_api_router.prefix) == ("/me/tokens", "/me/mcp")
+    assert guardrail_events_router.prefix == "/admin/guardrail-events"
+    # The MCP endpoint and its metadata sit outside the API's prefix and its schema.
+    assert [
+        app.url_path_for(name)
+        for name in ("mcp", "mcp_resource_metadata", "mcp_resource_metadata_root")
+    ] == [
+        "/mcp",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-protected-resource",
+    ]
+    assert not {path for path in app.openapi()["paths"] if "mcp" in path} - {
+        "/api/v1/me/mcp",
+        "/api/v1/me/mcp/activity",
+    }
+
+
+def test_the_approvals_inbox_reaches_mcp_execution_through_the_apps_state(app: FastAPI) -> None:
+    assert isinstance(app.state.mcp, McpActionExecutor)
+
+
+async def test_fastapis_own_telemetry_stays_off_even_with_a_tracer_provider_in_place(
+    app: FastAPI, run_app: AppRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    traced: list[str] = []
+
+    async def recorded(
+        self: object,  # noqa: ARG001
+        *,
+        app: Any,
+        scope: Any,
+        receive: Any,
+        send: Any,
+        **_: Any,
+    ) -> None:
+        traced.append(scope["path"])
+        await app(scope, receive, send)
+
+    # Any provider other than OpenTelemetry's placeholder counts as configured.
+    monkeypatch.setattr(trace, "get_tracer_provider", object)
+    monkeypatch.setattr(native_telemetry.NativeTelemetry, "__call__", recorded)
+    plain = FastAPI()
+
+    @plain.get("/plain")
+    async def plain_route() -> None:
+        return None
+
+    async with run_app(app) as client:
+        assert (await client.get("/health/live")).status_code == 200
+    async with run_app(plain) as client:
+        assert (await client.get("/plain")).status_code == 200
+
+    assert main.NATIVE_TELEMETRY_OFF == {
+        "tracing": False,
+        "metrics": False,
+        "logs": False,
+        "auto_configure": False,
+    }
+    # Only the app with FastAPI's defaults went through its telemetry.
+    assert traced == ["/plain"]
+
+
+async def test_the_lifespan_traces_from_before_the_gateway_and_shuts_tracing_down_last(
+    make_settings: SettingsMaker,
+    run_app: AppRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    gateway, order = Gateway.fake(), ClosedOrder()
+    configured: list[tuple[Settings, str]] = []
+
+    def tracing(settings: Settings, service: str) -> ClosedOrder:
+        configured.append((settings, service))
+        order.steps.append("tracing configured")
+        return order
+
+    def from_settings(settings: Any, **parts: Any) -> Gateway:  # noqa: ARG001
+        order.steps.append("gateway built")
+        return gateway
+
+    async def close() -> None:
+        order.steps.append("gateway closed")
+
+    monkeypatch.setattr(gateway, "aclose", close)
+    monkeypatch.setattr(main, "configure_tracing", tracing)
+    monkeypatch.setattr(main, "gateway_from_settings", from_settings)
+    settings = make_settings(trace_dir=tmp_path)
+    app = create_app(settings)
+
+    async with run_app(app):
+        assert app.state.tracing is order
+
+    assert configured == [(settings, "verve-api")]
+    assert order.steps == [
+        "tracing configured",
+        "gateway built",
+        "gateway closed",
+        "tracing shut down",
+    ]
+
+
+async def test_no_tracer_provider_is_ever_made_global(
+    make_settings: SettingsMaker, run_app: AppRunner, tmp_path: Path
+) -> None:
+    app = create_app(make_settings(trace_dir=tmp_path))
+
+    async with run_app(app) as client:
+        assert (await client.get("/health/live")).status_code == 200
+
+    assert isinstance(trace.get_tracer_provider(), trace.ProxyTracerProvider)

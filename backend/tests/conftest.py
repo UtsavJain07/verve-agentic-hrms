@@ -30,9 +30,11 @@ from verve.core.config import (
     GuardSettings,
     LlmSettings,
     MaintenanceSettings,
+    McpSettings,
     OwnerSettings,
     PayrollRulesSettings,
     Settings,
+    TracingSettings,
     WorkerSettings,
 )
 from verve.core.logging import configure_logging
@@ -51,6 +53,8 @@ SETTINGS_CLASSES: Final = (
     WorkerSettings,
     PayrollRulesSettings,
     GuardSettings,
+    McpSettings,
+    TracingSettings,
 )
 CONFIGURATION_VARIABLES: Final = frozenset(
     {field.upper() for settings_class in SETTINGS_CLASSES for field in settings_class.model_fields}

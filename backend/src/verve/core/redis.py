@@ -110,6 +110,9 @@ class WindowCounter(Protocol):
     async def hit(self, key: str, window: timedelta) -> int:
         """Count one hit for `key` and return the hits so far in the current window."""
 
+    async def peek(self, key: str, window: timedelta) -> int:
+        """Return the hits for `key` in the current window, without counting one."""
+
     async def reset(self, key: str, window: timedelta) -> None:
         """Forget the hits for `key` in the current window."""
 
@@ -138,6 +141,13 @@ class MemoryWindowCounter:
         if len(self._windows) > MEMORY_WINDOWS_SOFT_LIMIT:
             self._forget_ended_windows(now_ms)
         return hits
+
+    async def peek(self, key: str, window: timedelta) -> int:
+        """Return the hits for `key` in the current window, without counting one."""
+        window_ms = _window_ms(window)
+        index = unix_ms(self._clock.now()) // window_ms
+        last_index, hits = self._windows.get((key, window_ms), (index, 0))
+        return hits if last_index == index else 0
 
     async def reset(self, key: str, window: timedelta) -> None:
         """Forget the hits for `key` in the current window."""
@@ -182,6 +192,17 @@ class RedisWindowCounter:
             return await self._fallback.hit(key, window)
         self._recovered()
         return int(hits)
+
+    async def peek(self, key: str, window: timedelta) -> int:
+        """Return the hits for `key` in the current window, without counting one."""
+        try:
+            async with asyncio.timeout(self._timeout):
+                hits = await self._client.get(self._redis_key(key, _window_ms(window)))
+        except (TimeoutError, RedisError, OSError):
+            self._fell_back()
+            return await self._fallback.peek(key, window)
+        self._recovered()
+        return int(hits or 0)
 
     async def reset(self, key: str, window: timedelta) -> None:
         """Forget the hits for `key` in the current window."""

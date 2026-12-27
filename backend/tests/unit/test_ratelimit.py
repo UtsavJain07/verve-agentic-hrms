@@ -306,6 +306,11 @@ class FlakyValues:
         self._check()
         self.values.pop(key, None)
 
+    def pipeline(self) -> Any:
+        # These tests count only while the server is away, so counting falls back to memory.
+        self._check()
+        raise AssertionError("counting in Redis is not part of these tests")
+
 
 @pytest.fixture
 def flaky() -> FlakyValues:
@@ -378,6 +383,59 @@ async def test_resetting_a_counter_deletes_its_redis_key(
     assert key not in flaky.values
 
 
+async def test_a_peek_counts_nothing(clock: FrozenClock) -> None:
+    counter = MemoryWindowCounter(clock)
+
+    unseen = await counter.peek("rate:test", MINUTE)
+    await counter.hit("rate:test", MINUTE)
+    await counter.hit("rate:test", MINUTE)
+    peeks = [await counter.peek("rate:test", MINUTE) for _ in range(3)]
+
+    assert unseen == 0
+    assert peeks == [2, 2, 2]
+    assert await counter.hit("rate:test", MINUTE) == 3
+
+
+async def test_a_peek_sees_only_the_current_window(clock: FrozenClock) -> None:
+    counter = MemoryWindowCounter(clock)
+    await counter.hit("rate:test", MINUTE)
+
+    clock.advance(MINUTE)
+
+    assert await counter.peek("rate:test", MINUTE) == 0
+    assert await counter.peek("rate:test", timedelta(hours=1)) == 0
+
+
+async def test_a_redis_peek_reads_the_windows_count_and_writes_nothing(
+    clock: FrozenClock, flaky: FlakyValues
+) -> None:
+    counter = RedisWindowCounter(flaky, clock)
+    key = f"verve:window:60000:{unix_ms(clock.now()) // 60_000}:rate:test"
+    flaky.values[key] = b"4"
+
+    seen = await counter.peek("rate:test", MINUTE)
+    unseen = await counter.peek("rate:other", MINUTE)
+
+    assert (seen, unseen) == (4, 0)
+    assert flaky.values == {key: b"4"}
+    assert flaky.expiries == {}
+
+
+async def test_a_redis_peek_answers_from_memory_while_redis_is_down(
+    clock: FrozenClock, flaky: FlakyValues, logs: LogCapture
+) -> None:
+    counter = RedisWindowCounter(flaky, clock)
+    flaky.available = False
+
+    before = await counter.peek("rate:test", MINUTE)
+    await counter.hit("rate:test", MINUTE)
+    await counter.hit("rate:test", MINUTE)
+    after = await counter.peek("rate:test", MINUTE)
+
+    assert (before, after) == (0, 2)
+    assert len(logs.events("redis_counter_fallback")) == 1
+
+
 async def test_the_limiter_keeps_locking_while_redis_is_down(
     clock: FrozenClock, flaky: FlakyValues
 ) -> None:
@@ -439,6 +497,35 @@ async def test_limits_count_each_name_and_key_apart(rate_limiter: RateLimiter) -
 
     with pytest.raises(RateLimited):
         await rate_limiter.check(Limit("test:ip", IP, 1, MINUTE))
+
+
+async def test_a_used_up_limit_is_refused_without_counting_a_request(
+    rate_limiter: RateLimiter,
+) -> None:
+    for _ in range(IP_LIMIT.limit - 1):
+        await rate_limiter.check(IP_LIMIT)
+    for _ in range(5):
+        await rate_limiter.check_used_up(IP_LIMIT)
+
+    # The checks above counted nothing: the limit still has its last request.
+    await rate_limiter.check(IP_LIMIT)
+
+    assert await retry_after(rate_limiter.check_used_up(IP_LIMIT)) == 600
+    assert await retry_after(rate_limiter.check_used_up(IP_LIMIT)) == 600
+
+
+async def test_a_used_up_limit_is_free_again_in_the_next_window(
+    rate_limiter: RateLimiter, clock: FrozenClock
+) -> None:
+    for _ in range(IP_LIMIT.limit):
+        await rate_limiter.check(IP_LIMIT)
+    with pytest.raises(RateLimited):
+        await rate_limiter.check_used_up(IP_LIMIT)
+
+    clock.advance(timedelta(minutes=10))
+
+    await rate_limiter.check_used_up(IP_LIMIT)
+    await rate_limiter.check_used_up(Limit("test:ip", "198.51.100.4", 1, MINUTE))
 
 
 class Counted:

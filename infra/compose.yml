@@ -95,6 +95,15 @@ services:
       AI_DAILY_BUDGET_GLOBAL_TOKENS: ${AI_DAILY_BUDGET_GLOBAL_TOKENS:-}
       AGENT_MAX_ACTIVE_RUNS: ${AGENT_MAX_ACTIVE_RUNS:-}
       AGENT_ACTIVE_SECONDS: ${AGENT_ACTIVE_SECONDS:-}
+      # The MCP server (see .env.example); its public addresses follow the host ports, so an
+      # editor on this machine reaches http://localhost:<VERVE_API_PORT>/mcp.
+      MCP_ENABLED: ${MCP_ENABLED:-}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:${VERVE_API_PORT:-8000}}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:${VERVE_WEB_PORT:-3000}}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+      # Spans, as JSON lines in a folder inside the container.
+      TRACE_DIR: ${TRACE_DIR:-/tmp/verve-traces}
     ports:
       - "127.0.0.1:${VERVE_API_PORT:-8000}:8000"
     depends_on:
@@ -129,6 +138,8 @@ services:
       COMPANY_NAME: ${COMPANY_NAME:-}
       # The nightly prune deletes the assistant's conversations untouched this long.
       AGENT_THREAD_RETENTION_DAYS: ${AGENT_THREAD_RETENTION_DAYS:-}
+      # Spans, as JSON lines in a folder inside the container.
+      TRACE_DIR: ${TRACE_DIR:-/tmp/verve-traces}
     depends_on:
       migrate:
         condition: service_completed_successfully

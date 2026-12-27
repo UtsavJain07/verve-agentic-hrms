@@ -138,6 +138,18 @@ class RateLimiter:
                 max(self._wait(limit.window) for limit in passed), RATE_LIMITED_DETAIL
             )
 
+    async def check_used_up(self, limit: Limit) -> None:
+        """Refuse when `limit` is used up already in this window, without counting a request.
+
+        Some requests count only when they fail, such as a sign-in with a wrong token. Checking
+        this first refuses a client that has used its failures up before any work is done.
+
+        Raises:
+            RateLimited: If the window holds `limit.limit` requests already.
+        """
+        if await self._counter.peek(_limit_key(limit), limit.window) >= limit.limit:
+            raise RateLimited(self._wait(limit.window), RATE_LIMITED_DETAIL)
+
     def _wait(self, window: timedelta) -> int:
         window_ms = window // timedelta(milliseconds=1)
         return _seconds(window_ms - unix_ms(self._clock.now()) % window_ms)

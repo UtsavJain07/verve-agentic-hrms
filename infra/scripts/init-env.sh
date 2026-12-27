@@ -85,6 +85,15 @@ SESSION_SECRET=$(new_key)
 # AGENT_FAULTS=
 # The resume guard's flag threshold, with its default (see .env.example).
 # GUARD_FLAG_THRESHOLD=0.5
+# The MCP server, with its defaults (see .env.example). The local stack derives both public
+# addresses from the ports above when they are unset.
+# MCP_ENABLED=true
+# PUBLIC_API_URL=http://localhost:8000
+# PUBLIC_WEB_URL=http://localhost:3000
+# MCP_ALLOWED_HOSTS=localhost:8000,127.0.0.1:8000
+# MCP_ALLOWED_ORIGINS=
+# Where the API and the worker write their spans; the local stack sets a folder in its containers.
+# TRACE_DIR=
 # Tracing (LANGSMITH_TRACING, LANGCHAIN_TRACING_V2) must stay unset: the API refuses to start.
 EOF
 echo "Created $target with new local secrets (compose project: $project)."
