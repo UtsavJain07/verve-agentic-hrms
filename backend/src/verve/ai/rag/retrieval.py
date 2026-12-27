@@ -12,7 +12,8 @@
 Every query runs in the asker's own context, so row-level security decides what is found: a
 passage the asker cannot read is never a candidate, and nothing about it reaches the answer. When
 the embedding model refuses, the keyword stage answers alone; when the reranker refuses, the fused
-order stands. Both are reported as degradations, never as errors.
+order stands. Both are reported as degradations, never as errors. Each retrieval is traced as one
+`rag.retrieve` span: how many sources it kept, and whether a stage degraded.
 """
 
 import asyncio
@@ -38,6 +39,7 @@ from verve.ai.llm.types import CallContext
 from verve.ai.rag.fusion import by_rerank_score, fuse, select
 from verve.ai.rag.keyword import keyword_query
 from verve.ai.rag.schemas import Degradation, RetrievalMode
+from verve.ai.tracing import span
 from verve.core.clock import Ticker
 from verve.core.context import RequestContext
 from verve.core.db import transaction
@@ -274,6 +276,33 @@ async def retrieve(  # noqa: PLR0913 - keyword-only, as the callers and the abla
     Returns:
         What was found.
     """
+    traced_run = {} if call.run_id is None else {"verve.run_id": str(call.run_id)}
+    with span("rag.retrieve", **traced_run) as traced:
+        found = await _retrieve(
+            sessions,
+            context,
+            question,
+            gateway=gateway,
+            today=today,
+            call=call,
+            config=config,
+            document_id=document_id,
+        )
+        traced.set(**{"verve.results": len(found.sources), "verve.degraded": bool(found.degraded)})
+    return found
+
+
+async def _retrieve(  # noqa: PLR0913 - the arguments of `retrieve`, passed on
+    sessions: async_sessionmaker[AsyncSession],
+    context: RequestContext,
+    question: str,
+    *,
+    gateway: Gateway,
+    today: date,
+    call: CallContext,
+    config: RetrievalConfig,
+    document_id: uuid.UUID | None,
+) -> Retrieval:
     timer = _Timer(gateway.ticker)
     started = timer.ticker.monotonic()
     async with transaction(sessions, context) as session:

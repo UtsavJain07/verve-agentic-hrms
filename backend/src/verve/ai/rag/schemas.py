@@ -64,13 +64,16 @@ class WithheldReason(StrEnum):
 
     `no_citation`: it cites no source. `unknown_citation`: it cites a number that is not one of
     the sources. `number_not_found`: a number in it appears in none of the sources it cites.
-    `low_support`: the sources it cites do not support it well enough.
+    `low_support`: the sources it cites do not support it well enough. `leakage`: it repeats
+    the system's own instructions. `secrets`: it repeats something shaped like a secret.
     """
 
     NO_CITATION = "no_citation"
     UNKNOWN_CITATION = "unknown_citation"
     NUMBER_NOT_FOUND = "number_not_found"
     LOW_SUPPORT = "low_support"
+    LEAKAGE = "leakage"
+    SECRETS = "secrets"
 
 
 class ThresholdSource(StrEnum):

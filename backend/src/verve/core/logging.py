@@ -6,7 +6,9 @@ so the log collector sees a single format. People get a readable console format 
 
 Redaction runs on every record, after tracebacks are formatted, and covers values stored under
 sensitive keys (`password`, `token`, `authorization`, ...) as well as URL passwords, bearer tokens,
-JWTs, `vrv_pat_` personal access tokens and email addresses found inside any text.
+JWTs, `vrv_pat_` personal access tokens and email addresses found inside any text. The tracing
+package's processor (`verve.ai.tracing.redact.redact_log_event`) then masks what a span's text
+would have masked, right before the line is rendered.
 """
 
 import logging
@@ -21,10 +23,13 @@ import orjson
 import structlog
 from structlog.typing import EventDict, Processor, WrappedLogger
 
+from verve.ai.tracing.redact import redact_log_event
 from verve.core.config import AppProfile
 
 REDACTED: Final = "[redacted]"
 _HANDLER_NAME: Final = "verve"
+# Libraries whose INFO lines repeat what Verve logs itself; only their warnings are kept.
+QUIET_LOGGERS: Final = ("httpx", "httpcore")
 
 _SENSITIVE_KEY: Final = re.compile(
     r"(?:^|_)(?:password|passwd|pwd|secret|token|authorization|cookies?|credentials?"
@@ -115,6 +120,8 @@ def configure_logging(profile: AppProfile, *, stream: TextIO | None = None) -> N
             # Tracebacks become text before redaction, so secrets inside them are caught too.
             structlog.processors.format_exc_info,
             redact_event,
+            # The same masking as spans get, last before the line is written.
+            redact_log_event,
             renderer,
         ],
     )
@@ -137,3 +144,7 @@ def configure_logging(profile: AppProfile, *, stream: TextIO | None = None) -> N
     uvicorn_access = logging.getLogger("uvicorn.access")
     uvicorn_access.handlers.clear()
     uvicorn_access.propagate = False
+    # The HTTP client writes one INFO line per request with its URL, which can carry an account
+    # id; the gateway's own `llm_call` line already records every model call.
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)

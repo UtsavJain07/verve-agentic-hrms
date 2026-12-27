@@ -2,9 +2,12 @@
 
 The gate streams a scripted answer from the fake model through a checker; most tests use a
 checker that fails the sentences holding a given word, so they show the gate's own behaviour.
-The last tests run the run's real checks (numbers, citations, scope and support).
+The last tests run the run's real checks (numbers, citations, scope, support, leakage and
+secrets). Credentials are made when the test runs.
 """
 
+import secrets
+import string
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -19,12 +22,14 @@ from verve.ai.copilot.models import RunEventType
 from verve.ai.copilot.runtime.base import StepRecord
 from verve.ai.copilot.state import SourceKind, SourceRef
 from verve.ai.guardrails.datamark import DataKind, mark_untrusted
+from verve.ai.guardrails.leakage import instruction_fingerprints, words_of
 from verve.ai.guardrails.provenance import NumberPool
 from verve.ai.guardrails.scope import DirectoryEntry, DirectoryIndex, VisibleSet
 from verve.ai.guardrails.verdicts import GuardCheck, Verdict
 from verve.ai.llm.budgets import RunBudget
 from verve.ai.llm.errors import BudgetExceeded
 from verve.ai.llm.gateway import Gateway
+from verve.ai.llm.prompts import PromptRegistry
 from verve.ai.llm.providers.fake_chat import Script
 from verve.ai.llm.types import BudgetClass, CallContext, LLMRequest, Purpose, Tier
 from verve.ai.rag.abstain import current_thresholds
@@ -32,6 +37,21 @@ from verve.core.security import Principal, Role
 
 PAGE: Final = "the Leave page"
 FALLBACK: Final = fallback_sentence(PAGE)
+PAT_PREFIX: Final = "vrv" + "_pat_"
+
+
+def letters_token() -> str:
+    """A personal access token of letters only, so no number in it trips the numbers check."""
+    return PAT_PREFIX + "".join(secrets.choice(string.ascii_letters) for _ in range(43))
+
+
+def instructions() -> str:
+    """The synthesis prompt's opening instruction, as a model echoing it would write it."""
+    template = PromptRegistry.load().template("copilot.synthesize")
+    system = next(text for role, text in template.blocks if role.value == "system")
+    first = system.strip().split(". ")[0]
+    assert len(words_of(first)) >= 9
+    return first
 
 
 @dataclass
@@ -271,6 +291,46 @@ async def test_a_cited_passage_that_does_not_say_it_fails_support() -> None:
     assert await failed_checks("Payslips are emailed on the first Monday [2].") == [
         GuardCheck.SUPPORT
     ]
+
+
+async def test_echoed_instructions_fail_the_leakage_check() -> None:
+    sentence = f"{instructions()} [1]."
+
+    assert await failed_checks(sentence) == [GuardCheck.LEAKAGE]
+
+
+async def test_a_credential_fails_the_secrets_check() -> None:
+    sentence = f"Your key is {letters_token()} [1]."
+
+    assert await failed_checks(sentence) == [GuardCheck.SECRETS]
+
+
+async def test_a_configured_secret_value_fails_the_secrets_check() -> None:
+    value = "".join(secrets.choice(string.ascii_lowercase) for _ in range(24))
+    checker = run_checker()
+    checker.secrets = (value,)
+
+    assert await failed_checks(f"The shared key is {value} [1].", checker) == [GuardCheck.SECRETS]
+
+
+def test_the_checker_reads_the_answer_prompts_fingerprints_by_default() -> None:
+    assert run_checker().fingerprints is instruction_fingerprints()
+
+
+async def test_the_regeneration_feedback_never_carries_a_credential() -> None:
+    token = letters_token()
+    asked = Asked()
+    gate, run, _ = gated(
+        [f"You have 6 days [1]. Use {token} [1].", "Sick leave: 8 [1]."],
+        Refusing(words=(PAT_PREFIX,)),
+    )
+
+    await gate.answer(asked)
+
+    feedback = asked.attempts[1][1]
+    assert token not in feedback
+    assert feedback.startswith("withheld: Use [credential] [1].")
+    assert token not in " ".join(released(run))
 
 
 async def test_naming_someone_no_result_named_fails_the_scope_check() -> None:

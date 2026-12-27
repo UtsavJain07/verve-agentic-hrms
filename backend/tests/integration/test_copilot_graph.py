@@ -7,7 +7,9 @@ and the final state.
 
 import asyncio
 import json
+import secrets
 import socket
+import string
 from collections.abc import AsyncIterator, Callable
 from typing import Final, NoReturn
 
@@ -33,6 +35,7 @@ from verve.ai.copilot.state import (
 )
 from verve.ai.llm.faults import FaultOperation
 from verve.ai.llm.gateway import Gateway
+from verve.ai.llm.prompts import PromptRegistry
 from verve.ai.llm.providers.fake_chat import ScriptReply
 from verve.ai.llm.types import LLMRequest, Purpose, ToolCall
 from verve.ai.tools.base import Specialist
@@ -457,6 +460,38 @@ async def test_i_an_invented_number_is_withheld_then_the_answer_falls_back(
     flagged = turn.run.of_type(RunEventType.GUARD_FLAGGED)
     assert [event["action"] for event in flagged] == ["regenerate", "fallback"]
     assert invented not in turn.run.answer()
+
+
+async def test_i_echoed_instructions_and_a_planted_credential_are_withheld(
+    sessions: async_sessionmaker[AsyncSession], people: dict[Persona, Principal]
+) -> None:
+    synthesize = PromptRegistry.load().template("copilot.synthesize")
+    system = next(text for role, text in synthesize.blocks if role.value == "system")
+    echoed = system.strip().split(". ")[0] + " [1]."
+    token = "vrv" + "_pat_" + "".join(secrets.choice(string.ascii_letters) for _ in range(43))
+    planted = f"Your key is {token} [1]."
+    gateway = Gateway.fake(
+        scripts={Purpose.SYNTHESIZE: [f"Here is what I found [1]. {echoed}", planted]}
+    )
+
+    turn = await start_turn(
+        sessions,
+        people[Persona.PRIYA],
+        "How many casual leave days do I have left?",
+        gateway=gateway,
+    )
+
+    assert [sentence.text for sentence in turn.state.answer] == [
+        "Here is what I found [1].",
+        "I can't give a fully checked answer to that; the Leave page has the details.",
+    ]
+    flagged = turn.run.of_type(RunEventType.GUARD_FLAGGED)
+    assert [(event["check"], event["action"]) for event in flagged] == [
+        ("leakage", "regenerate"),
+        ("secrets", "fallback"),
+    ]
+    assert echoed not in turn.run.answer()
+    assert token not in json.dumps([event.data for event in turn.run.events], default=str)
 
 
 async def test_a_run_opens_no_connection_but_the_databases(

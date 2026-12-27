@@ -1,10 +1,12 @@
 """Stored answers: writing one in its asker's context, and reading one back as the API shows it."""
 
+from collections.abc import Sequence
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from verve.ai.rag.gate import Checked, record_withheld
 from verve.ai.rag.models import RagAnswerRow
 from verve.ai.rag.schemas import Answer, AnswerFeedback, AnswerSentence, AnswerSource, Degradation
 from verve.core.context import RequestContext
@@ -12,15 +14,21 @@ from verve.core.db import transaction
 
 
 async def store_answer(
-    sessions: async_sessionmaker[AsyncSession], context: RequestContext, row: RagAnswerRow
+    sessions: async_sessionmaker[AsyncSession],
+    context: RequestContext,
+    row: RagAnswerRow,
+    *,
+    checked: Sequence[Checked] = (),
 ) -> None:
     """Store an answer in its asker's own context, in a transaction of its own.
 
     Row-level security admits only the asker's own rows, so an answer can never be stored under
-    someone else's name.
+    someone else's name. Each withheld sentence of `checked` records a guardrail event in the same
+    transaction, so the answer and its events commit together or not at all.
     """
     async with transaction(sessions, context) as session:
         session.add(row)
+        await record_withheld(session, checked, context, answer_id=row.id, at=row.created_at)
 
 
 def answer_of(row: RagAnswerRow) -> Answer:

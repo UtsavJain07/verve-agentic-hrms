@@ -8,7 +8,7 @@ never break the stream, and streams that replay identically.
 
 import random
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any, Final
@@ -47,6 +47,7 @@ from verve.ai.rag.events import (
     RetrievalEvent,
     server_sent,
 )
+from verve.ai.rag.gate import Checked
 from verve.ai.rag.generate import prompt_sha256
 from verve.ai.rag.models import RagAnswerRow
 from verve.ai.rag.retrieval import Candidate, Retrieval
@@ -111,9 +112,17 @@ def stored(monkeypatch: pytest.MonkeyPatch) -> list[RagAnswerRow]:
     """The answers stored, instead of the database."""
     rows: list[RagAnswerRow] = []
 
-    async def keep(sessions: object, context: RequestContext, row: RagAnswerRow) -> None:
+    async def keep(
+        sessions: object,
+        context: RequestContext,
+        row: RagAnswerRow,
+        *,
+        checked: Sequence[Checked] = (),
+    ) -> None:
         del sessions
         assert context is ASKER or context.user_id is None
+        # The withheld sentences handed over for guardrail events are the row's withheld ones.
+        assert sum(not sentence.released for sentence in checked) == row.withheld
         rows.append(row)
 
     monkeypatch.setattr(run, "store_answer", keep)
@@ -539,7 +548,7 @@ async def test_the_answer_call_carries_the_asks_class_budget_run_and_deadline() 
 async def test_an_unexpected_error_ends_the_stream_with_a_completed_event(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def broken(*_: object) -> None:
+    async def broken(*_: object, **__: object) -> None:
         raise RuntimeError("the database went away")
 
     monkeypatch.setattr(run, "store_answer", broken)

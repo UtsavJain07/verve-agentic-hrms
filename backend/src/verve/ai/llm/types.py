@@ -42,6 +42,8 @@ class Purpose(StrEnum):
     SCREEN = "screen"
     SQL = "sql"
     GUARD = "guard"
+    # The safety classifier's verdict on what a flagged message asks to disclose.
+    SAFETY = "safety"
 
 
 class Tier(StrEnum):

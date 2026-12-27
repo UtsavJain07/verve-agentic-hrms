@@ -266,7 +266,8 @@ class AskRun:
         if self._context.user_id is None:
             log.warning("rag_answer_not_stored", reason="no asker")
         else:
-            await store_answer(self._sessions, self._context, row)
+            checked = self._gate.checked if self._gate is not None else []
+            await store_answer(self._sessions, self._context, row, checked=checked)
         return self._event(
             AnswerCompletedEvent,
             answer_id=self.answer_id,

@@ -214,6 +214,18 @@ def test_configuring_again_replaces_only_its_own_handler(
     assert not logging.getLogger("uvicorn.error").handlers
 
 
+@pytest.mark.parametrize("name", ["httpx", "httpcore"])
+def test_the_http_clients_request_lines_are_left_out_and_its_warnings_kept(name: str) -> None:
+    stream = StringIO()
+    configure_logging(AppProfile.TEST, stream=stream)
+
+    logging.getLogger(name).info('HTTP Request: POST https://api.example.com/v1/run "200 OK"')
+    logging.getLogger(name).warning("connection pool is full")
+
+    [line] = stream.getvalue().splitlines()
+    assert json.loads(line)["event"] == "connection pool is full"
+
+
 def test_uvicorn_access_log_is_silenced() -> None:
     stream = StringIO()
     configure_logging(AppProfile.TEST, stream=stream)

@@ -6,8 +6,10 @@ test never thought of. LangGraph is used for its graph, its types and its checkp
 its prebuilt agents, and LangChain only for its base types, never a chat model or a tracer.
 
 Inside the application, the model gateway (`verve.ai.llm`) sits below everything that calls a
-model: it imports the core, the text helpers and three leaf modules its fake provider reads, and
-loading a leaf never loads the gateway back.
+model: it imports the core, the text helpers, the tracing API and three leaf modules its fake
+provider reads, and loading a leaf never loads the gateway back. Tracing (`verve.ai.tracing`)
+imports only the core and OpenTelemetry, whose SDK no module imports when it is loaded. The MCP
+server (`verve.mcp`) is imported only by the application, the memory probe and the jobs.
 """
 
 import ast
@@ -33,6 +35,8 @@ ALLOWED_PACKAGES: Final = frozenset(
         "jwt",
         "langchain_core",
         "langgraph",
+        # The tracing API, and its SDK, which `verve.ai.tracing` imports only when tracing is on.
+        "opentelemetry",
         "orjson",
         "pgvector",
         "procrastinate",
@@ -67,7 +71,14 @@ LEAVES: Final = (
     "verve.ai.guardrails.untrusted",
 )
 TEXT_HELPERS: Final = "verve.ai.text"
-GATEWAY_MAY_IMPORT: Final = ("verve.core", TEXT_HELPERS, GATEWAY, *LEAVES)
+TRACING: Final = "verve.ai.tracing"
+GATEWAY_MAY_IMPORT: Final = ("verve.core", TEXT_HELPERS, GATEWAY, TRACING, *LEAVES)
+MCP: Final = "verve.mcp"
+# The files outside the MCP server that may import it: the application mounts it, the memory
+# probe drives a session through it, and the jobs expire its actions and prune its log.
+MCP_IMPORTERS: Final = frozenset({"main.py", "ops/memory_probe.py", "jobs/schedules.py"})
+# What loading a module must never import: the tracing SDK, loaded only when tracing is on.
+LAZY_ONLY: Final = ("opentelemetry.sdk",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +117,33 @@ def imports_of(path: Path) -> Iterator[Imported]:
             and isinstance(node.args[0].value, str)
         ):
             yield Imported(path, node.lineno, node.args[0].value)
+
+
+def type_checking(test: ast.expr) -> bool:
+    """Whether an `if` tests `TYPE_CHECKING`, whose imports only the type checker reads."""
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def eager_imports(path: Path) -> Iterator[Imported]:
+    """The modules `path` imports when it is loaded: not inside a function, nor for type checks."""
+
+    def visit(nodes: Iterator[ast.AST]) -> Iterator[Imported]:
+        for node in nodes:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                continue
+            if isinstance(node, ast.If) and type_checking(node.test):
+                yield from visit(iter(node.orelse))
+                continue
+            if isinstance(node, ast.Import):
+                yield from (Imported(path, node.lineno, alias.name) for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                yield Imported(path, node.lineno, node.module)
+            yield from visit(ast.iter_child_nodes(node))
+
+    tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+    yield from visit(iter(tree.body))
 
 
 def module_file(module: str) -> Path | None:
@@ -238,3 +276,64 @@ def test_loading_the_whole_application_loads_no_prebuilt_agent() -> None:
         importlib.import_module(module.name)
 
     assert not [name for name in sys.modules if within(name, ("langgraph.prebuilt",))]
+
+
+def test_only_the_application_the_probe_and_the_jobs_import_the_mcp_server() -> None:
+    importers = {
+        path.relative_to(SOURCE).as_posix()
+        for path in sorted(SOURCE.rglob("*.py"))
+        if not path.is_relative_to(SOURCE / "mcp")
+        and any(within(module, (MCP,)) for module in verve_modules(path))
+    }
+
+    assert "main.py" in importers
+    assert sorted(importers - MCP_IMPORTERS) == []
+
+
+def test_tracing_imports_only_the_core_and_opentelemetry() -> None:
+    tracing_files = sorted((SOURCE / "ai" / "tracing").rglob("*.py"))
+    assert tracing_files
+    imported = {module for path in tracing_files for module in verve_modules(path)}
+    outside = [m for m in imported if m != "verve" and not within(m, ("verve.core", TRACING))]
+    packages = {
+        found.module.split(".")[0]
+        for path in tracing_files
+        for found in imports_of(path)
+        if third_party(found)
+    }
+
+    assert sorted(outside) == []
+    assert packages <= {"opentelemetry"}
+    assert sorted(m for m in loaded_by(TRACING) if within(m, (GATEWAY, "verve.modules", MCP))) == []
+
+
+def test_no_module_imports_the_tracing_sdk_when_it_is_loaded() -> None:
+    eager = [
+        str(found)
+        for path in sorted(SOURCE.rglob("*.py"))
+        for found in eager_imports(path)
+        if within(found.module, LAZY_ONLY)
+    ]
+
+    assert eager == []
+
+
+def test_the_eager_import_check_skips_functions_and_type_checks(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        "from typing import TYPE_CHECKING\n"
+        "import opentelemetry.sdk.resources\n"
+        "if TYPE_CHECKING:\n"
+        "    from opentelemetry.sdk.trace import ReadableSpan\n"
+        "class Exporter:\n"
+        "    from opentelemetry.sdk.trace.export import SpanExporter\n"
+        "    def export(self) -> None:\n"
+        "        from opentelemetry.sdk.trace.export import SpanExportResult\n",
+        encoding="utf-8",
+    )
+
+    assert sorted(found.module for found in eager_imports(sample)) == [
+        "opentelemetry.sdk.resources",
+        "opentelemetry.sdk.trace.export",
+        "typing",
+    ]

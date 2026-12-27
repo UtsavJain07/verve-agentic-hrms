@@ -3,12 +3,14 @@
 The gate reads the streamed answer, cuts it into sentences (`ai.rag.gate.complete_sentences`, so
 markers after a full stop stay with their sentence) and runs the checks on each: numbers,
 citations, scope, and support for a sentence citing a passage (the reranker through the gateway,
-or the share of its words when the reranker is off, as v0.6's grounding does). A passing sentence
+or the share of its words when the reranker is off, as v0.6's grounding does), then leakage (no
+nine words of the assistant's instructions) and secrets (no credential). A passing sentence
 is released at once as `answer.delta`. The first failure stops the release, appends
 `guard.flagged {action: regenerate}` and asks the model once more, with the released sentences and
 the failure as feedback, continuing after them; a second failure, or a model that cannot answer,
 ends the answer with the fallback sentence and `guard.flagged {action: fallback}`. Released
-sentences stay released. The cancel flag is read between sentences.
+sentences stay released. The cancel flag is read between sentences. The feedback never carries a
+credential: the withheld sentence goes back to the model with any credential masked.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -19,8 +21,10 @@ from verve.ai.copilot.runtime.base import RunHandle, StepRecord
 from verve.ai.copilot.schemas import RunEventType
 from verve.ai.copilot.state import ReleasedSentence, SourceKind, SourceRef
 from verve.ai.guardrails.citations import check_citations
+from verve.ai.guardrails.leakage import check_leakage, instruction_fingerprints
 from verve.ai.guardrails.provenance import NumberPool, check_numbers
 from verve.ai.guardrails.scope import DirectoryIndex, VisibleSet, check_scope
+from verve.ai.guardrails.secrets import check_secrets, configured_secrets, mask_secrets
 from verve.ai.guardrails.verdicts import GuardAction, GuardCheck, Verdict
 from verve.ai.llm.errors import BudgetExceeded, GatewayError
 from verve.ai.llm.gateway import Gateway
@@ -50,7 +54,7 @@ class SentenceChecker(Protocol):
 
 @dataclass(slots=True)
 class RunChecker:
-    """The run's checks: numbers, citations, scope and support.
+    """The run's checks: numbers, citations, scope, support, leakage and secrets.
 
     Attributes:
         sources: The run's numbered sources.
@@ -60,6 +64,9 @@ class RunChecker:
         gateway: The gateway whose reranker scores support.
         call: Who the support calls are for.
         thresholds: The lowest support released, by reranker, and `lexical` for the word count.
+        lexical: Whether support is counted in words, after the reranker refused.
+        fingerprints: The instructions an answer must not repeat; the answer prompts' own.
+        secrets: The configured secret values an answer must not hold; the process's own.
     """
 
     sources: Sequence[SourceRef]
@@ -70,6 +77,8 @@ class RunChecker:
     call: CallContext
     thresholds: Mapping[str, float]
     lexical: bool = False
+    fingerprints: frozenset[str] = field(default_factory=instruction_fingerprints)
+    secrets: Sequence[str] = field(default_factory=configured_secrets)
     _numbers: frozenset[int] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -89,6 +98,8 @@ class RunChecker:
         ]
         if passages:
             verdicts.append(await self._support(without_citations(sentence), passages))
+        verdicts.append(check_leakage(sentence, self.fingerprints))
+        verdicts.append(check_secrets(sentence, self.secrets))
         return [verdict.model_copy(update={"sentence": index}) for verdict in verdicts]
 
     async def _support(self, sentence: str, passages: list[str]) -> Verdict:
@@ -259,9 +270,14 @@ class AnswerGate:
 
 
 def feedback(failure: _Failure) -> str:
-    """Return the feedback block of a regeneration: the withheld sentence and why."""
+    """Return the feedback block of a regeneration: the withheld sentence and why.
+
+    Any credential in the sentence is masked first, whichever check failed: the feedback goes
+    to the model, and into a recording when one is made. A sentence without one is unchanged.
+    """
+    sentence = mask_secrets(failure.sentence, configured_secrets())
     return (
-        f"{WITHHELD_PREFIX}{failure.sentence}\n"
+        f"{WITHHELD_PREFIX}{sentence}\n"
         f"why: the {failure.verdict.check} check failed: {failure.verdict.detail}"
     )
 

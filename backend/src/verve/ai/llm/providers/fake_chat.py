@@ -2,7 +2,8 @@
 
 A request whose prompt id starts with `copilot.` (the assistant's graph) is answered by the
 agent behaviours of `fake_agent`; one whose prompt id starts with `recruiting.` or `guard.` by
-`fake_recruiting`; one whose prompt id starts with `analytics.` by `fake_sql`. For an `answer`,
+`fake_recruiting`; one whose prompt id starts with `analytics.` by `fake_sql`; one whose prompt
+id starts with `safety.` by `fake_guardrails`. For an `answer`,
 it reads the numbered `<source id="n">` blocks of the request (in its messages and its prompt's
 variables), scores each source by the share of the question's content words it holds, and
 answers with the best-matching sentence of each of the two best sources that reach 0.2, each
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from verve.ai.llm.errors import FakeScriptMissing
-from verve.ai.llm.providers import fake_agent, fake_recruiting, fake_sql
+from verve.ai.llm.providers import fake_agent, fake_guardrails, fake_recruiting, fake_sql
 from verve.ai.llm.providers.base import ProviderCall, ProviderDelta, ProviderReply
 from verve.ai.llm.providers.fake_vectors import stems
 from verve.ai.llm.types import LLMRequest, MessageRole, Purpose, ToolCall, Usage
@@ -88,6 +89,8 @@ class FakeChat:
             return fake_recruiting.reply(call)
         if fake_sql.answers(call):
             return fake_sql.reply(call)
+        if fake_guardrails.answers(call):
+            return fake_guardrails.reply(call)
         text = self._answer(call)
         return ProviderReply(
             text=text, finish_reason=FINISHED, usage=_usage(call, text), model=call.model.id

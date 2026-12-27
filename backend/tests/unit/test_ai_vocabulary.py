@@ -1,4 +1,4 @@
-"""The words the recruiting AI and Ask your data add: purposes, the specialist, the scope."""
+"""The words the recruiting AI, Ask your data and safety add: purposes, specialist, scope."""
 
 import re
 import secrets
@@ -11,11 +11,11 @@ from verve.ai.tools.base import Scope, Specialist
 from verve.ops.migrations import alembic_config
 
 
-def test_parsing_screening_sql_and_the_guard_are_purposes_of_their_own() -> None:
-    added = [Purpose.PARSE, Purpose.SCREEN, Purpose.SQL, Purpose.GUARD]
+def test_parsing_screening_sql_the_guard_and_safety_are_purposes_of_their_own() -> None:
+    added = [Purpose.PARSE, Purpose.SCREEN, Purpose.SQL, Purpose.GUARD, Purpose.SAFETY]
 
-    assert [purpose.value for purpose in added] == ["parse", "screen", "sql", "guard"]
-    assert list(Purpose)[-4:] == added
+    assert [purpose.value for purpose in added] == ["parse", "screen", "sql", "guard", "safety"]
+    assert list(Purpose)[-5:] == added
 
 
 def test_the_usage_log_already_accepts_every_purpose(capsys: pytest.CaptureFixture[str]) -> None:

@@ -94,7 +94,7 @@ def library(monkeypatch: pytest.MonkeyPatch) -> list[RagAnswerRow]:
             reranker_model="fake/lexical-v1",
         )
 
-    async def keep(sessions: object, context: object, row: RagAnswerRow) -> None:
+    async def keep(sessions: object, context: object, row: RagAnswerRow, **_: object) -> None:
         del sessions, context
         stored.append(row)
 
