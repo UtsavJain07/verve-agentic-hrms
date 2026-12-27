@@ -125,10 +125,13 @@ def test_every_value_a_table_accepts_is_one_the_code_knows(
 def test_the_approvals_accept_the_assistants_subject_kind_and_rule() -> None:
     approvals = revision("0024")
     rubrics = revision("0029")
+    mcp = revision("0038")
 
-    # 0029 widens the subjects again (a rubric's approval); the kinds and rules stay 0024's.
+    # 0029 widens the subjects again (a rubric's approval), and 0038 once more (a change asked for
+    # through an AI connection); the kinds and rules stay 0024's.
     assert rubrics.EARLIER_SUBJECTS == approvals.EARLIER_SUBJECTS + approvals.NEW_SUBJECTS
-    assert set(rubrics.EARLIER_SUBJECTS + rubrics.NEW_SUBJECTS) == set(values(SubjectType))
+    assert mcp.EARLIER_SUBJECTS == rubrics.EARLIER_SUBJECTS + rubrics.NEW_SUBJECTS
+    assert set(mcp.EARLIER_SUBJECTS + mcp.NEW_SUBJECTS) == set(values(SubjectType))
     assert values(ApprovalKind) == approvals.EARLIER_KINDS + approvals.NEW_KINDS
     assert values(ApproverRule) == approvals.EARLIER_RULES + approvals.NEW_RULES
 

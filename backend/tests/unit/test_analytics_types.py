@@ -10,10 +10,12 @@ from typing import Any, Final
 import pytest
 from pydantic import ValidationError
 
+from verve.ai.analytics.answer import CHANNELS
 from verve.ai.analytics.catalogue import Catalogue
 from verve.ai.analytics.charts import ChartDraft, ChartSpec, ChartType, ColumnKind, ResultColumn
 from verve.ai.analytics.dashboards import PREBUILT, DashboardName
 from verve.ai.analytics.generate import SqlDraft
+from verve.ai.analytics.models import AnalyticsQueryChannel
 from verve.ai.analytics.validate import SqlRejection, validate_sql
 from verve.ai.tools.analytics import AnalyticsToolResult, AskDataArgs
 from verve.core.security import Role
@@ -117,3 +119,7 @@ def test_vera_asks_one_to_five_hundred_characters(question: str) -> None:
     assert AskDataArgs(question="x" * 500).question == "x" * 500
     with pytest.raises(ValidationError):
         AskDataArgs(question=question)
+
+
+def test_every_place_a_question_comes_from_has_a_request_channel() -> None:
+    assert set(CHANNELS) == set(AnalyticsQueryChannel)

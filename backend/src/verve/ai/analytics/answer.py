@@ -51,6 +51,7 @@ from verve.ai.llm.errors import (
 )
 from verve.ai.llm.types import BudgetClass
 from verve.ai.text.dates import period_block
+from verve.ai.tracing import span
 from verve.core.clock import Clock
 from verve.core.config import RecordSource
 from verve.core.context import Channel, RequestContext
@@ -70,6 +71,7 @@ FAILED: Final = "The question could not be answered. Try asking in other words."
 CHANNELS: Final = {
     AnalyticsQueryChannel.UI: Channel.UI,
     AnalyticsQueryChannel.AGENT: Channel.AGENT,
+    AnalyticsQueryChannel.MCP: Channel.MCP,
     AnalyticsQueryChannel.EVAL: Channel.UI,
 }
 FINAL_STATUS: Final = {
@@ -180,6 +182,24 @@ async def answer_question(  # noqa: PLR0913 - keyword-only, one per caller's det
     Returns:
         The answer, or why there is none.
     """
+    traced_run = {} if run_id is None else {"verve.run_id": str(run_id)}
+    with span("analytics.answer", **{"verve.channel": channel.value}, **traced_run) as traced:
+        outcome = await _answer_question(
+            deps, principal, question, channel=channel, run_id=run_id, run_budget=run_budget
+        )
+        traced.set(**{"verve.status": outcome.status.value, "verve.attempt": outcome.attempts})
+    return outcome
+
+
+async def _answer_question(  # noqa: PLR0913 - keyword-only, one per caller's detail
+    deps: AnalyticsDeps,
+    principal: Principal,
+    question: str,
+    *,
+    channel: AnalyticsQueryChannel,
+    run_id: uuid.UUID | None,
+    run_budget: RunBudget | None,
+) -> AnalyticsOutcome:
     text = " ".join(question.split())[:MAX_QUESTION]
     context = RequestContext(principal=principal, channel=CHANNELS[channel], run_id=run_id)
     attempts = _Attempts(question=text)

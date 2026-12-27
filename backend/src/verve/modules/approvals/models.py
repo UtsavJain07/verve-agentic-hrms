@@ -1,4 +1,4 @@
-"""The approvals table (migration 0008, widened by 0024 for the assistant's proposals and 0029)."""
+"""The approvals table (migration 0008, widened by 0024 and 0038 for proposals, and by 0029)."""
 
 import uuid
 from datetime import date, datetime
@@ -22,10 +22,17 @@ class SubjectType(StrEnum):
     AGENT_ACTION = "agent_action"
     # A job's screening rubric; HR decides it, never its author.
     RUBRIC = "rubric"
+    # A change an MCP client proposed with a person's access token; that person confirms it
+    # (`ApprovalKind.AGENT_ACTION`, like the assistant's proposals).
+    MCP_ACTION = "mcp_action"
 
 
 class ApprovalKind(StrEnum):
-    """Who asked: a person's business request, or an action the assistant proposed for them."""
+    """Who asked: a person's business request, or a change proposed for them to confirm.
+
+    A proposal comes from the assistant (`SubjectType.AGENT_ACTION`) or from an MCP client
+    (`SubjectType.MCP_ACTION`); either way only the person it is for decides it.
+    """
 
     BUSINESS = "business"
     AGENT_ACTION = "agent_action"
@@ -37,7 +44,7 @@ class ApproverRule(StrEnum):
     MANAGER = "manager"
     SKIP_LEVEL = "skip_level"
     HR = "hr"
-    # The asker confirms an action the assistant proposed for them.
+    # The asker confirms a change proposed for them, by the assistant or an MCP client.
     REQUESTER = "requester"
 
 

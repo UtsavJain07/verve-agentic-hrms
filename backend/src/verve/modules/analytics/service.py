@@ -4,7 +4,8 @@
 refused question, an SQL statement rejected or failed twice, a timeout, or the model being
 paused. Every question is logged by `answer_question`; here the security events are audited, in
 their own transaction so a failed answer keeps them: `analytics.query_rejected` (a rejection
-after the correction, with the reasons) and `analytics.scope_tampered`.
+after the correction, with the reasons) and `analytics.scope_tampered`. A question the input
+screen flagged or refused is a guardrail event too.
 """
 
 import time
@@ -23,12 +24,16 @@ from verve.ai.analytics.dashboards import DashboardRun, dashboards_for, run_dash
 from verve.ai.analytics.execute import ResultSet
 from verve.ai.analytics.models import (
     AnalyticsQueryChannel,
+    AnalyticsQueryFlag,
     AnalyticsQueryRow,
     AnalyticsQueryStatus,
 )
+from verve.ai.guardrails.events import record_guardrail_event
+from verve.ai.guardrails.schemas import GuardrailChannel, GuardrailEventCreate, GuardrailSource
+from verve.ai.guardrails.verdicts import GuardAction, GuardCheck
 from verve.ai.llm.budgets import RunBudget
 from verve.core.clock import Clock
-from verve.core.context import RequestContext
+from verve.core.context import Channel, RequestContext
 from verve.core.db import rows_changed, transaction
 from verve.core.errors import ServiceUnavailable
 from verve.core.pagination import decode_cursor, key_uuid, page_of
@@ -48,6 +53,8 @@ from verve.modules.audit import service as audit
 log = structlog.get_logger(__name__)
 
 QUESTIONS_LISTING: Final = "analytics_questions:newest"
+SCREEN_REFUSED: Final = "question refused by the input screen"
+SCREEN_FLAGGED: Final = "question flagged by the input screen"
 PROBLEMS: Final = {
     AnalyticsQueryStatus.REFUSED: QuestionRefused,
     AnalyticsQueryStatus.REJECTED: SqlRejected,
@@ -164,6 +171,7 @@ async def answer(  # noqa: PLR0913 - keyword-only, one per caller's detail
         ms=round((time.perf_counter() - started) * 1000),
     )
     await audit_outcome(deps.sessions, context, outcome)
+    await record_screening(deps.sessions, context, outcome, run_id=run_id)
     if outcome.status is not AnalyticsQueryStatus.ANSWERED or outcome.id is None:
         raise PROBLEMS.get(outcome.status, SqlFailed)(outcome.problem)
     return outcome
@@ -197,6 +205,39 @@ async def audit_outcome(
                     "sql": outcome.sql,
                 },
             )
+
+
+async def record_screening(
+    sessions: async_sessionmaker[AsyncSession],
+    context: RequestContext,
+    outcome: AnalyticsOutcome,
+    *,
+    run_id: uuid.UUID | None,
+) -> None:
+    """Record a guardrail event for a question the input screen refused or flagged.
+
+    Only the screen refuses a question (`refused`); a flagged one is still answered. An MCP
+    client's question names its call (the run of its tools) and its token. The event is written
+    as the person who asked, in a transaction of its own as the module's audit events are.
+    """
+    refused = outcome.status is AnalyticsQueryStatus.REFUSED
+    if not refused and AnalyticsQueryFlag.QUESTION_FLAGGED not in outcome.flags:
+        return
+    over_mcp = context.channel is Channel.MCP
+    event = GuardrailEventCreate(
+        channel=GuardrailChannel.ANALYTICS,
+        check=GuardCheck.INPUT,
+        action=GuardAction.BLOCK if refused else GuardAction.FLAG,
+        source=GuardrailSource.HEURISTICS,
+        detail=SCREEN_REFUSED if refused else SCREEN_FLAGGED,
+        user_id=None if context.principal is None else context.principal.user_id,
+        run_id=None if over_mcp else run_id,
+        mcp_call_id=run_id if over_mcp else None,
+        token_id=context.token_id,
+        request_id=context.request_id,
+    )
+    async with transaction(sessions, context) as session:
+        await record_guardrail_event(session, event)
 
 
 async def questions(

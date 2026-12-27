@@ -8,13 +8,14 @@ For leave and attendance corrections the approver is the person's manager. When 
 manager, or the manager is on approved leave that day (or cannot approve: no active user with a
 role that approves leave), it is the manager's manager (skip level); when that fails too, HR
 decides as a group. Payroll runs and bank-account changes always go to HR as a group. Nobody
-ever decides their own request, but for the actions the assistant proposes for a person, which
-that person alone confirms (rule `requester`).
+ever decides their own request, but for the changes proposed for a person, by the assistant or
+by an MCP client acting with their access token, which that person alone confirms (rule
+`requester`).
 """
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Final
 
 from sqlalchemy import exists, select
@@ -39,6 +40,13 @@ from verve.modules.org.models import Employee, EmployeeStatus
 APPROVAL_SLA: Final = timedelta(hours=48)
 # The assistant's proposals wait a day for their asker, then expire.
 AGENT_ACTION_SLA: Final = timedelta(hours=24)
+# An MCP client's proposals wait 15 minutes: an editor's session is short, an old change a risk.
+MCP_ACTION_SLA: Final = timedelta(minutes=15)
+# How long each kind of proposal waits for its person.
+PROPOSAL_SLA: Final = {
+    SubjectType.AGENT_ACTION: AGENT_ACTION_SLA,
+    SubjectType.MCP_ACTION: MCP_ACTION_SLA,
+}
 APPROVER_ROLES: Final = tuple(
     role for role in Role if Permission.LEAVE_APPROVE in permissions_for(role)
 )
@@ -128,18 +136,20 @@ async def may_approve(session: AsyncSession, employee_id: uuid.UUID) -> bool:
     return bool(found)
 
 
-async def open_approval(
+async def open_approval(  # noqa: PLR0913 - keyword-only, one per property of the approval
     session: AsyncSession,
     *,
     subject_type: SubjectType,
     subject_id: uuid.UUID,
     employee: Employee,
     rule: ApproverRule | None = None,
+    due_at: datetime | None = None,
 ) -> Approval:
     """Open a pending approval for a request, choosing its approver as of today.
 
-    An action the assistant proposed (`SubjectType.AGENT_ACTION`, rule `requester`) waits for
-    its asker's own confirmation for a day; every other request for its approver's, two days.
+    A change proposed for a person (`SubjectType.AGENT_ACTION` by the assistant,
+    `SubjectType.MCP_ACTION` by an MCP client; rule `requester`) waits for that person's own
+    confirmation, a day or 15 minutes; every other request for its approver's, two days.
 
     Args:
         session: The session of the request.
@@ -147,19 +157,21 @@ async def open_approval(
         subject_id: The request's id.
         employee: The person the request is for, or who asked for it.
         rule: `ApproverRule.HR` to leave the decision to HR as a group, `ApproverRule.REQUESTER`
-            for a proposed action; by default the approver is chosen from the reporting line.
+            for a proposed change; by default the approver is chosen from the reporting line.
+        due_at: When the decision is due, when the request already has a deadline (an MCP
+            client's change that falls back to the inbox keeps its own); by default its kind's.
 
     Returns:
         The new approval.
 
     Raises:
-        ValueError: If `rule` names the reporting line directly, or a proposed action and the
+        ValueError: If `rule` names the reporting line directly, or a proposed change and the
             rule `requester` do not go together.
     """
     clock = session_clock(session)
-    proposed = subject_type is SubjectType.AGENT_ACTION
+    proposed = subject_type in PROPOSAL_SLA
     if proposed != (rule is ApproverRule.REQUESTER):
-        raise ValueError("Only a proposed action, and every proposed action, is the requester's.")
+        raise ValueError("Only a proposed change, and every proposed change, is the requester's.")
     if rule is None:
         resolution = await resolve_approver(session, employee, clock.today())
     elif rule is ApproverRule.HR:
@@ -179,7 +191,7 @@ async def open_approval(
         decision_note=None,
         decided_by=None,
         decided_at=None,
-        due_at=clock.now() + (AGENT_ACTION_SLA if proposed else APPROVAL_SLA),
+        due_at=due_at or clock.now() + PROPOSAL_SLA.get(subject_type, APPROVAL_SLA),
         reminded_on=None,
     )
     # Approvals are written only by the services, never directly by a user's role.

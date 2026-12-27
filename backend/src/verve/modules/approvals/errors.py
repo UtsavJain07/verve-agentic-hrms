@@ -15,3 +15,13 @@ class ApprovalDecided(Conflict):
 
     slug = "approval-decided"
     title = "Approval already decided"
+
+
+class PreviewChanged(Conflict):
+    """A proposed change's preview changed since its person saw it; the new one is shown (409).
+
+    Raised for the assistant's proposals and for the changes an MCP client asks for.
+    """
+
+    slug = "preview-changed"
+    title = "The preview changed"

@@ -9,11 +9,15 @@ A create (a leave request, an attendance correction) first looks for the record 
 made: found, the result is rebuilt from it and nothing is written. A transition (cancelling
 leave, deciding an approval) reads the record's state: already where the action would take it,
 the result is that state. Either way a re-run after a crash is a no-op for committed work.
+
+The runners (`RUNNERS`) take any `ActionRecord`: the assistant's actions and the changes an MCP
+client proposed both are one, so an MCP change runs through exactly the same code, with the
+MCP client's tool context (the person, on the `mcp` channel, with the token).
 """
 
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Final
+from typing import Any, Final, Protocol
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -58,7 +62,27 @@ class ActionRefused(Exception):
     """An action that is not approved, or was not approved by the run's own asker, never runs."""
 
 
-type Runner = Callable[[AsyncSession, ToolContext, AgentActionRow], Awaitable[ActionResult]]
+class ActionRecord(Protocol):
+    """An approved change a runner carries out: the assistant's action or an MCP client's."""
+
+    @property
+    def id(self) -> uuid.UUID:
+        """The change's id."""
+
+    @property
+    def tool(self) -> str:
+        """The write tool."""
+
+    @property
+    def action_ref(self) -> str:
+        """The reference the record it creates carries, so it is created once."""
+
+    @property
+    def current_args(self) -> dict[str, Any]:
+        """The arguments it is carried out with."""
+
+
+type Runner = Callable[[AsyncSession, ToolContext, ActionRecord], Awaitable[ActionResult]]
 
 
 async def execute_action(ctx: ToolContext, action_id: uuid.UUID) -> ActionResult:
@@ -80,7 +104,7 @@ async def execute_action(ctx: ToolContext, action_id: uuid.UUID) -> ActionResult
         if action.status in FINISHED:
             return stored_result(action)
         await _check_approved(session, ctx, action)
-        result = await _carry_out(session, ctx, action)
+        result = await carry_out(session, ctx, action)
         await _record(session, action, result)
     if ctx.faults.crashes_after_commit(action.tool):
         raise SimulatedCrash(f"Injected crash after executing {action.tool}.")
@@ -126,10 +150,18 @@ async def _check_approved(session: AsyncSession, ctx: ToolContext, action: Agent
         raise ActionRefused("An action runs only in its own run, as its asker.")
 
 
-async def _carry_out(
-    session: AsyncSession, ctx: ToolContext, action: AgentActionRow
-) -> ActionResult:
-    """Call the domain; a problem it raises rolls its writes back and becomes the result."""
+async def carry_out(session: AsyncSession, ctx: ToolContext, action: ActionRecord) -> ActionResult:
+    """Run an approved change's runner; a problem it raises rolls its writes back and is the result.
+
+    Args:
+        session: The transaction the change runs in, as its person; the caller has locked the
+            change's row and checked that it is approved.
+        ctx: The person's tool context (the assistant's run, or the MCP client's call).
+        action: The change.
+
+    Returns:
+        How it ended: the record it made or changed, or the problem that stopped it.
+    """
     try:
         async with session.begin_nested():
             return await RUNNERS[action.tool](session, ctx, action)
@@ -163,7 +195,7 @@ async def _record(session: AsyncSession, row: AgentActionRow, result: ActionResu
     )
 
 
-def _failure(action: AgentActionRow, slug: str, detail: str) -> ActionResult:
+def _failure(action: ActionRecord, slug: str, detail: str) -> ActionResult:
     return ActionResult(action_id=action.id, tool=action.tool, ok=False, error=slug, detail=detail)
 
 
@@ -171,7 +203,7 @@ def _failure(action: AgentActionRow, slug: str, detail: str) -> ActionResult:
 
 
 async def _request_leave(
-    session: AsyncSession, ctx: ToolContext, action: AgentActionRow
+    session: AsyncSession, ctx: ToolContext, action: ActionRecord
 ) -> ActionResult:
     found = await leave_requests.request_by_agent_ref(session, action.action_ref)
     if found is None:
@@ -199,7 +231,7 @@ async def _request_leave(
 
 
 async def leave_result(
-    session: AsyncSession, action: AgentActionRow, request: LeaveRequest
+    session: AsyncSession, action: ActionRecord, request: LeaveRequest
 ) -> ActionResult:
     """Return the result of an action that made a leave request, rebuilt from the request."""
     return ActionResult(
@@ -214,7 +246,7 @@ async def leave_result(
 
 
 async def _request_regularisation(
-    session: AsyncSession, ctx: ToolContext, action: AgentActionRow
+    session: AsyncSession, ctx: ToolContext, action: ActionRecord
 ) -> ActionResult:
     ref = action.action_ref
     found = await time_service.regularisation_by_agent_ref(session, ref)
@@ -233,7 +265,7 @@ async def _request_regularisation(
 
 
 async def correction_result(
-    session: AsyncSession, action: AgentActionRow, correction: Regularisation
+    session: AsyncSession, action: ActionRecord, correction: Regularisation
 ) -> ActionResult:
     """Return the result of an action that made a correction, rebuilt from the correction."""
     card = await load_card(session, correction.employee_id)
@@ -278,7 +310,7 @@ async def _approver(
 
 
 async def _cancel_leave_request(
-    session: AsyncSession, ctx: ToolContext, action: AgentActionRow
+    session: AsyncSession, ctx: ToolContext, action: ActionRecord
 ) -> ActionResult:
     args = LeaveRequestArgs.model_validate(action.current_args)
     row = await resolve_leave_request(session, args.request)
@@ -297,7 +329,7 @@ async def _cancel_leave_request(
 
 
 async def _decide_approval(
-    session: AsyncSession, ctx: ToolContext, action: AgentActionRow
+    session: AsyncSession, ctx: ToolContext, action: ActionRecord
 ) -> ActionResult:
     args = DecideArgs.model_validate(action.current_args)
     row = await resolve_approval(session, ctx, args.approval)

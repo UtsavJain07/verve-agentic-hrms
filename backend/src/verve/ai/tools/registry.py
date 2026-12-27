@@ -3,7 +3,8 @@
 `REGISTRY` is filled when `verve.ai.tools` is imported: each tool module decorates its tools with
 `@tool(...)`. A specialist offers the model only the tools `REGISTRY.bind(principal, specialist)`
 returns, described by `REGISTRY.specs(tools)`, and runs each call the model makes through
-`call_tool`, which turns every failure into a result the model reads.
+`call_tool`, which turns every failure into a result the model reads. Each call runs inside a
+`tool.call` span naming the tool, its effect and how it ended.
 """
 
 import inspect
@@ -38,6 +39,7 @@ from verve.ai.tools.base import (
     canonical_sha256,
 )
 from verve.ai.tools.render import facts
+from verve.ai.tracing import span
 from verve.core.errors import DomainError, Forbidden, NotFound
 from verve.core.permissions import Permission, permissions_for
 from verve.core.security import Principal
@@ -48,6 +50,8 @@ NOT_FOUND_MESSAGE: Final = "Nothing matches that, or it is not visible to you."
 UNKNOWN_TOOL_MESSAGE: Final = "There is no tool named {name}."
 NOT_PERMITTED_MESSAGE: Final = "You cannot use {name}."
 NOT_RECORDED_MESSAGE: Final = "This result is not available in a replay."
+# What a span says of a call to a name no tool has.
+UNKNOWN_TOOL: Final = "unknown"
 
 type ToolDecorator = Callable[[ToolFunction], ToolFunction]
 
@@ -145,6 +149,17 @@ class ToolRegistry:
             and (tool.effect is Effect.READ or principal.employee_id is not None)
         ]
 
+    def for_principal(self, principal: Principal) -> list[Tool]:
+        """Return every tool the person may use, whichever specialist it belongs to.
+
+        The union of `bind` over the specialists, in registration order: what an outside client
+        acting as the person could be offered before its own scopes narrow it.
+        """
+        bound = {
+            tool.name for specialist in Specialist for tool in self.bind(principal, specialist)
+        }
+        return [tool for tool in self._tools.values() if tool.name in bound]
+
     def specs(self, tools: Sequence[Tool]) -> list[ToolSpec]:
         """Return what the model is told about the tools: name, description, strict schema."""
         return [
@@ -202,6 +217,24 @@ async def call_tool(
     Returns:
         The result, `ok` or not.
     """
+    found = registry.get(name)
+    # A name the model made up is not a tool's; the span names no text it did not choose.
+    traced = found.name if found is not None else UNKNOWN_TOOL
+    with span("tool.call", **{"verve.tool": traced}) as call:
+        result = await _run(ctx, name, raw_args, registry)
+        call.set(
+            **{
+                "verve.effect": found.effect.value if found is not None else UNKNOWN_TOOL,
+                "verve.status": "ok" if result.ok else "error",
+            }
+        )
+    return result
+
+
+async def _run(
+    ctx: ToolContext, name: str, raw_args: Mapping[str, Any], registry: ToolRegistry
+) -> ToolResult:
+    """Run one call; every failure becomes a result."""
     args = dict(raw_args)
     try:
         found = _admitted(ctx, registry, name)

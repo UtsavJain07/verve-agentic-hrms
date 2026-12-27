@@ -19,6 +19,8 @@ class AnalyticsQueryChannel(StrEnum):
     UI = "ui"
     AGENT = "agent"
     EVAL = "eval"
+    # Asked through the `ask_data` tool by an MCP client holding a person's access token.
+    MCP = "mcp"
 
 
 class AnalyticsQueryStatus(StrEnum):

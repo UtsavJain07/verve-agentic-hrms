@@ -116,7 +116,8 @@ async def ask_data(ctx: ToolContext, args: AskDataArgs) -> AnalyticsToolResult:
         _deps(ctx),
         ctx.context,
         args.question,
-        channel=AnalyticsQueryChannel.AGENT,
+        # The assistant's calls are logged as `agent`, an MCP client's as `mcp`.
+        channel=AnalyticsQueryChannel(ctx.context.channel),
         run_id=ctx.run_id,
         run_budget=ctx.run_budget,
     )

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from verve.ai.recruiting.rubric import RubricCriterion
 from verve.core.schemas import Instant
 from verve.core.workdays import Half
+from verve.modules.approvals.mcp_actions import McpActionStatus
 from verve.modules.approvals.models import (
     ApprovalKind,
     ApprovalStatus,
@@ -211,6 +212,37 @@ class AgentActionSubject(BaseModel):
     expires_at: Instant
 
 
+class McpActionSubject(BaseModel):
+    """The change an approval of subject `mcp_action` decides: proposed by an MCP client.
+
+    An editor's agent, acting with one of your access tokens, proposed it; its client could not
+    show a confirmation form, so it waits here for you, and nobody else.
+
+    Attributes:
+        tool: The change it makes, such as `request_leave`.
+        summary: One line saying what it does.
+        preview: What it changes.
+        preview_sha256: The preview's digest.
+        risk: How much could go wrong.
+        status: Where the change stands.
+        token_id: The access token the client used.
+        token_name: That token's name, such as "VS Code".
+        client_name: The name the client gave itself, when it gave one.
+        expires_at: When it expires if nobody decides.
+    """
+
+    tool: str
+    summary: str
+    preview: AgentActionPreview
+    preview_sha256: str
+    risk: Literal["low", "medium", "high"]
+    status: McpActionStatus
+    token_id: uuid.UUID
+    token_name: str
+    client_name: str | None
+    expires_at: Instant
+
+
 class Approval(BaseModel):
     """One approval in the inbox.
 
@@ -221,7 +253,8 @@ class Approval(BaseModel):
         kind: Whose request it is.
         requested_by: The person the request is for.
         approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or
-            `requester` for an action the assistant proposed (its asker confirms it).
+            `requester` for a change proposed for its asker by the assistant or an MCP client
+            (its asker confirms it).
         approver: The approver; `null` when HR decides as a group.
         status: Where it stands.
         decision_note: The decider's note.
@@ -235,7 +268,8 @@ class Approval(BaseModel):
         bank_change: The change, for bank-account changes.
         requisition: The job opening, for requisition approvals.
         rubric: The screening rubric, for rubric approvals.
-        agent_action: The proposed action, for approvals of kind `agent_action`.
+        agent_action: The proposed action, for approvals of subject `agent_action`.
+        mcp_action: The proposed change, for approvals of subject `mcp_action`.
         version: For `If-Match`.
     """
 
@@ -259,6 +293,7 @@ class Approval(BaseModel):
     requisition: RequisitionSubject | None = None
     rubric: RubricSubject | None = None
     agent_action: AgentActionSubject | None = None
+    mcp_action: McpActionSubject | None = None
     version: int
 
 

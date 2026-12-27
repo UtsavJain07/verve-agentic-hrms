@@ -9,9 +9,11 @@ longer pending).
 Who decides depends on the subject. Leave and attendance corrections: the named approver, or HR
 and admins. Payroll runs: HR, but never whoever computed or submitted the run (four eyes).
 Bank-account changes, job openings (requisitions) and screening rubrics: HR. Admins decide none
-of these, and nobody decides their own request, except an action the assistant proposed for
-them: its asker alone confirms it, and its decision locks the run first, then the approval, then
-the action.
+of these, and nobody decides their own request, except a change proposed for them: its asker
+alone confirms it. An action the assistant proposed locks the run first, then the approval, then
+the action; a change an MCP client proposed locks the change, then the approval. A change that
+expired is closed with its approval instead of being decided, and the API answers that it
+expired once that is committed.
 """
 
 import uuid
@@ -20,7 +22,7 @@ from datetime import datetime, timedelta
 from http import HTTPStatus
 from typing import Any, Final
 
-from sqlalchemy import and_, exists, or_, select, update
+from sqlalchemy import and_, column, exists, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verve.ai.copilot.models import AgentActionRow, AgentRunRow
@@ -45,6 +47,13 @@ from verve.modules.approvals.agent_actions import (
 )
 from verve.modules.approvals.errors import ApprovalDecided, ApprovalNotYours
 from verve.modules.approvals.impact import impact_brief
+from verve.modules.approvals.mcp_actions import (
+    EXPIRED_KEY,
+    McpActionExecutor,
+    McpActionRow,
+    lock_mcp_action,
+    settle_mcp_action,
+)
 from verve.modules.approvals.models import Approval as ApprovalRow
 from verve.modules.approvals.models import (
     ApprovalKind,
@@ -64,12 +73,14 @@ from verve.modules.approvals.schemas import (
     BulkItemResult,
     DecisionRequest,
     LeaveSubject,
+    McpActionSubject,
     PayrollRunSubject,
     RegularisationSubject,
 )
 from verve.modules.audit import service as audit
 from verve.modules.events.models import Topic
 from verve.modules.events.service import Aggregate, record_event
+from verve.modules.identity.models import PersonalAccessToken
 from verve.modules.leave.models import LeaveRequest, LeaveType
 from verve.modules.leave.requests import settle_leave
 from verve.modules.leave.service import lock_balance
@@ -105,6 +116,11 @@ DECIDED_TOPIC: Final = {
     SubjectType.BANK_CHANGE: Topic.BANK_CHANGE_DECIDED,
     SubjectType.REQUISITION: Topic.REQUISITION_DECIDED,
 }
+# The proposals a person confirms for themselves; nobody else decides them.
+PROPOSALS: Final = (SubjectType.AGENT_ACTION, SubjectType.MCP_ACTION)
+# Where a client's name is read for a change it proposed: its first call's activity row.
+MCP_CALLS: Final = table("mcp_calls", column("id"), column("client_name"), schema="ai")
+EXPIRED_CHANGE: Final = "This change expired: nothing older than 15 minutes is carried out."
 # Subjects only HR decides, as a group; admins decide none of them.
 HR_SUBJECTS: Final = (
     SubjectType.PAYROLL_RUN,
@@ -216,11 +232,11 @@ async def may_decide(session: AsyncSession, principal: Principal, approval: Appr
 
     Leave and attendance corrections: the named approver, or HR and admins. A payroll run: HR
     who neither computed nor submitted it. A bank-account change, a job opening or a screening
-    rubric: HR. An action the assistant proposed: its asker, and nobody else (the one request a
-    person decides).
+    rubric: HR. A change proposed for a person, by the assistant or an MCP client: that person,
+    and nobody else (the one request a person decides).
     """
     match approval.subject_type:
-        case SubjectType.AGENT_ACTION:
+        case SubjectType.AGENT_ACTION | SubjectType.MCP_ACTION:
             return approval.requested_by == principal.employee_id
         case _ if approval.requested_by == principal.employee_id:
             return False
@@ -239,8 +255,8 @@ async def may_decide(session: AsyncSession, principal: Principal, approval: Appr
 
 def _refusal(principal: Principal, approval: ApprovalRow) -> Forbidden:
     """Return the problem that says why the caller may not decide an approval."""
-    if approval.subject_type is SubjectType.AGENT_ACTION:
-        return ApprovalNotYours("Only the person it was proposed for decides a proposed action.")
+    if approval.subject_type in PROPOSALS:
+        return ApprovalNotYours("Only the person it was proposed for decides a proposed change.")
     if approval.subject_type in HR_SUBJECTS and principal.role is not Role.HR:
         return ApprovalNotYours(
             "Only HR decides payroll runs, bank-account changes, job openings and screening "
@@ -269,6 +285,7 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
     openings = await requisition_subjects(session, _subjects_of(rows, SubjectType.REQUISITION))
     rubrics = await rubric_subjects(session, _subjects_of(rows, SubjectType.RUBRIC))
     proposals = await _agent_action_subjects(session, rows)
+    changes_over_mcp = await _mcp_action_subjects(session, rows)
     return [
         Approval(
             id=row.id,
@@ -291,6 +308,7 @@ async def to_approvals(session: AsyncSession, rows: Sequence[ApprovalRow]) -> li
             requisition=openings.get(row.subject_id),
             rubric=rubrics.get(row.subject_id),
             agent_action=proposals.get(row.id),
+            mcp_action=changes_over_mcp.get(row.id),
             version=row.version,
         )
         for row in rows
@@ -413,6 +431,44 @@ async def _agent_action_subjects(
     }
 
 
+async def _mcp_action_subjects(
+    session: AsyncSession, rows: Sequence[ApprovalRow]
+) -> dict[uuid.UUID, McpActionSubject]:
+    """The changes MCP clients proposed that approvals confirm, by approval.
+
+    Read as the system, as the assistant's cards are: the token's name and the client's name
+    come from rows only the person (and the system) may read.
+    """
+    approvals = {row.subject_id: row for row in rows if row.subject_type is SubjectType.MCP_ACTION}
+    if not approvals:
+        return {}
+    query = (
+        select(McpActionRow, PersonalAccessToken.name, MCP_CALLS.c.client_name)
+        .join(PersonalAccessToken, PersonalAccessToken.id == McpActionRow.token_id)
+        .outerjoin(MCP_CALLS, MCP_CALLS.c.id == McpActionRow.call_id)
+        .where(McpActionRow.id.in_(approvals))
+    )
+    async with system_role(session):
+        found = (await session.execute(query)).all()
+    return {
+        approvals[action.id].id: McpActionSubject.model_validate(
+            {
+                "tool": action.tool,
+                "summary": action.summary,
+                "preview": AgentActionPreview.model_validate(action.preview),
+                "preview_sha256": action.preview_sha256,
+                "risk": action.risk,
+                "status": action.status,
+                "token_id": action.token_id,
+                "token_name": token_name,
+                "client_name": client_name,
+                "expires_at": action.expires_at,
+            }
+        )
+        for action, token_name, client_name in found
+    }
+
+
 async def _bank_subjects(
     session: AsyncSession, ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, BankChangeSubject]:
@@ -443,6 +499,7 @@ async def decide(  # noqa: PLR0913 - the decision, its version, the rules and th
     *,
     rules: RulesBook,
     checks: AgentActionChecks | None = None,
+    executor: McpActionExecutor | None = None,
 ) -> Approval:
     """Approve or reject a request, and apply the decision to it.
 
@@ -455,6 +512,13 @@ async def decide(  # noqa: PLR0913 - the decision, its version, the rules and th
         rules: The payroll rules loaded at startup; finalizing a run checks its rules version.
         checks: The assistant's checks of a proposed action, run before anything is locked
             (an overdue proposal expires, a changed preview is sent to the chat's card).
+        executor: The MCP server's check of a change an MCP client asked for, run before
+            anything is locked (a changed preview is stored and shown in the inbox).
+
+    Returns:
+        The approval as it is now: decided, or, for a change an MCP client proposed that is past
+        its deadline, closed as expired with its change (the caller commits that, then answers
+        `expired_change`).
 
     Raises:
         NotFound: If the caller may not see the approval.
@@ -482,6 +546,12 @@ async def decide(  # noqa: PLR0913 - the decision, its version, the rules and th
                     principal, approval.subject_id, approved=approved
                 )
             await lock_run_of(session, approval.subject_id)
+        case SubjectType.MCP_ACTION:
+            if executor is not None and approval.status is ApprovalStatus.PENDING:
+                await executor.before_inbox_decision(
+                    principal, approval.subject_id, approved=approved
+                )
+            await lock_mcp_action(session, approval.subject_id)
         case _:
             pass
     async with system_role(session):
@@ -492,6 +562,10 @@ async def decide(  # noqa: PLR0913 - the decision, its version, the rules and th
     payload = await _settle(
         session, principal, approval, approved=approved, note=body.note, rules=rules
     )
+    if payload.get(EXPIRED_KEY):
+        async with system_role(session):
+            approval.status = ApprovalStatus.EXPIRED
+        return (await to_approvals(session, [approval]))[0]
     async with system_role(session):
         approval.status = ApprovalStatus.APPROVED if approved else ApprovalStatus.REJECTED
         approval.decision_note = body.note
@@ -547,6 +621,10 @@ async def _settle(  # noqa: PLR0911, PLR0913 - a settler per subject; approval, 
             return await settle_agent_action(
                 session, subject, approved=approved, note=note, principal=principal
             )
+        case SubjectType.MCP_ACTION:
+            return await settle_mcp_action(
+                session, approval, approved=approved, note=note, principal=principal
+            )
 
 
 async def decide_many(  # noqa: PLR0913 - the decisions, who takes them, the rules and the checks
@@ -557,11 +635,13 @@ async def decide_many(  # noqa: PLR0913 - the decisions, who takes them, the rul
     *,
     rules: RulesBook,
     checks: AgentActionChecks | None = None,
+    executor: McpActionExecutor | None = None,
 ) -> BulkDecisionResult:
     """Take the same decision on several approvals, each in its own transaction.
 
-    One failure (someone else decided first, a stale version, four eyes) does not undo the
-    others; the result lists what happened to each, in the order given.
+    One failure (someone else decided first, a stale version, four eyes, a change past its
+    deadline) does not undo the others; the result lists what happened to each, in the order
+    given.
     """
     results = []
     decision = DecisionRequest(decision=body.decision, note=body.note)
@@ -576,13 +656,24 @@ async def decide_many(  # noqa: PLR0913 - the decisions, who takes them, the rul
                     frozenset({item.version}),
                     rules=rules,
                     checks=checks,
+                    executor=executor,
                 )
         except Exception as exc:  # noqa: BLE001 - each failure becomes that item's result
             results.append(_failure(item.id, exc))
             continue
+        if expired_change(approval):
+            results.append(_failure(item.id, ApprovalDecided(EXPIRED_CHANGE)))
+            continue
         results.append(BulkItemResult(id=item.id, status=HTTPStatus.OK, approval=approval))
     failed = sum(1 for result in results if result.approval is None)
     return BulkDecisionResult(results=results, succeeded=len(results) - failed, failed=failed)
+
+
+def expired_change(approval: Approval) -> bool:
+    """Whether a decision found an MCP client's change past its deadline and closed it."""
+    return approval.subject_type is SubjectType.MCP_ACTION and (
+        approval.status is ApprovalStatus.EXPIRED
+    )
 
 
 def _failure(approval_id: uuid.UUID, exc: Exception) -> BulkItemResult:
