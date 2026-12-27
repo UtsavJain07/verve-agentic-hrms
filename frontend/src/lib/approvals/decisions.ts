@@ -1,7 +1,7 @@
 import type { Approval, ApprovalsPage, BulkDecisionResult, BulkItemResult } from "@/lib/api/types";
 import { describeFailure, describeProblem, isProblemOf } from "@/lib/problem-messages";
 
-import { agentActionOf, conversationHref, type WithAgentAction } from "./subjects";
+import { agentActionOf, conversationHref, mcpActionOf, type WithAgentAction, type WithMcpAction } from "./subjects";
 
 /*
  * What happens to the inbox around a decision: which card shows next, how a
@@ -95,8 +95,32 @@ export function proposalFailure(error: unknown, conversationHref: string): Decis
   return failureOf(error, "Vera's proposal");
 }
 
-/** Why deciding `approval` failed, worded for what it is: someone's request, or a proposal of Vera's. */
-export function failureFor(error: unknown, approval: Pick<Approval, "kind" | "requested_by"> & WithAgentAction): DecisionFailure {
+/**
+ * What a failed decision on a change an editor asked for over MCP means: as
+ * for any request, worded by the token it came through (the asker is the
+ * person deciding, so their own name would read oddly), except that what it
+ * would do may have changed since it was asked. Then nothing was done, and
+ * the editor can ask again.
+ */
+export function mcpActionFailure(error: unknown, tokenName: string): DecisionFailure {
+  if (isProblemOf(error, "preview-changed")) {
+    return {
+      kind: "stale",
+      message: "The details changed since your editor asked for this, so nothing was done. Check the new details, then decide again.",
+    };
+  }
+  return failureOf(error, `The change asked through “${tokenName}”`);
+}
+
+/** Why deciding `approval` failed, worded for what it is: someone's request, a proposal of Vera's, or a change asked for over MCP. */
+export function failureFor(
+  error: unknown,
+  approval: Pick<Approval, "kind" | "requested_by"> & WithAgentAction & WithMcpAction,
+): DecisionFailure {
+  const change = mcpActionOf(approval);
+  if (change) {
+    return mcpActionFailure(error, change.token_name);
+  }
   const proposal = agentActionOf(approval);
   return proposal ? proposalFailure(error, conversationHref(proposal.thread_id)) : decisionFailure(error, approval.requested_by.name);
 }

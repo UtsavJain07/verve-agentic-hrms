@@ -41,6 +41,7 @@ const KNOWLEDGE_PROBLEMS = ["document-exists", "draft-exists", "version-unchange
 
 /** The kinds of problem Vera's conversations, runs and proposals answer with. */
 const COPILOT_PROBLEMS = ["run-active", "run-not-waiting", "run-finished", "run-not-interrupted", "action-decided", "preview-changed", "action-args-invalid"];
+const TOKEN_PROBLEMS = ["token-limit", "token-name-taken", "scope-not-available"];
 
 describe("problem messages", () => {
   it("reads the kind of a problem from its type", () => {
@@ -109,8 +110,15 @@ describe("problem messages", () => {
     expect(message.detail).not.toBe("Try again in a moment.");
   });
 
+  it.each(TOKEN_PROBLEMS)("has a headline and an explanation of its own for the access token problem %s", (slug) => {
+    const message = describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 });
+    expect(message.title).not.toBe(slug);
+    expect(message.title).toMatch(/^[A-Z]/);
+    expect(message.detail).not.toBe("Try again in a moment.");
+  });
+
   it("explains each of Vera's problems differently from all the others", () => {
-    const slugs = [...HIRING_PROBLEMS, ...KNOWLEDGE_PROBLEMS, ...COPILOT_PROBLEMS];
+    const slugs = [...HIRING_PROBLEMS, ...KNOWLEDGE_PROBLEMS, ...COPILOT_PROBLEMS, ...TOKEN_PROBLEMS];
     const titles = slugs.map((slug) => describeProblem({ type: `urn:verve:problem:${slug}`, title: slug, status: 409 }).title);
     expect(new Set(titles).size).toBe(slugs.length);
   });

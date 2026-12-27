@@ -3,7 +3,7 @@
 import { Suspense, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { CalendarRange, ChartColumn, CornerDownLeft, Grid3x3, LogOut, Monitor, Moon, Search, Sun, UserPlus, UserRound, UsersRound, type LucideIcon } from "lucide-react";
+import { CalendarRange, ChartColumn, CornerDownLeft, Grid3x3, KeyRound, LogOut, Monitor, Moon, Search, Sun, UserPlus, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 
 import { useViewer } from "@/components/session/viewer-provider";
@@ -131,6 +131,12 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
             <Command.Item value="action ask your data analytics question chart sql" onSelect={() => go("/app/analytics?ask=1")}>
               <ActionIcon icon={ChartColumn} />
               <span className="text-md">Ask your data</span>
+            </Command.Item>
+          )}
+          {can(viewer, "mcp.token.manage") && (
+            <Command.Item value="action ai connections access token editor agent mcp" onSelect={() => go("/app/settings/ai-connections")}>
+              <ActionIcon icon={KeyRound} />
+              <span className="text-md">AI connections</span>
             </Command.Item>
           )}
           {can(viewer, "employee.write") && (

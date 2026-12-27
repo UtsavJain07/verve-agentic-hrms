@@ -110,6 +110,129 @@
         "title": "AbstentionCheck",
         "type": "object"
       },
+      "AccessToken": {
+        "description": "A personal access token as its owner sees it: never its text or its hash.\n\nAttributes:\n    id: The token's id.\n    name: What the token is for.\n    prefix: The token's first characters (`vrv_pat_` and 8 more), to recognise it by.\n    scopes: What the token may do.\n    state: Whether it is active, expired or revoked.\n    created_at: When it was created.\n    expires_at: When it stops working.\n    last_used_at: When an MCP client last used it (to the minute).\n    revoked_at: When it was revoked.\n    revoked_reason: Why it was revoked.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenRevokedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TokenState"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "state",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at",
+          "revoked_reason"
+        ],
+        "title": "AccessToken",
+        "type": "object"
+      },
+      "AccessTokenCreate": {
+        "additionalProperties": false,
+        "description": "A new personal access token.\n\nAttributes:\n    name: What the token is for, such as \"VS Code\" (1-60 characters, trimmed); unique among\n        the person's tokens that are not revoked.\n    scopes: What the token may do (one to six scopes); `hr.write` needs `hr.read`.\n    expires_in_days: How long the token works: 7, 30 (the default) or 90 days.",
+        "properties": {
+          "expires_in_days": {
+            "default": 30,
+            "enum": [
+              7,
+              30,
+              90
+            ],
+            "title": "Expires In Days",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "scopes"
+        ],
+        "title": "AccessTokenCreate",
+        "type": "object"
+      },
       "AccrualKind": {
         "description": "How a leave type's yearly quota is credited.",
         "enum": [
@@ -2509,7 +2632,7 @@
         "type": "string"
       },
       "Approval": {
-        "description": "One approval in the inbox.\n\nAttributes:\n    id: Its id.\n    subject_type: What is decided.\n    subject_id: The request's id.\n    kind: Whose request it is.\n    requested_by: The person the request is for.\n    approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or\n        `requester` for an action the assistant proposed (its asker confirms it).\n    approver: The approver; `null` when HR decides as a group.\n    status: Where it stands.\n    decision_note: The decider's note.\n    decided_by: The user who decided.\n    decided_at: When.\n    due_at: When a decision is expected.\n    created_at: When it was opened.\n    leave: The leave request, for leave approvals.\n    regularisation: The correction, for attendance corrections.\n    payroll_run: The run, for payroll approvals.\n    bank_change: The change, for bank-account changes.\n    requisition: The job opening, for requisition approvals.\n    rubric: The screening rubric, for rubric approvals.\n    agent_action: The proposed action, for approvals of kind `agent_action`.\n    version: For `If-Match`.",
+        "description": "One approval in the inbox.\n\nAttributes:\n    id: Its id.\n    subject_type: What is decided.\n    subject_id: The request's id.\n    kind: Whose request it is.\n    requested_by: The person the request is for.\n    approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or\n        `requester` for a change proposed for its asker by the assistant or an MCP client\n        (its asker confirms it).\n    approver: The approver; `null` when HR decides as a group.\n    status: Where it stands.\n    decision_note: The decider's note.\n    decided_by: The user who decided.\n    decided_at: When.\n    due_at: When a decision is expected.\n    created_at: When it was opened.\n    leave: The leave request, for leave approvals.\n    regularisation: The correction, for attendance corrections.\n    payroll_run: The run, for payroll approvals.\n    bank_change: The change, for bank-account changes.\n    requisition: The job opening, for requisition approvals.\n    rubric: The screening rubric, for rubric approvals.\n    agent_action: The proposed action, for approvals of subject `agent_action`.\n    mcp_action: The proposed change, for approvals of subject `mcp_action`.\n    version: For `If-Match`.",
         "properties": {
           "agent_action": {
             "anyOf": [
@@ -2601,6 +2724,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LeaveSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mcp_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpActionSubject"
               },
               {
                 "type": "null"
@@ -2794,6 +2927,16 @@
               }
             ]
           },
+          "mcp_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpActionSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "payroll_run": {
             "anyOf": [
               {
@@ -2873,7 +3016,7 @@
         "type": "object"
       },
       "ApprovalKind": {
-        "description": "Who asked: a person's business request, or an action the assistant proposed for them.",
+        "description": "Who asked: a person's business request, or a change proposed for them to confirm.\n\nA proposal comes from the assistant (`SubjectType.AGENT_ACTION`) or from an MCP client\n(`SubjectType.MCP_ACTION`); either way only the person it is for decides it.",
         "enum": [
           "business",
           "agent_action"
@@ -5948,6 +6091,31 @@
         "title": "CopilotRunSummary",
         "type": "object"
       },
+      "CreatedAccessToken": {
+        "description": "A token just created: its text, shown this once, and its record.\n\nAttributes:\n    token: The token's text, to copy into the MCP client now; `null` when an idempotent\n        retry returns the stored response, which never keeps the text.\n    access_token: The token's record.",
+        "properties": {
+          "access_token": {
+            "$ref": "#/components/schemas/AccessToken"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "token",
+          "access_token"
+        ],
+        "title": "CreatedAccessToken",
+        "type": "object"
+      },
       "CycleKind": {
         "description": "Which half of the year a review cycle covers: January to June, or July to December.",
         "enum": [
@@ -8695,13 +8863,17 @@
         "type": "string"
       },
       "GuardCheck": {
-        "description": "Which check spoke.",
+        "description": "Which check spoke.\n\n`leakage` and `secrets` read an answer's sentences for the assistant's instructions and for\ncredentials; `tool_scope` refuses an MCP client a tool outside its token's scopes or the\nperson's role; `safety` is the safety classifier's verdict on a flagged message.",
         "enum": [
           "input",
           "numbers",
           "citations",
           "scope",
-          "support"
+          "support",
+          "leakage",
+          "secrets",
+          "tool_scope",
+          "safety"
         ],
         "title": "GuardCheck",
         "type": "string"
@@ -8746,6 +8918,143 @@
         ],
         "title": "GuardFlaggedEvent",
         "type": "object"
+      },
+      "GuardrailChannel": {
+        "description": "Where the guarded text came from.",
+        "enum": [
+          "chat",
+          "policy_answer",
+          "mcp",
+          "analytics"
+        ],
+        "title": "GuardrailChannel",
+        "type": "string"
+      },
+      "GuardrailEvent": {
+        "additionalProperties": false,
+        "description": "A recorded guardrail event, as HR and admins read it.\n\nAttributes:\n    id: The event's id.\n    at: When it happened.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/GuardAction"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/GuardrailChannel"
+          },
+          "check": {
+            "$ref": "#/components/schemas/GuardCheck"
+          },
+          "detail": {
+            "maxLength": 300,
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mcp_call_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcp Call Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "source": {
+            "$ref": "#/components/schemas/GuardrailSource"
+          },
+          "token_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "channel",
+          "check",
+          "action",
+          "source",
+          "detail",
+          "id",
+          "at"
+        ],
+        "title": "GuardrailEvent",
+        "type": "object"
+      },
+      "GuardrailSource": {
+        "description": "What decided: the heuristics, a model's score, or the rules (scopes, roles).",
+        "enum": [
+          "heuristics",
+          "model",
+          "rules"
+        ],
+        "title": "GuardrailSource",
+        "type": "string"
       },
       "Half": {
         "description": "A half of a working day.",
@@ -10736,6 +11045,322 @@
         "title": "ManagerReviewSubmit",
         "type": "object"
       },
+      "McpActionStatus": {
+        "description": "Where a change proposed over MCP stands.",
+        "enum": [
+          "proposed",
+          "approved",
+          "rejected",
+          "expired",
+          "executed",
+          "failed"
+        ],
+        "title": "McpActionStatus",
+        "type": "string"
+      },
+      "McpActionSubject": {
+        "description": "The change an approval of subject `mcp_action` decides: proposed by an MCP client.\n\nAn editor's agent, acting with one of your access tokens, proposed it; its client could not\nshow a confirmation form, so it waits here for you, and nobody else.\n\nAttributes:\n    tool: The change it makes, such as `request_leave`.\n    summary: One line saying what it does.\n    preview: What it changes.\n    preview_sha256: The preview's digest.\n    risk: How much could go wrong.\n    status: Where the change stands.\n    token_id: The access token the client used.\n    token_name: That token's name, such as \"VS Code\".\n    client_name: The name the client gave itself, when it gave one.\n    expires_at: When it expires if nobody decides.",
+        "properties": {
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/AgentActionPreview"
+          },
+          "preview_sha256": {
+            "title": "Preview Sha256",
+            "type": "string"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/McpActionStatus"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "token_id": {
+            "format": "uuid",
+            "title": "Token Id",
+            "type": "string"
+          },
+          "token_name": {
+            "title": "Token Name",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "summary",
+          "preview",
+          "preview_sha256",
+          "risk",
+          "status",
+          "token_id",
+          "token_name",
+          "client_name",
+          "expires_at"
+        ],
+        "title": "McpActionSubject",
+        "type": "object"
+      },
+      "McpCall": {
+        "description": "One MCP call, as its owner reads it; never its arguments or result.\n\nAttributes:\n    id: The call's id.\n    at: When it arrived.\n    token_id: The token it used.\n    token_name: That token's name.\n    method: The method.\n    target: The tool or prompt name, or the resource URI's template.\n    status: How it ended.\n    error_code: The error's code, if it failed.\n    latency_ms: How long it took.\n    client_name: The name the client gave itself.\n    action_id: The change it proposed or settled, if any.",
+        "properties": {
+          "action_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Id"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "latency_ms": {
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "method": {
+            "$ref": "#/components/schemas/McpCallMethod"
+          },
+          "status": {
+            "$ref": "#/components/schemas/McpCallStatus"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "token_id": {
+            "format": "uuid",
+            "title": "Token Id",
+            "type": "string"
+          },
+          "token_name": {
+            "title": "Token Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "token_id",
+          "token_name",
+          "method",
+          "target",
+          "status",
+          "error_code",
+          "latency_ms",
+          "client_name",
+          "action_id"
+        ],
+        "title": "McpCall",
+        "type": "object"
+      },
+      "McpCallMethod": {
+        "description": "The method an activity row records; `other` for anything the server does not answer.",
+        "enum": [
+          "server/discover",
+          "initialize",
+          "ping",
+          "tools/list",
+          "tools/call",
+          "resources/list",
+          "resources/templates/list",
+          "resources/read",
+          "prompts/list",
+          "prompts/get",
+          "other"
+        ],
+        "title": "McpCallMethod",
+        "type": "string"
+      },
+      "McpCallStatus": {
+        "description": "How a call ended.",
+        "enum": [
+          "ok",
+          "error",
+          "denied",
+          "refused",
+          "input_required",
+          "approval_pending",
+          "rate_limited"
+        ],
+        "title": "McpCallStatus",
+        "type": "string"
+      },
+      "McpConnection": {
+        "description": "What a person needs to connect an MCP client.\n\nAttributes:\n    url: The MCP endpoint.\n    protocol_versions: The protocol revisions it speaks, newest first.\n    scopes: Every scope, with the tools it opens to the viewer.\n    resources: The resources' URIs and templates.\n    prompts: The prompts' names.\n    limits: The rate limits per token.",
+        "properties": {
+          "limits": {
+            "$ref": "#/components/schemas/McpLimits"
+          },
+          "prompts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Prompts",
+            "type": "array"
+          },
+          "protocol_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Protocol Versions",
+            "type": "array"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Resources",
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/McpScopeInfo"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "protocol_versions",
+          "scopes",
+          "resources",
+          "prompts",
+          "limits"
+        ],
+        "title": "McpConnection",
+        "type": "object"
+      },
+      "McpLimits": {
+        "description": "The calls one token may make.\n\nAttributes:\n    per_minute: Calls a minute.\n    per_day: Calls a day.",
+        "properties": {
+          "per_day": {
+            "title": "Per Day",
+            "type": "integer"
+          },
+          "per_minute": {
+            "title": "Per Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "per_minute",
+          "per_day"
+        ],
+        "title": "McpLimits",
+        "type": "object"
+      },
+      "McpScopeInfo": {
+        "description": "One scope a token may hold, as the viewer's role sees it.\n\nAttributes:\n    scope: The scope.\n    label: Its name in words.\n    description: What it lets a client do.\n    tools: The tools it opens to the viewer, by name, in the registry's order.\n    available: Whether the viewer may give a token this scope (it opens at least one tool).",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scope",
+          "label",
+          "description",
+          "tools",
+          "available"
+        ],
+        "title": "McpScopeInfo",
+        "type": "object"
+      },
       "Me": {
         "description": "The signed-in user.\n\nAttributes:\n    user_id: The user's id.\n    email: The sign-in email.\n    role: The role.\n    employee: The user's own card, if they are an employee.\n    permissions: What the role may do; the web app shows only what is allowed.",
         "properties": {
@@ -12291,6 +12916,34 @@
         "title": "PageContext",
         "type": "object"
       },
+      "Page_AccessToken_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccessToken"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[AccessToken]",
+        "type": "object"
+      },
       "Page_AdminUser_": {
         "properties": {
           "items": {
@@ -12599,6 +13252,34 @@
         "title": "Page[Goal]",
         "type": "object"
       },
+      "Page_GuardrailEvent_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GuardrailEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[GuardrailEvent]",
+        "type": "object"
+      },
       "Page_Interview_": {
         "properties": {
           "items": {
@@ -12709,6 +13390,34 @@
           "next_cursor"
         ],
         "title": "Page[LedgerItem]",
+        "type": "object"
+      },
+      "Page_McpCall_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/McpCall"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[McpCall]",
         "type": "object"
       },
       "Page_Offer_": {
@@ -14311,7 +15020,8 @@
           "parse",
           "screen",
           "sql",
-          "guard"
+          "guard",
+          "safety"
         ],
         "title": "Purpose",
         "type": "string"
@@ -17572,6 +18282,19 @@
         "title": "SalaryStructureUpdate",
         "type": "object"
       },
+      "Scope": {
+        "description": "The scope an outside client will need for a tool; recorded now, enforced later.",
+        "enum": [
+          "hr.read",
+          "hr.write",
+          "pay.read.self",
+          "knowledge.read",
+          "recruiting.read",
+          "analytics.read"
+        ],
+        "title": "Scope",
+        "type": "string"
+      },
       "Scorecard": {
         "description": "A submitted scorecard.\n\nAttributes:\n    id: Its id.\n    interview_id: The interview.\n    interview_kind: What the interview was for.\n    interviewer_id: The panelist who wrote it.\n    interviewer_name: Their name.\n    recommendation: The overall call.\n    ratings: The five ratings.\n    notes: What the panelist saw.\n    submitted_at: When.",
         "properties": {
@@ -18827,7 +19550,8 @@
           "bank_change",
           "requisition",
           "agent_action",
-          "rubric"
+          "rubric",
+          "mcp_action"
         ],
         "title": "SubjectType",
         "type": "string"
@@ -19660,6 +20384,28 @@
         "title": "TokenPair",
         "type": "object"
       },
+      "TokenRevokedReason": {
+        "description": "Why a personal access token stopped working before or at its expiry.",
+        "enum": [
+          "user",
+          "admin",
+          "deactivated",
+          "password_change",
+          "expired"
+        ],
+        "title": "TokenRevokedReason",
+        "type": "string"
+      },
+      "TokenState": {
+        "description": "Where a token stands: usable, past its expiry, or revoked.",
+        "enum": [
+          "active",
+          "expired",
+          "revoked"
+        ],
+        "title": "TokenState",
+        "type": "string"
+      },
       "ToolCalledEvent": {
         "additionalProperties": false,
         "description": "A tool call started.\n\nAttributes:\n    type: `tool.called`.\n    call_id: The call.\n    task_id: The task that made it.\n    tool: The tool.\n    args: Its arguments.",
@@ -20126,12 +20872,14 @@
         "type": "string"
       },
       "WithheldReason": {
-        "description": "Why a sentence of an answer was withheld instead of shown.\n\n`no_citation`: it cites no source. `unknown_citation`: it cites a number that is not one of\nthe sources. `number_not_found`: a number in it appears in none of the sources it cites.\n`low_support`: the sources it cites do not support it well enough.",
+        "description": "Why a sentence of an answer was withheld instead of shown.\n\n`no_citation`: it cites no source. `unknown_citation`: it cites a number that is not one of\nthe sources. `number_not_found`: a number in it appears in none of the sources it cites.\n`low_support`: the sources it cites do not support it well enough. `leakage`: it repeats\nthe system's own instructions. `secrets`: it repeats something shaped like a secret.",
         "enum": [
           "no_citation",
           "unknown_citation",
           "number_not_found",
-          "low_support"
+          "low_support",
+          "leakage",
+          "secrets"
         ],
         "title": "WithheldReason",
         "type": "string"
@@ -20157,7 +20905,7 @@
   },
   "info": {
     "title": "Verve API",
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -20275,6 +21023,161 @@
           }
         ],
         "summary": "List Admin Emails",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/guardrail-events": {
+      "get": {
+        "description": "List guardrail events, newest first; they hold reasons and ids, never the text read.",
+        "operationId": "list_guardrail_events",
+        "parameters": [
+          {
+            "description": "Only events of this check.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/GuardCheck"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only events of this check.",
+              "title": "Check"
+            }
+          },
+          {
+            "description": "Only events from this channel.",
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/GuardrailChannel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only events from this channel.",
+              "title": "Channel"
+            }
+          },
+          {
+            "description": "Only events with this action.",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/GuardAction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only events with this action.",
+              "title": "Action"
+            }
+          },
+          {
+            "description": "Only events at or after this instant.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only events at or after this instant.",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "How many items to return (1-100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many items to return (1-100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_GuardrailEvent_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Guardrail Events",
         "tags": [
           "admin"
         ]
@@ -21930,7 +22833,7 @@
     },
     "/approvals/{approval_id}/decide": {
       "post": {
-        "description": "Approve or reject; needs `If-Match` with the version you read.\n\nA proposed action whose preview changed since it was shown answers 409 `preview-changed`:\ndecide it on the assistant's card, which shows the new preview.",
+        "description": "Approve or reject; needs `If-Match` with the version you read.\n\nA proposed action whose preview changed since it was shown answers 409 `preview-changed`:\ndecide it on the assistant's card, which shows the new preview. A change an MCP client asked\nfor answers the same when its preview changed; the approval then shows the new one. A change\nan MCP client proposed more than 15 minutes ago answers 409 `approval-decided`: it expired.",
         "operationId": "decide_approval",
         "parameters": [
           {
@@ -27262,6 +28165,130 @@
         ]
       }
     },
+    "/me/mcp": {
+      "get": {
+        "description": "Return what you need to connect an MCP client: the URL, revisions, scopes and limits.\n\nThe scopes list the tools each opens to you, and whether you may give a token that scope.",
+        "operationId": "get_mcp_connection",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConnection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Mcp Connection",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/me/mcp/activity": {
+      "get": {
+        "description": "List your own recent MCP calls, newest first; never their arguments or results.",
+        "operationId": "list_mcp_activity",
+        "parameters": [
+          {
+            "description": "Only calls made with this token.",
+            "in": "query",
+            "name": "token_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only calls made with this token.",
+              "title": "Token Id"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_McpCall_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Mcp Activity",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
     "/me/private": {
       "patch": {
         "description": "Change your own phone, address or emergency contact; needs `If-Match`.",
@@ -27336,6 +28363,221 @@
         "summary": "Update My Private",
         "tags": [
           "people"
+        ]
+      }
+    },
+    "/me/tokens": {
+      "get": {
+        "description": "List your personal access tokens, newest first.",
+        "operationId": "list_access_tokens",
+        "parameters": [
+          {
+            "description": "Only tokens in this state.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TokenState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only tokens in this state.",
+              "title": "State"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AccessToken_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Access Tokens",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "post": {
+        "description": "Create a personal access token for an MCP client; its text is in this response only.\n\nA retry with the same `Idempotency-Key` returns the stored response with `token: null`: the\ntext is never stored. Ten tokens may be created an hour.",
+        "operationId": "create_access_token",
+        "parameters": [
+          {
+            "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessTokenCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccessToken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Access Token",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/me/tokens/{token_id}": {
+      "delete": {
+        "description": "Revoke one of your personal access tokens; revoking it again changes nothing.",
+        "operationId": "revoke_access_token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Access Token",
+        "tags": [
+          "mcp"
         ]
       }
     },

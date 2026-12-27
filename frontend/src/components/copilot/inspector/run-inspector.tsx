@@ -15,6 +15,7 @@ import type { CopilotActionCard, CopilotRunDetail } from "@/lib/api/types";
 import { conversationHref } from "@/lib/approvals/subjects";
 import { formatEventTime } from "@/lib/audit/format";
 import { graphSize, type RunEvent } from "@/lib/copilot/graph";
+import { flagsOf, type GuardFlag } from "@/lib/copilot/guard";
 import {
   ACTION_STATUS_LABELS,
   OUTCOME_TONES,
@@ -32,7 +33,7 @@ import { CheckpointList } from "./checkpoint-list";
 import { InspectorSkeleton } from "./inspector-skeleton";
 import { runDetailOptions } from "./queries";
 import { ReplayControls, useReplay } from "./replay-controls";
-import { OutcomeBadge, RunStatusBadge } from "./run-badges";
+import { GuardCountBadge, OutcomeBadge, RunStatusBadge } from "./run-badges";
 import { StepList } from "./step-detail";
 import { PauseNotes, Timeline } from "./timeline";
 import { useRunEvents, type EventsState } from "./use-run-events";
@@ -60,11 +61,12 @@ function InspectorBody({ run }: { run: CopilotRunDetail }) {
   const replay = useReplay(events);
   const timeline = timelineOf(events);
   const toolCalls = toolCallsOf(events);
+  const flags = flagsOf(events);
   const actions = run.actions ?? [];
 
   return (
     <div className="flex flex-col gap-10" data-testid="run-inspector" data-run-id={run.id} data-status={run.status}>
-      <RunHeader run={run} />
+      <RunHeader run={run} flags={flags} />
 
       <Section id="run-graph" title="Graph" aside={<EventsNote state={state} />}>
         <GraphFrame run={run} events={replay.shown} />
@@ -72,12 +74,12 @@ function InspectorBody({ run }: { run: CopilotRunDetail }) {
       </Section>
 
       <Section id="run-timeline" title="Timeline">
-        <Timeline timeline={timeline} />
+        <Timeline timeline={timeline} flags={flags} />
         <PauseNotes breaks={timeline.breaks} />
       </Section>
 
       <Section id="run-steps" title="Steps">
-        <StepList steps={run.steps ?? []} toolCalls={toolCalls} />
+        <StepList steps={run.steps ?? []} toolCalls={toolCalls} flags={flags} />
       </Section>
 
       {actions.length > 0 && (
@@ -109,7 +111,7 @@ function Section({ id, title, aside, children }: { id: string; title: string; as
 
 /* Header */
 
-function RunHeader({ run }: { run: CopilotRunDetail }) {
+function RunHeader({ run, flags }: { run: CopilotRunDetail; flags: readonly GuardFlag[] }) {
   const budget = budgetText(run.usage);
   const route = run.route;
   return (
@@ -121,6 +123,7 @@ function RunHeader({ run }: { run: CopilotRunDetail }) {
         <div className="flex flex-wrap items-center gap-2">
           <RunStatusBadge status={run.status} />
           {run.outcome && <OutcomeBadge outcome={run.outcome} />}
+          <GuardCountBadge flags={flags} />
           {run.sandbox_of && (
             <Badge tone="ai">
               <FlaskConical aria-hidden />

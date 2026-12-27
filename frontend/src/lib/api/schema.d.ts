@@ -46,6 +46,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/guardrail-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Guardrail Events
+         * @description List guardrail events, newest first; they hold reasons and ids, never the text read.
+         */
+        get: operations["list_guardrail_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/jobs": {
         parameters: {
             query?: never;
@@ -455,7 +475,9 @@ export interface paths {
          * @description Approve or reject; needs `If-Match` with the version you read.
          *
          *     A proposed action whose preview changed since it was shown answers 409 `preview-changed`:
-         *     decide it on the assistant's card, which shows the new preview.
+         *     decide it on the assistant's card, which shows the new preview. A change an MCP client asked
+         *     for answers the same when its preview changed; the approval then shows the new one. A change
+         *     an MCP client proposed more than 15 minutes ago answers 409 `approval-decided`: it expired.
          */
         post: operations["decide_approval"];
         delete?: never;
@@ -1836,6 +1858,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mcp Connection
+         * @description Return what you need to connect an MCP client: the URL, revisions, scopes and limits.
+         *
+         *     The scopes list the tools each opens to you, and whether you may give a token that scope.
+         */
+        get: operations["get_mcp_connection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/mcp/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mcp Activity
+         * @description List your own recent MCP calls, newest first; never their arguments or results.
+         */
+        get: operations["list_mcp_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/private": {
         parameters: {
             query?: never;
@@ -1854,6 +1918,53 @@ export interface paths {
          * @description Change your own phone, address or emergency contact; needs `If-Match`.
          */
         patch: operations["update_my_private"];
+        trace?: never;
+    };
+    "/me/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Access Tokens
+         * @description List your personal access tokens, newest first.
+         */
+        get: operations["list_access_tokens"];
+        put?: never;
+        /**
+         * Create Access Token
+         * @description Create a personal access token for an MCP client; its text is in this response only.
+         *
+         *     A retry with the same `Idempotency-Key` returns the stored response with `token: null`: the
+         *     text is never stored. Ten tokens may be created an hour.
+         */
+        post: operations["create_access_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Access Token
+         * @description Revoke one of your personal access tokens; revoking it again changes nothing.
+         */
+        delete: operations["revoke_access_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/meta": {
@@ -3972,6 +4083,73 @@ export interface components {
             top_score: number | null;
         };
         /**
+         * AccessToken
+         * @description A personal access token as its owner sees it: never its text or its hash.
+         *
+         *     Attributes:
+         *         id: The token's id.
+         *         name: What the token is for.
+         *         prefix: The token's first characters (`vrv_pat_` and 8 more), to recognise it by.
+         *         scopes: What the token may do.
+         *         state: Whether it is active, expired or revoked.
+         *         created_at: When it was created.
+         *         expires_at: When it stops working.
+         *         last_used_at: When an MCP client last used it (to the minute).
+         *         revoked_at: When it was revoked.
+         *         revoked_reason: Why it was revoked.
+         */
+        AccessToken: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            revoked_reason: components["schemas"]["TokenRevokedReason"] | null;
+            /** Scopes */
+            scopes: components["schemas"]["Scope"][];
+            state: components["schemas"]["TokenState"];
+        };
+        /**
+         * AccessTokenCreate
+         * @description A new personal access token.
+         *
+         *     Attributes:
+         *         name: What the token is for, such as "VS Code" (1-60 characters, trimmed); unique among
+         *             the person's tokens that are not revoked.
+         *         scopes: What the token may do (one to six scopes); `hr.write` needs `hr.read`.
+         *         expires_in_days: How long the token works: 7, 30 (the default) or 90 days.
+         */
+        AccessTokenCreate: {
+            /**
+             * Expires In Days
+             * @default 30
+             * @enum {integer}
+             */
+            expires_in_days: 7 | 30 | 90;
+            /** Name */
+            name: string;
+            /** Scopes */
+            scopes: components["schemas"]["Scope"][];
+        };
+        /**
          * AccrualKind
          * @description How a leave type's yearly quota is credited.
          * @enum {string}
@@ -5259,7 +5437,8 @@ export interface components {
          *         kind: Whose request it is.
          *         requested_by: The person the request is for.
          *         approver_rule: How the approver was chosen: `manager`, `skip_level`, `hr`, or
-         *             `requester` for an action the assistant proposed (its asker confirms it).
+         *             `requester` for a change proposed for its asker by the assistant or an MCP client
+         *             (its asker confirms it).
          *         approver: The approver; `null` when HR decides as a group.
          *         status: Where it stands.
          *         decision_note: The decider's note.
@@ -5273,7 +5452,8 @@ export interface components {
          *         bank_change: The change, for bank-account changes.
          *         requisition: The job opening, for requisition approvals.
          *         rubric: The screening rubric, for rubric approvals.
-         *         agent_action: The proposed action, for approvals of kind `agent_action`.
+         *         agent_action: The proposed action, for approvals of subject `agent_action`.
+         *         mcp_action: The proposed change, for approvals of subject `mcp_action`.
          *         version: For `If-Match`.
          */
         Approval: {
@@ -5304,6 +5484,7 @@ export interface components {
             id: string;
             kind: components["schemas"]["ApprovalKind"];
             leave?: components["schemas"]["LeaveSubject"] | null;
+            mcp_action?: components["schemas"]["McpActionSubject"] | null;
             payroll_run?: components["schemas"]["PayrollRunSubject"] | null;
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
@@ -5356,6 +5537,7 @@ export interface components {
             impact?: components["schemas"]["ImpactBrief"] | null;
             kind: components["schemas"]["ApprovalKind"];
             leave?: components["schemas"]["LeaveSubject"] | null;
+            mcp_action?: components["schemas"]["McpActionSubject"] | null;
             payroll_run?: components["schemas"]["PayrollRunSubject"] | null;
             regularisation?: components["schemas"]["RegularisationSubject"] | null;
             requested_by: components["schemas"]["EmployeeCard"];
@@ -5373,7 +5555,10 @@ export interface components {
         };
         /**
          * ApprovalKind
-         * @description Who asked: a person's business request, or an action the assistant proposed for them.
+         * @description Who asked: a person's business request, or a change proposed for them to confirm.
+         *
+         *     A proposal comes from the assistant (`SubjectType.AGENT_ACTION`) or from an MCP client
+         *     (`SubjectType.MCP_ACTION`); either way only the person it is for decides it.
          * @enum {string}
          */
         ApprovalKind: "business" | "agent_action";
@@ -7018,6 +7203,20 @@ export interface components {
             user_name: string;
         };
         /**
+         * CreatedAccessToken
+         * @description A token just created: its text, shown this once, and its record.
+         *
+         *     Attributes:
+         *         token: The token's text, to copy into the MCP client now; `null` when an idempotent
+         *             retry returns the stored response, which never keeps the text.
+         *         access_token: The token's record.
+         */
+        CreatedAccessToken: {
+            access_token: components["schemas"]["AccessToken"];
+            /** Token */
+            token: string | null;
+        };
+        /**
          * CycleKind
          * @description Which half of the year a review cycle covers: January to June, or July to December.
          * @enum {string}
@@ -8336,9 +8535,13 @@ export interface components {
         /**
          * GuardCheck
          * @description Which check spoke.
+         *
+         *     `leakage` and `secrets` read an answer's sentences for the assistant's instructions and for
+         *     credentials; `tool_scope` refuses an MCP client a tool outside its token's scopes or the
+         *     person's role; `safety` is the safety classifier's verdict on a flagged message.
          * @enum {string}
          */
-        GuardCheck: "input" | "numbers" | "citations" | "scope" | "support";
+        GuardCheck: "input" | "numbers" | "citations" | "scope" | "support" | "leakage" | "secrets" | "tool_scope" | "safety";
         /**
          * GuardFlaggedEvent
          * @description A check failed, and what the assistant did about it.
@@ -8367,6 +8570,56 @@ export interface components {
              */
             type: "guard.flagged";
         };
+        /**
+         * GuardrailChannel
+         * @description Where the guarded text came from.
+         * @enum {string}
+         */
+        GuardrailChannel: "chat" | "policy_answer" | "mcp" | "analytics";
+        /**
+         * GuardrailEvent
+         * @description A recorded guardrail event, as HR and admins read it.
+         *
+         *     Attributes:
+         *         id: The event's id.
+         *         at: When it happened.
+         */
+        GuardrailEvent: {
+            action: components["schemas"]["GuardAction"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            channel: components["schemas"]["GuardrailChannel"];
+            check: components["schemas"]["GuardCheck"];
+            /** Detail */
+            detail: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mcp Call Id */
+            mcp_call_id?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Score */
+            score?: number | null;
+            source: components["schemas"]["GuardrailSource"];
+            /** Token Id */
+            token_id?: string | null;
+            /** User Id */
+            user_id?: string | null;
+        };
+        /**
+         * GuardrailSource
+         * @description What decided: the heuristics, a model's score, or the rules (scopes, roles).
+         * @enum {string}
+         */
+        GuardrailSource: "heuristics" | "model" | "rules";
         /**
          * Half
          * @description A half of a working day.
@@ -9436,6 +9689,181 @@ export interface components {
             text: string;
         };
         /**
+         * McpActionStatus
+         * @description Where a change proposed over MCP stands.
+         * @enum {string}
+         */
+        McpActionStatus: "proposed" | "approved" | "rejected" | "expired" | "executed" | "failed";
+        /**
+         * McpActionSubject
+         * @description The change an approval of subject `mcp_action` decides: proposed by an MCP client.
+         *
+         *     An editor's agent, acting with one of your access tokens, proposed it; its client could not
+         *     show a confirmation form, so it waits here for you, and nobody else.
+         *
+         *     Attributes:
+         *         tool: The change it makes, such as `request_leave`.
+         *         summary: One line saying what it does.
+         *         preview: What it changes.
+         *         preview_sha256: The preview's digest.
+         *         risk: How much could go wrong.
+         *         status: Where the change stands.
+         *         token_id: The access token the client used.
+         *         token_name: That token's name, such as "VS Code".
+         *         client_name: The name the client gave itself, when it gave one.
+         *         expires_at: When it expires if nobody decides.
+         */
+        McpActionSubject: {
+            /** Client Name */
+            client_name: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            preview: components["schemas"]["AgentActionPreview"];
+            /** Preview Sha256 */
+            preview_sha256: string;
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            status: components["schemas"]["McpActionStatus"];
+            /** Summary */
+            summary: string;
+            /**
+             * Token Id
+             * Format: uuid
+             */
+            token_id: string;
+            /** Token Name */
+            token_name: string;
+            /** Tool */
+            tool: string;
+        };
+        /**
+         * McpCall
+         * @description One MCP call, as its owner reads it; never its arguments or result.
+         *
+         *     Attributes:
+         *         id: The call's id.
+         *         at: When it arrived.
+         *         token_id: The token it used.
+         *         token_name: That token's name.
+         *         method: The method.
+         *         target: The tool or prompt name, or the resource URI's template.
+         *         status: How it ended.
+         *         error_code: The error's code, if it failed.
+         *         latency_ms: How long it took.
+         *         client_name: The name the client gave itself.
+         *         action_id: The change it proposed or settled, if any.
+         */
+        McpCall: {
+            /** Action Id */
+            action_id: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Client Name */
+            client_name: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latency Ms */
+            latency_ms: number;
+            method: components["schemas"]["McpCallMethod"];
+            status: components["schemas"]["McpCallStatus"];
+            /** Target */
+            target: string | null;
+            /**
+             * Token Id
+             * Format: uuid
+             */
+            token_id: string;
+            /** Token Name */
+            token_name: string;
+        };
+        /**
+         * McpCallMethod
+         * @description The method an activity row records; `other` for anything the server does not answer.
+         * @enum {string}
+         */
+        McpCallMethod: "server/discover" | "initialize" | "ping" | "tools/list" | "tools/call" | "resources/list" | "resources/templates/list" | "resources/read" | "prompts/list" | "prompts/get" | "other";
+        /**
+         * McpCallStatus
+         * @description How a call ended.
+         * @enum {string}
+         */
+        McpCallStatus: "ok" | "error" | "denied" | "refused" | "input_required" | "approval_pending" | "rate_limited";
+        /**
+         * McpConnection
+         * @description What a person needs to connect an MCP client.
+         *
+         *     Attributes:
+         *         url: The MCP endpoint.
+         *         protocol_versions: The protocol revisions it speaks, newest first.
+         *         scopes: Every scope, with the tools it opens to the viewer.
+         *         resources: The resources' URIs and templates.
+         *         prompts: The prompts' names.
+         *         limits: The rate limits per token.
+         */
+        McpConnection: {
+            limits: components["schemas"]["McpLimits"];
+            /** Prompts */
+            prompts: string[];
+            /** Protocol Versions */
+            protocol_versions: string[];
+            /** Resources */
+            resources: string[];
+            /** Scopes */
+            scopes: components["schemas"]["McpScopeInfo"][];
+            /** Url */
+            url: string;
+        };
+        /**
+         * McpLimits
+         * @description The calls one token may make.
+         *
+         *     Attributes:
+         *         per_minute: Calls a minute.
+         *         per_day: Calls a day.
+         */
+        McpLimits: {
+            /** Per Day */
+            per_day: number;
+            /** Per Minute */
+            per_minute: number;
+        };
+        /**
+         * McpScopeInfo
+         * @description One scope a token may hold, as the viewer's role sees it.
+         *
+         *     Attributes:
+         *         scope: The scope.
+         *         label: Its name in words.
+         *         description: What it lets a client do.
+         *         tools: The tools it opens to the viewer, by name, in the registry's order.
+         *         available: Whether the viewer may give a token this scope (it opens at least one tool).
+         */
+        McpScopeInfo: {
+            /** Available */
+            available: boolean;
+            /** Description */
+            description: string;
+            /** Label */
+            label: string;
+            scope: components["schemas"]["Scope"];
+            /** Tools */
+            tools: string[];
+        };
+        /**
          * Me
          * @description The signed-in user.
          *
@@ -10242,6 +10670,13 @@ export interface components {
             /** Page */
             page: string;
         };
+        /** Page[AccessToken] */
+        Page_AccessToken_: {
+            /** Items */
+            items: components["schemas"]["AccessToken"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[AdminUser] */
         Page_AdminUser_: {
             /** Items */
@@ -10319,6 +10754,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[GuardrailEvent] */
+        Page_GuardrailEvent_: {
+            /** Items */
+            items: components["schemas"]["GuardrailEvent"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[Interview] */
         Page_Interview_: {
             /** Items */
@@ -10344,6 +10786,13 @@ export interface components {
         Page_LedgerItem_: {
             /** Items */
             items: components["schemas"]["LedgerItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[McpCall] */
+        Page_McpCall_: {
+            /** Items */
+            items: components["schemas"]["McpCall"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -11130,7 +11579,7 @@ export interface components {
          * @description Why a model is called; the usage log records it with every call.
          * @enum {string}
          */
-        Purpose: "answer" | "rewrite" | "ingest" | "retrieve" | "ground" | "route" | "plan" | "specialist" | "synthesize" | "verify" | "parse" | "screen" | "sql" | "guard";
+        Purpose: "answer" | "rewrite" | "ingest" | "retrieve" | "ground" | "route" | "plan" | "specialist" | "synthesize" | "verify" | "parse" | "screen" | "sql" | "guard" | "safety";
         /**
          * QuoteMatch
          * @description How a quote was found.
@@ -12851,6 +13300,12 @@ export interface components {
             name?: string | null;
         };
         /**
+         * Scope
+         * @description The scope an outside client will need for a tool; recorded now, enforced later.
+         * @enum {string}
+         */
+        Scope: "hr.read" | "hr.write" | "pay.read.self" | "knowledge.read" | "recruiting.read" | "analytics.read";
+        /**
          * Scorecard
          * @description A submitted scorecard.
          *
@@ -13554,7 +14009,7 @@ export interface components {
          * @description What an approval decides.
          * @enum {string}
          */
-        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change" | "requisition" | "agent_action" | "rubric";
+        SubjectType: "leave_request" | "regularisation" | "payroll_run" | "bank_change" | "requisition" | "agent_action" | "rubric" | "mcp_action";
         /**
          * Substitution
          * @description One replacement a variant made, as the audit logs it.
@@ -14006,6 +14461,18 @@ export interface components {
             user: components["schemas"]["Me"];
         };
         /**
+         * TokenRevokedReason
+         * @description Why a personal access token stopped working before or at its expiry.
+         * @enum {string}
+         */
+        TokenRevokedReason: "user" | "admin" | "deactivated" | "password_change" | "expired";
+        /**
+         * TokenState
+         * @description Where a token stands: usable, past its expiry, or revoked.
+         * @enum {string}
+         */
+        TokenState: "active" | "expired" | "revoked";
+        /**
          * ToolCalledEvent
          * @description A tool call started.
          *
@@ -14274,10 +14741,11 @@ export interface components {
          *
          *     `no_citation`: it cites no source. `unknown_citation`: it cites a number that is not one of
          *     the sources. `number_not_found`: a number in it appears in none of the sources it cites.
-         *     `low_support`: the sources it cites do not support it well enough.
+         *     `low_support`: the sources it cites do not support it well enough. `leakage`: it repeats
+         *     the system's own instructions. `secrets`: it repeats something shaped like a secret.
          * @enum {string}
          */
-        WithheldReason: "no_citation" | "unknown_citation" | "number_not_found" | "low_support";
+        WithheldReason: "no_citation" | "unknown_citation" | "number_not_found" | "low_support" | "leakage" | "secrets";
         /**
          * WorkMode
          * @description Where a person worked.
@@ -14343,6 +14811,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_Email_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_guardrail_events: {
+        parameters: {
+            query?: {
+                /** @description Only events of this check. */
+                check?: components["schemas"]["GuardCheck"] | null;
+                /** @description Only events from this channel. */
+                channel?: components["schemas"]["GuardrailChannel"] | null;
+                /** @description Only events with this action. */
+                action?: components["schemas"]["GuardAction"] | null;
+                /** @description Only events at or after this instant. */
+                since?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_GuardrailEvent_"];
                 };
             };
             /** @description Validation failed */
@@ -18465,6 +18984,78 @@ export interface operations {
             };
         };
     };
+    get_mcp_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnection"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_mcp_activity: {
+        parameters: {
+            query?: {
+                /** @description Only calls made with this token. */
+                token_id?: string | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_McpCall_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     update_my_private: {
         parameters: {
             query?: never;
@@ -18489,6 +19080,132 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EmployeePrivate"];
                 };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_access_tokens: {
+        parameters: {
+            query?: {
+                /** @description Only tokens in this state. */
+                state?: components["schemas"]["TokenState"] | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AccessToken_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_access_token: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of your choosing (1-255 characters); a retry with the same key and body returns the first response instead of creating again. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessTokenCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAccessToken"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revoke_access_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation failed */
             422: {

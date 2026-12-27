@@ -159,6 +159,20 @@ test.describe("insight pages", () => {
   });
 });
 
+test.describe("AI connections", () => {
+  for (const persona of ["priya", "arjun", "meera", "rohan", "kabir"] as const) {
+    test(`${persona} finds it in the account menu and the page opens`, async ({ page }) => {
+      await chooseDemoPerson(page, persona);
+      await page.getByRole("button", { name: /account menu for/ }).click();
+      const link = page.getByRole("link", { name: "AI connections", exact: true });
+      await expect(link).toHaveAttribute("href", "/app/settings/ai-connections");
+      await link.click();
+      await page.waitForURL("**/app/settings/ai-connections");
+      await expect(page.getByRole("heading", { level: 1, name: "AI connections" })).toBeVisible();
+    });
+  }
+});
+
 test.describe("accessibility", () => {
   for (const theme of ["dark", "light"] as const) {
     for (const path of ["/", "/status", "/login"]) {

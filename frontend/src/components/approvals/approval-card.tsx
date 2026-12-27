@@ -2,7 +2,7 @@
 
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { m, type Variants } from "motion/react";
-import { Check, Clock3, LoaderCircle, X } from "lucide-react";
+import { Cable, Check, Clock3, LoaderCircle, X } from "lucide-react";
 
 import { InlineProblem } from "@/components/feedback/inline-problem";
 import { Badge } from "@/components/ui/badge";
@@ -15,13 +15,24 @@ import { TileAvatar } from "@/components/verve/tile-avatar";
 import type { Approval, ApprovalDetail, Decision } from "@/lib/api/types";
 import { PROPOSED_BY_VERA, deadlineText, reasonOf, subjectOf } from "@/lib/approvals/format";
 import { approvalDetailOptions } from "@/lib/approvals/queries";
-import { agentActionOf, agentActionSubjectOf, bankChangeSubjectOf, requisitionSubjectOf, rubricOf, rubricSubjectOf } from "@/lib/approvals/subjects";
+import {
+  agentActionOf,
+  agentActionSubjectOf,
+  askedThroughToken,
+  bankChangeSubjectOf,
+  mcpActionOf,
+  mcpActionSubjectOf,
+  requisitionSubjectOf,
+  rubricOf,
+  rubricSubjectOf,
+} from "@/lib/approvals/subjects";
 import { useMinuteClock } from "@/lib/browser/use-minute-clock";
 import { firstNameOf } from "@/lib/people/names";
 
 import { AgentActionBrief } from "./agent-action-brief";
 import { BankChangeBrief } from "./bank-change-brief";
 import { ImpactBrief } from "./impact-brief";
+import { McpActionBrief } from "./mcp-action-brief";
 import { PayrollCardBrief } from "./payroll-card-brief";
 import { RequisitionBrief } from "./requisition-brief";
 import { RubricBrief } from "./rubric-brief";
@@ -62,15 +73,19 @@ interface ApprovalCardProps {
 /**
  * The request on top of the stack: who asks for what, what it would mean, and
  * the decision. A proposal of Vera's is the asker's own: Vera stands where the
- * requester would, and its preview is the brief.
+ * requester would, and its preview is the brief. So is a change an editor's
+ * agent asked for over MCP: the token it used stands there instead.
  */
 export function ApprovalCard({ approval, position, note, onNoteChange, onDecide, pending, stamp }: ApprovalCardProps) {
   const detail = useQuery(approvalDetailOptions(approval.id));
   const due = deadlineText(approval, useMinuteClock());
   const requester = approval.requested_by;
   const proposal = agentActionOf(approval);
+  const change = mcpActionOf(approval);
   const reason = reasonOf(approval);
   const locked = pending !== null || stamp !== null;
+  // A proposal and a change over MCP are the asker's own: the note stays with the decision.
+  const own = proposal !== null || change !== null;
   const headingId = `approval-${approval.id}`;
 
   return (
@@ -86,7 +101,19 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
       className="glaze relative z-10 flex flex-col gap-5 rounded-card p-5 sm:p-6"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        {proposal ? (
+        {change ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-tile border border-terracotta/40 bg-terracotta/12">
+              <Cable className="size-4 text-terracotta" />
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <h2 id={headingId} className="text-lg text-fg">
+                {askedThroughToken(change.token_name)}
+              </h2>
+              <p className="text-sm text-fg-muted">An editor&apos;s agent asked for this as you. Only you can decide it.</p>
+            </div>
+          </div>
+        ) : proposal ? (
           <div className="flex min-w-0 items-center gap-3">
             <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-tile border border-lapis/40 bg-lapis/12">
               <AgentMark className="size-4" />
@@ -130,8 +157,8 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
       <BriefOf approval={approval} detail={detail} />
 
       <TextAreaField
-        label={proposal ? "Note (optional)" : `Note to ${firstNameOf(requester.name, requester.preferred_name)} (optional)`}
-        hint={proposal ? "Kept with your decision." : "Sent with your decision."}
+        label={own ? "Note (optional)" : `Note to ${firstNameOf(requester.name, requester.preferred_name)} (optional)`}
+        hint={own ? "Kept with your decision." : "Sent with your decision."}
         rows={2}
         maxLength={NOTE_MAX}
         value={note}
@@ -156,7 +183,8 @@ export function ApprovalCard({ approval, position, note, onNoteChange, onDecide,
 }
 
 /**
- * What the request would mean: what Vera's proposal would change, a payroll
+ * What the request would mean: what Vera's proposal or an editor's agent's
+ * change would do, a payroll
  * run's people, preparers and open anomalies (with HR's totals), a bank
  * change's new account, a job opening's role and openings, a screening
  * rubric's criteria, or a leave's impact brief once it has loaded.
@@ -167,6 +195,10 @@ function BriefOf({ approval, detail }: { approval: Approval; detail: UseQueryRes
   const proposal = agentActionOf(approval);
   if (proposal) {
     return <AgentActionBrief subject={agentActionSubjectOf(proposal)} />;
+  }
+  const change = mcpActionOf(approval);
+  if (change) {
+    return <McpActionBrief subject={mcpActionSubjectOf(change)} />;
   }
   if (payrollRun) {
     return <PayrollCardBrief approval={{ ...approval, payroll_run: payrollRun }} />;

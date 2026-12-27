@@ -2,25 +2,54 @@ import type { Approval, ApprovalStatus } from "@/lib/api/types";
 import { formatDayShort } from "@/lib/time/calendar";
 import { formatDays, formatSpan } from "@/lib/time/leave";
 
-import { agentActionOf, bankChangeSubject, payrollRunSubject, requisitionSubject, rubricSubject, rubricSubjectOf, type WithAgentAction, type WithRubric } from "./subjects";
+import {
+  agentActionOf,
+  askedThroughToken,
+  bankChangeSubject,
+  mcpActionOf,
+  payrollRunSubject,
+  requisitionSubject,
+  rubricSubject,
+  rubricSubjectOf,
+  type WithAgentAction,
+  type WithMcpAction,
+  type WithRubric,
+} from "./subjects";
 
 /*
  * How an approval reads: who asks, what it is about, and how soon it is due.
  */
 
 /** The parts of an approval that say what it is about: one subject is set, by its type. */
-export type ApprovalSubjects = Pick<Approval, "kind" | "leave" | "regularisation" | "payroll_run" | "bank_change" | "requisition"> & WithAgentAction & WithRubric;
+export type ApprovalSubjects = Pick<Approval, "kind" | "leave" | "regularisation" | "payroll_run" | "bank_change" | "requisition"> &
+  WithAgentAction &
+  WithRubric &
+  WithMcpAction;
 
 /** Who stands behind a request in the inbox: Vera proposes on the person's own behalf. */
 export const PROPOSED_BY_VERA = "Proposed by Vera at your request";
 
-/** "Priya Nair's request", or "Vera's proposal" for an action Vera prepared. */
-export function requestName(approval: Pick<Approval, "kind" | "requested_by"> & WithAgentAction): string {
+/** The parts of an approval that say who stands behind it. */
+type WithRequester = Pick<Approval, "kind" | "requested_by"> & WithAgentAction & WithMcpAction;
+
+/**
+ * "Priya Nair's request", "Vera's proposal" for an action Vera prepared, or
+ * "the change asked through “VS Code”" for one an editor's agent asked for.
+ */
+export function requestName(approval: WithRequester): string {
+  const change = mcpActionOf(approval);
+  if (change) {
+    return `the change asked through “${change.token_name}”`;
+  }
   return agentActionOf(approval) ? "Vera's proposal" : `${approval.requested_by.name}'s request`;
 }
 
-/** "Priya Nair", or "Vera" when the request is a proposal of Vera's. */
-export function requesterName(approval: Pick<Approval, "kind" | "requested_by"> & WithAgentAction): string {
+/** "Priya Nair", "Vera" for a proposal of Vera's, or "Asked through “VS Code”" for a change asked for over MCP. */
+export function requesterName(approval: WithRequester): string {
+  const change = mcpActionOf(approval);
+  if (change) {
+    return askedThroughToken(change.token_name);
+  }
   return agentActionOf(approval) ? "Vera" : approval.requested_by.name;
 }
 
@@ -28,10 +57,11 @@ export function requesterName(approval: Pick<Approval, "kind" | "requested_by"> 
  * "Casual leave, Fri 11 Dec to Mon 14 Dec (2 days)", "Attendance correction
  * for Wed 2 Dec", "Payroll for October 2026", "New bank account XXXXXXXX4321",
  * "Job opening: Backend Engineer (2 openings)", "Screening rubric: Senior
- * Backend Engineer (revision 2)", or the summary of what Vera proposes.
+ * Backend Engineer (revision 2)", or the summary of what Vera or an editor's
+ * agent proposes.
  */
 export function subjectOf(approval: ApprovalSubjects): string {
-  const proposal = agentActionOf(approval);
+  const proposal = agentActionOf(approval) ?? mcpActionOf(approval);
   if (proposal) {
     return proposal.summary;
   }
@@ -86,8 +116,26 @@ export function expiryText(expiresAt: string, now: number): { text: string; over
   return left <= 0 ? { text: "Expired", overdue: true } : { text: `Expires in ${timeLeftText(left)}`, overdue: false };
 }
 
-/** How soon the card's decision is due, or for a proposal of Vera's, when it lapses. */
-export function deadlineText(approval: Pick<Approval, "kind" | "due_at"> & WithAgentAction, now: number): { text: string; overdue: boolean } {
+const MINUTE = 60_000;
+
+/**
+ * "Expires in 12 min" or "Expired": a change asked for over MCP lapses 15
+ * minutes after it was asked for, so its time left is told in minutes.
+ */
+export function minutesLeftText(expiresAt: string, now: number): { text: string; overdue: boolean } {
+  const left = Date.parse(expiresAt) - now;
+  if (left <= 0) {
+    return { text: "Expired", overdue: true };
+  }
+  return left < HOUR ? { text: `Expires in ${Math.max(1, Math.floor(left / MINUTE))} min`, overdue: false } : expiryText(expiresAt, now);
+}
+
+/** How soon the card's decision is due, or for a proposal of Vera's or an editor's agent, when it lapses. */
+export function deadlineText(approval: Pick<Approval, "kind" | "due_at"> & WithAgentAction & WithMcpAction, now: number): { text: string; overdue: boolean } {
+  const change = mcpActionOf(approval);
+  if (change) {
+    return minutesLeftText(change.expires_at, now);
+  }
   const proposal = agentActionOf(approval);
   return proposal ? expiryText(proposal.expires_at, now) : dueText(approval.due_at, now);
 }

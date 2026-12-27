@@ -379,6 +379,18 @@ const MESSAGES: Record<string, ProblemMessage> = {
     title: "Not enough screened resumes",
     detail: "An audit needs at least three finished screenings for this job.",
   },
+  "token-limit": {
+    title: "You have 10 active tokens",
+    detail: "Revoke one you no longer use before creating another.",
+  },
+  "token-name-taken": {
+    title: "You already have a token with that name",
+    detail: "Pick another name, or revoke the old token first.",
+  },
+  "scope-not-available": {
+    title: "That scope is not open to your role",
+    detail: "Untick it: your role has no tools it would open.",
+  },
 };
 
 /** "leave-overlap" for "urn:verve:problem:leave-overlap"; null for other kinds of type. */

@@ -91,7 +91,17 @@ const PURPOSES = [
   "synthesize",
   "verify",
 ] as const satisfies readonly Schemas["Purpose"][];
-const GUARD_CHECKS = ["input", "numbers", "citations", "scope", "support"] as const satisfies readonly Schemas["GuardCheck"][];
+const GUARD_CHECKS = [
+  "input",
+  "numbers",
+  "citations",
+  "scope",
+  "support",
+  "leakage",
+  "secrets",
+  "tool_scope",
+  "safety",
+] as const satisfies readonly Schemas["GuardCheck"][];
 const GUARD_ACTIONS = ["flag", "regenerate", "fallback", "block"] as const satisfies readonly Schemas["GuardAction"][];
 const SOURCE_KINDS = ["tool", "passage"] as const satisfies readonly Schemas["SourceKind"][];
 const NOTICE_KINDS = ["partial", "degraded"] as const satisfies readonly Schemas["NoticeKind"][];

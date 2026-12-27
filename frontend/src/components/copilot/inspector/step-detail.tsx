@@ -3,6 +3,7 @@ import { ChevronRight, CircleCheck, CircleX, Cpu, ShieldAlert, ShieldCheck, Wren
 import { Badge } from "@/components/ui/badge";
 import type { CopilotStep } from "@/lib/api/types";
 import type { components } from "@/lib/api/schema";
+import { flagsInStep, type GuardFlag } from "@/lib/copilot/guard";
 import {
   CHECK_LABELS,
   cassetteText,
@@ -13,6 +14,8 @@ import {
   stepTitle,
   type ToolCall,
 } from "@/lib/copilot/inspector";
+
+import { StepGuardSummary, StepGuards } from "./guard-badges";
 
 type Schemas = components["schemas"];
 type CallInfo = Schemas["CallInfo"];
@@ -25,39 +28,53 @@ const COUNT = new Intl.NumberFormat("en-IN");
  * Every step of the run, folded to one line each: what it was, how long it
  * took and what it did. Opening one shows its model calls (prompt and
  * version, model, tokens, latency, whether a recording answered), its tools'
- * inputs and outputs, and the checks' verdicts.
+ * inputs and outputs, and the checks' verdicts. A step that screened the
+ * message or wrote the answer carries the badges of what its safety checks
+ * did, from the run's `guard.flagged` events.
  */
-export function StepList({ steps, toolCalls }: { steps: readonly CopilotStep[]; toolCalls: ReadonlyMap<string, ToolCall> }) {
+export function StepList({
+  steps,
+  toolCalls,
+  flags = [],
+}: {
+  steps: readonly CopilotStep[];
+  toolCalls: ReadonlyMap<string, ToolCall>;
+  flags?: readonly GuardFlag[];
+}) {
   if (steps.length === 0) {
     return <p className="text-md text-fg-muted">No step has finished yet.</p>;
   }
   return (
     <ol className="flex flex-col gap-2" data-testid="steps">
-      {steps.map((step) => (
-        <li key={`${step.node}:${step.task_id ?? ""}:${step.started_seq}`}>
-          <details className="group rounded-tile border border-grout bg-surface-1 open:bg-surface-2" data-testid="step" data-node={step.node}>
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-tile px-3 py-2 [&::-webkit-details-marker]:hidden">
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted transition-transform duration-ui group-open:rotate-90 motion-reduce:transition-none" />
-              <span className="min-w-0 flex-1 truncate text-md text-fg">{stepTitle(step)}</span>
-              <span className="hidden text-sm text-fg-muted sm:inline">{stepCounts(step)}</span>
-              <span className="w-16 shrink-0 text-right text-sm text-fg-muted tabular-nums">{step.ms == null ? "unfinished" : formatDuration(step.ms)}</span>
-            </summary>
-            <StepDetail step={step} toolCalls={toolCalls} />
-          </details>
-        </li>
-      ))}
+      {steps.map((step) => {
+        const stepFlags = flagsInStep(step, flags);
+        return (
+          <li key={`${step.node}:${step.task_id ?? ""}:${step.started_seq}`}>
+            <details className="group rounded-tile border border-grout bg-surface-1 open:bg-surface-2" data-testid="step" data-node={step.node}>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-tile px-3 py-2 [&::-webkit-details-marker]:hidden">
+                <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted transition-transform duration-ui group-open:rotate-90 motion-reduce:transition-none" />
+                <span className="min-w-0 flex-1 truncate text-md text-fg">{stepTitle(step)}</span>
+                <StepGuardSummary flags={stepFlags} />
+                <span className="hidden text-sm text-fg-muted sm:inline">{stepCounts(step)}</span>
+                <span className="w-16 shrink-0 text-right text-sm text-fg-muted tabular-nums">{step.ms == null ? "unfinished" : formatDuration(step.ms)}</span>
+              </summary>
+              <StepDetail step={step} toolCalls={toolCalls} flags={stepFlags} />
+            </details>
+          </li>
+        );
+      })}
     </ol>
   );
 }
 
-/** What one step did, in full. */
-export function StepDetail({ step, toolCalls }: { step: CopilotStep; toolCalls: ReadonlyMap<string, ToolCall> }) {
+/** What one step did, in full; `flags` are the safety checks' events raised while it ran. */
+export function StepDetail({ step, toolCalls, flags = [] }: { step: CopilotStep; toolCalls: ReadonlyMap<string, ToolCall>; flags?: readonly GuardFlag[] }) {
   const calls = step.calls ?? [];
   const tools = step.tools ?? [];
   const verdicts = step.verdicts ?? [];
   return (
     <div className="flex flex-col gap-5 border-t border-grout px-3 pt-3 pb-4" data-testid="step-detail">
-      {calls.length + tools.length + verdicts.length === 0 && (
+      {calls.length + tools.length + verdicts.length + flags.length === 0 && (
         <p className="text-md text-fg-muted">This step called no model and no tool, and ran no check: it is plain code.</p>
       )}
       {calls.map((call, index) => (
@@ -67,6 +84,7 @@ export function StepDetail({ step, toolCalls }: { step: CopilotStep; toolCalls: 
         <ToolUse key={tool.call_id} tool={tool} input={toolCalls.get(tool.call_id)?.args ?? null} />
       ))}
       {verdicts.length > 0 && <Verdicts verdicts={verdicts} />}
+      <StepGuards flags={flags} />
     </div>
   );
 }

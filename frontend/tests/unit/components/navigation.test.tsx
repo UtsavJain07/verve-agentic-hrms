@@ -92,6 +92,12 @@ async function renderAs(role: Role, ui: ReactNode) {
   });
 }
 
+/** The account menu, once its links (loaded after the page) are in. */
+async function renderMenu(role: Role) {
+  await renderAs(role, <UserMenu />);
+  await screen.findByRole("button", { name: "Sign out", hidden: true });
+}
+
 function renderSidebar(role: Role) {
   return renderAs(role, <Sidebar version="0.7.0" release="Vera Copilot with Human-in-the-Loop" />);
 }
@@ -328,11 +334,19 @@ describe("the sidebar", () => {
 });
 
 describe("the account menu on phones", () => {
+  it("offers everyone their AI connections before the pages", async () => {
+    // The test viewer has no employee record, so there is no profile link above it.
+    await renderMenu("employee");
+    const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
+    expect(labels[0]).toBe("AI connections");
+    expect(screen.getByRole("link", { name: "AI connections", hidden: true }).getAttribute("href")).toBe("/app/settings/ai-connections");
+  });
+
   it.each([
     ["employee", ["Interviews", "Onboarding"]],
     ["manager", HIRING_LINKS],
   ] as const)("offers a %s the hiring pages %j", async (role, expected) => {
-    await renderAs(role, <UserMenu />);
+    await renderMenu(role);
     const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
     expect(labels.filter((label) => HIRING_LINKS.includes(label))).toEqual(expected);
   });
@@ -341,30 +355,30 @@ describe("the account menu on phones", () => {
     ["employee", KNOWLEDGE_LINKS],
     ["hr", KNOWLEDGE_LINKS_FOR_MANAGERS],
   ] as const)("offers a %s the knowledge pages %j", async (role, expected) => {
-    await renderAs(role, <UserMenu />);
+    await renderMenu(role);
     const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
     expect(labels.filter((label) => KNOWLEDGE_LINKS_FOR_MANAGERS.includes(label))).toEqual(expected);
   });
 
   it("offers HR the AI usage among the admin pages", async () => {
-    await renderAs("hr", <UserMenu />);
+    await renderMenu("hr");
     const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
     expect(labels.filter((label) => ADMIN_LINKS.includes(label))).toEqual(["Audit log", "AI usage"]);
   });
 
   it.each(["manager", "hr", "admin"] as const)("offers a %s the analytics page", async (role) => {
-    await renderAs(role, <UserMenu />);
+    await renderMenu(role);
     expect(screen.getByRole("link", { name: "Analytics", hidden: true }).getAttribute("href")).toBe("/app/analytics");
   });
 
   it("keeps the analytics page out of an employee's menu", async () => {
-    await renderAs("employee", <UserMenu />);
+    await renderMenu("employee");
     expect(screen.getByRole("link", { name: "Departments", hidden: true })).toBeDefined();
     expect(screen.queryByRole("link", { name: "Analytics", hidden: true })).toBeNull();
   });
 
   it("offers everyone Vera, drawn with the agent mark, and the approvals inbox", async () => {
-    await renderAs("employee", <UserMenu />);
+    await renderMenu("employee");
     const vera = screen.getByRole("link", { name: "Vera", hidden: true });
     expect(vera.getAttribute("href")).toBe("/app/vera");
     expect(vera.querySelector("svg")).toBeNull();
@@ -400,6 +414,7 @@ describe("isActiveLink and breadcrumbFor", () => {
     expect(breadcrumbFor("/app")).toEqual(["Command Center"]);
     expect(breadcrumbFor("/app/people")).toEqual(["People"]);
     expect(breadcrumbFor("/app/people/mosaic")).toEqual(["People", "Mosaic"]);
+    expect(breadcrumbFor("/app/settings/ai-connections")).toEqual(["Settings", "AI connections"]);
     expect(breadcrumbFor("/app/people/0193a7c2-0000-7000-8000-000000000001")).toEqual(["People", "Profile"]);
     expect(breadcrumbFor("/app/admin/audit")).toEqual(["Audit log"]);
     expect(breadcrumbFor("/app/attendance/team")).toEqual(["Attendance", "Team board"]);

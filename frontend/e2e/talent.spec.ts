@@ -9,8 +9,9 @@ import { chooseDemoPerson, expectAccessibleInBothThemes } from "./support";
  * Priya checks in on a key result and puts the value back, then reacts to a
  * post and takes the reaction back. Arjun moves a report on the 9-box with
  * the keyboard and moves them back. Meera writes a draft post and deletes
- * it. Each page is audited in both themes. If a step fails halfway, the API
- * puts things back before the test ends.
+ * it, then opens the reviews page with the cycle admin. Each page is audited
+ * in both themes. If a step fails halfway, the API puts things back before
+ * the test ends.
  */
 
 /* The API, through the web app's proxy, as the page's signed-in person. */
@@ -268,14 +269,19 @@ test("Meera writes a draft post and deletes it", async ({ page }) => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete draft" }).click();
     await expect(row).toHaveCount(0);
   } finally {
-    // Whatever happened above, no draft of this run is left behind.
+    // Whatever happened above, no draft of this run is left behind. The clean-up gets 15 seconds
+    // of its own, so a slow page above never leaves it without time.
+    test.info().setTimeout(test.info().timeout + 15_000);
     const drafts = await apiGet<{ items: { id: string; title: string }[] }>(page, "/announcements?status=draft&limit=50");
     for (const draft of drafts.items.filter((candidate) => candidate.title === title)) {
       await apiSend(page, "DELETE", `/announcements/${draft.id}`);
     }
   }
+});
 
-  // HR's reviews page, with the cycle admin, passes the audit too.
+// A test of its own, so a slow audit here never eats the draft test's time and its clean-up.
+test("Meera's reviews page, with the cycle admin, passes the audit", async ({ page }) => {
+  await chooseDemoPerson(page, "meera");
   await page.goto("/app/performance/reviews");
   await expect(page.getByTestId("cycle-admin")).toBeVisible();
   await expectAccessibleInBothThemes(page);

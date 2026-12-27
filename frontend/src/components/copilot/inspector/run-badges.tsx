@@ -9,7 +9,9 @@ import {
   LoaderCircle,
   MessageSquareText,
   PauseCircle,
+  ShieldAlert,
   ShieldOff,
+  ShieldX,
   Stamp,
   TriangleAlert,
   type LucideIcon,
@@ -17,6 +19,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import type { CopilotRunOutcome, CopilotRunStatus } from "@/lib/api/types";
+import { flaggedCountText, type GuardFlag } from "@/lib/copilot/guard";
 import { OUTCOME_LABELS, OUTCOME_TONES, RUN_STATUS_LABELS, RUN_STATUS_TONES } from "@/lib/copilot/inspector";
 
 const STATUS_ICONS: Record<CopilotRunStatus, LucideIcon> = {
@@ -57,6 +60,21 @@ export function OutcomeBadge({ outcome }: { outcome: CopilotRunOutcome }) {
     <Badge tone={OUTCOME_TONES[outcome]} data-testid="run-outcome" data-outcome={outcome}>
       <Icon aria-hidden />
       {OUTCOME_LABELS[outcome]}
+    </Badge>
+  );
+}
+
+/** How many times the safety checks flagged something in the run; red when one blocked it. Nothing when none did. */
+export function GuardCountBadge({ flags }: { flags: readonly GuardFlag[] }) {
+  if (flags.length === 0) {
+    return null;
+  }
+  const blocked = flags.some((flag) => flag.action === "block");
+  const Icon = blocked ? ShieldX : ShieldAlert;
+  return (
+    <Badge tone={blocked ? "danger" : "warning"} data-testid="run-guard-count" data-count={flags.length}>
+      <Icon aria-hidden />
+      {flaggedCountText(flags.length)}
     </Badge>
   );
 }

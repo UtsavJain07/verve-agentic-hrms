@@ -41,6 +41,9 @@ export interface GoalsParams {
 /** Which reviews of a cycle: your own, the ones you write, your team's or everyone's. */
 export type ReviewScope = "mine" | "to_write" | "team" | "all";
 
+/** An access token's state, as the token list filters it. */
+export type AccessTokenState = "active" | "expired" | "revoked";
+
 /** Which announcements: published ones by default; drafts and scheduled ones for their managers. */
 export interface AnnouncementsParams {
   status?: string;
@@ -276,5 +279,13 @@ export const queryKeys = {
     questions: () => ["analytics", "questions"] as const,
     pins: () => ["analytics", "pins"] as const,
     catalogue: () => ["analytics", "catalogue"] as const,
+  },
+  /** The viewer's own access tokens for editors' AI agents, the connection details and the calls made with them. */
+  aiConnections: {
+    all: ["aiConnections"] as const,
+    tokens: (state: AccessTokenState | "all") => ["aiConnections", "tokens", state] as const,
+    connection: () => ["aiConnections", "connection"] as const,
+    /** The calls of one token, or of all the viewer's tokens without one. */
+    activity: (tokenId?: string) => ["aiConnections", "activity", tokenId ?? "all"] as const,
   },
 } as const;

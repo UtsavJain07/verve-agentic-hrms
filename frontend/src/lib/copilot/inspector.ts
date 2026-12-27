@@ -336,6 +336,10 @@ export const CHECK_LABELS: Record<GuardCheck, string> = {
   citations: "Every claim cited",
   scope: "Within what the asker may see",
   support: "Supported by the sources",
+  leakage: "No instructions repeated",
+  secrets: "No secrets repeated",
+  tool_scope: "Within the token's scopes",
+  safety: "Within the disclosure policy",
 };
 
 const COUNT = new Intl.NumberFormat("en-IN");

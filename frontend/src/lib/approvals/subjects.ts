@@ -4,6 +4,7 @@ import type {
   BankChangeSubject,
   CopilotRisk,
   EmploymentType,
+  McpActionSubject,
   PayrollRunSubject,
   RequisitionSubject,
 } from "@/lib/api/types";
@@ -14,8 +15,8 @@ import type { SeverityCounts } from "@/lib/payroll/views";
 /*
  * The approvals payroll, hiring and Vera add, as the inbox shows them: a run
  * waiting to be finalized, a bank account change, a job opening and a
- * screening rubric waiting for HR, and an action Vera proposed, waiting for
- * the person who asked for it. None carries money (admins can list approvals); HR sees a run's totals
+ * screening rubric waiting for HR, and an action Vera or an editor's agent
+ * proposed, waiting for the person who asked for it. None carries money (admins can list approvals); HR sees a run's totals
  * from its summary, and a job's pay is decided in its offers.
  */
 
@@ -206,12 +207,17 @@ export function conversationHref(threadId: string): string {
   return `/app/vera?thread=${encodeURIComponent(threadId)}`;
 }
 
+/** The rows a preview shows, each with what it is now (if anything) and what it would be. */
+function previewRowsOf(preview: AgentActionSubject["preview"]): PreviewRowView[] {
+  return (preview.rows ?? []).map((row) => ({ label: row.label, before: row.before ?? null, after: row.after }));
+}
+
 export function agentActionSubjectOf(subject: AgentActionSubject): AgentActionView {
   const { preview } = subject;
   return {
     summary: subject.summary,
     title: preview.title,
-    rows: (preview.rows ?? []).map((row) => ({ label: row.label, before: row.before ?? null, after: row.after })),
+    rows: previewRowsOf(preview),
     flags: preview.flags ?? [],
     notes: preview.notes ?? [],
     risk: subject.risk,
@@ -233,3 +239,62 @@ export const RISK_TONES: Record<CopilotRisk, "success" | "warning" | "danger"> =
   medium: "warning",
   high: "danger",
 };
+
+/* Changes an editor's agent asked for over MCP */
+
+export type { McpActionSubject };
+
+/** The parts of an approval that say whether it is a change asked for over MCP. */
+export type WithMcpAction = Pick<Approval, "subject_type" | "mcp_action">;
+
+/**
+ * The change an MCP client asked for behind an approval, when it is one. Its
+ * client could not show a confirmation form, so it waits in the asker's own
+ * inbox (the API fills it for the `mcp_action` subject only).
+ */
+export function mcpActionOf(approval: WithMcpAction): McpActionSubject | null {
+  return approval.subject_type === "mcp_action" ? (approval.mcp_action ?? null) : null;
+}
+
+/** A change asked for over MCP as the inbox card shows it: its preview is its brief. */
+export interface McpActionView {
+  summary: string;
+  title: string;
+  rows: PreviewRowView[];
+  flags: string[];
+  notes: string[];
+  risk: CopilotRisk;
+  /** The tool that makes the change, such as `decide_approval`. */
+  tool: string;
+  /** The access token the client used, by its name. */
+  tokenName: string;
+  /** The name the client gave itself, when it gave one. */
+  clientName: string | null;
+  expiresAt: string;
+}
+
+export function mcpActionSubjectOf(subject: McpActionSubject): McpActionView {
+  const { preview } = subject;
+  return {
+    summary: subject.summary,
+    title: preview.title,
+    rows: previewRowsOf(preview),
+    flags: preview.flags ?? [],
+    notes: preview.notes ?? [],
+    risk: subject.risk,
+    tool: subject.tool,
+    tokenName: subject.token_name,
+    clientName: subject.client_name,
+    expiresAt: subject.expires_at,
+  };
+}
+
+/** "Asked through “VS Code”": who stands behind the change, by the token's name. */
+export function askedThroughToken(tokenName: string): string {
+  return `Asked through “${tokenName}”`;
+}
+
+/** "Asked from Visual Studio Code through the token “VS Code”", or through the token alone when the client gave no name. */
+export function askedFrom(view: Pick<McpActionView, "clientName" | "tokenName">): string {
+  return view.clientName ? `Asked from ${view.clientName} through the token “${view.tokenName}”` : `Asked through the token “${view.tokenName}”`;
+}

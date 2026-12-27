@@ -20,6 +20,7 @@ import { Announcer } from "./announcer";
 import { ApprovalCard } from "./approval-card";
 import { ChartCards } from "./chart-card";
 import { RunFeedbackPrompt } from "./feedback";
+import { GuardBadges } from "./guard-badges";
 import { InterruptedCard } from "./interrupted-card";
 import { MiniGraphSlot } from "./mini-graph-slot";
 import { PartialNotice } from "./partial-notice";
@@ -94,8 +95,8 @@ interface LiveTurnProps {
 
 /**
  * The conversation's latest turn, read live from its run: the queue, the
- * steps, the tools Vera used, the answer sentence by sentence, a proposal
- * waiting for approval, and how it ended. A reload reads the same events
+ * steps, the tools Vera used, the answer sentence by sentence, what the
+ * safety checks did, a proposal waiting for approval, and how it ended. A reload reads the same events
  * again from the first, so it comes back exactly as it was.
  */
 export function LiveTurn({ runId, question, status, view, fresh }: LiveTurnProps) {
@@ -143,6 +144,7 @@ export function LiveTurn({ runId, question, status, view, fresh }: LiveTurnProps
         )}
         {turn.charts.length > 0 && <ChartCards charts={turn.charts} />}
         <StreamingMarkdown sentences={turn.sentences} sources={turn.sources} streaming={turn.status === "running"} />
+        <GuardBadges flags={turn.flags} />
         {turn.degraded && <PausedCard links={turn.degraded.links} />}
         {hasActions && (
           <ApprovalCard

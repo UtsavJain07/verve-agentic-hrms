@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
+import { ShieldAlert } from "lucide-react";
 
 import { taskText } from "@/lib/copilot/graph";
+import { flaggedCountText, flagsInStep, type GuardFlag } from "@/lib/copilot/guard";
 import { formatDuration, type BarState, type Timeline as TimelineData, type TimelineBar, type TimelineBreak } from "@/lib/copilot/inspector";
 import { cn } from "@/lib/utils";
 
@@ -38,12 +40,24 @@ function barName(bar: TimelineBar): string {
   return task ? `${bar.label}, ${task}` : bar.label;
 }
 
+/** How many safety-check flags were raised while the bar's step ran (only the steps that run checks get any). */
+function flagCount(bar: TimelineBar, flags: readonly GuardFlag[]): number {
+  return flagsInStep({ node: bar.node, started_seq: bar.startedSeq, ended_seq: bar.endedSeq }, flags).length;
+}
+
+/** "done", or "done, 1 check flagged", for the table. */
+function endedWords(bar: TimelineBar, flags: readonly GuardFlag[]): string {
+  const count = flagCount(bar, flags);
+  return count > 0 ? `${BAR_WORDS[bar.state]}, ${flaggedCountText(count)}` : BAR_WORDS[bar.state];
+}
+
 /**
  * The run on a time axis: a bar per step and task, so a plan's tasks that ran
- * side by side overlap. Pauses for a decision are cut out and marked. The
- * drawing is for the eye; a table under it gives screen readers the same.
+ * side by side overlap. Pauses for a decision are cut out and marked, and so
+ * is a step whose safety checks flagged something. The drawing is for the
+ * eye; a table under it gives screen readers the same.
  */
-export function Timeline({ timeline }: { timeline: TimelineData }) {
+export function Timeline({ timeline, flags = [] }: { timeline: TimelineData; flags?: readonly GuardFlag[] }) {
   const { bars, breaks, totalMs, ticks } = timeline;
   if (bars.length === 0) {
     return <p className="text-md text-fg-muted">No step has started yet.</p>;
@@ -65,7 +79,7 @@ export function Timeline({ timeline }: { timeline: TimelineData }) {
             ))}
           </div>
           {bars.map((bar) => (
-            <TimelineRow key={bar.id} bar={bar} totalMs={totalMs} breaks={breaks} />
+            <TimelineRow key={bar.id} bar={bar} totalMs={totalMs} breaks={breaks} flagged={flagCount(bar, flags) > 0} />
           ))}
         </div>
       </div>
@@ -74,16 +88,19 @@ export function Timeline({ timeline }: { timeline: TimelineData }) {
           This run&apos;s events all carry the same time, so each step is laid after the one it followed, by its own duration.
         </p>
       )}
-      <TimelineTable timeline={timeline} />
+      <TimelineTable timeline={timeline} flags={flags} />
     </div>
   );
 }
 
-function TimelineRow({ bar, totalMs, breaks }: { bar: TimelineBar; totalMs: number; breaks: TimelineBreak[] }) {
+function TimelineRow({ bar, totalMs, breaks, flagged }: { bar: TimelineBar; totalMs: number; breaks: TimelineBreak[]; flagged: boolean }) {
   return (
     <>
-      <span className="flex min-w-0 items-baseline justify-between gap-2" data-bar={bar.id} data-state={bar.state}>
-        <span className="truncate text-fg">{barName(bar)}</span>
+      <span className="flex min-w-0 items-baseline justify-between gap-2" data-bar={bar.id} data-state={bar.state} data-flagged={flagged || undefined}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-fg">{barName(bar)}</span>
+          {flagged && <ShieldAlert aria-hidden className="size-3.5 shrink-0 text-marigold" />}
+        </span>
         <span className="shrink-0 text-xs text-fg-muted tabular-nums">{formatDuration(bar.endMs - bar.startMs)}</span>
       </span>
       <div className="relative h-6 rounded-[6px] bg-surface-2">
@@ -101,7 +118,7 @@ function TimelineRow({ bar, totalMs, breaks }: { bar: TimelineBar; totalMs: numb
 }
 
 /** The same timeline as a table, for screen readers. */
-function TimelineTable({ timeline }: { timeline: TimelineData }) {
+function TimelineTable({ timeline, flags }: { timeline: TimelineData; flags: readonly GuardFlag[] }) {
   return (
     <table className="sr-only">
       <caption>
@@ -121,7 +138,7 @@ function TimelineTable({ timeline }: { timeline: TimelineData }) {
             <th scope="row">{barName(bar)}</th>
             <td>{formatDuration(bar.startMs)}</td>
             <td>{formatDuration(bar.endMs - bar.startMs)}</td>
-            <td>{BAR_WORDS[bar.state]}</td>
+            <td>{endedWords(bar, flags)}</td>
           </tr>
         ))}
         {timeline.breaks.map((pause) => (

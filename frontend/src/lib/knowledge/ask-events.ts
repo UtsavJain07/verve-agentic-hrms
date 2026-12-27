@@ -38,7 +38,7 @@ export const ABSTAIN_REASONS = ["low_score", "no_results", "not_covered"] as con
 export type AbstainReason = Schemas["AbstainReason"];
 
 /** Why a sentence was withheld: no citation, a citation of no source, a number its sources lack, or too little support. */
-export const WITHHELD_REASONS = ["no_citation", "unknown_citation", "number_not_found", "low_support"] as const satisfies readonly Schemas["WithheldReason"][];
+export const WITHHELD_REASONS = ["no_citation", "unknown_citation", "number_not_found", "low_support", "leakage", "secrets"] as const satisfies readonly Schemas["WithheldReason"][];
 export type WithheldReason = Schemas["WithheldReason"];
 
 const sequenced = {

@@ -233,8 +233,17 @@ function prefixPattern(prefix: string): RegExp {
 /** The labels with their prefixes turned into patterns once, rather than on every render of the topbar. */
 const SUBPAGES = SUBPAGE_LABELS.map(({ prefix, label }) => ({ prefix, label, pattern: prefixPattern(prefix) }));
 
+/** Pages reached from the account menu rather than the sidebar, with their trails. */
+const ACCOUNT_PAGES: ReadonlyArray<{ href: string; trail: string[] }> = [
+  { href: "/app/settings/ai-connections", trail: ["Settings", "AI connections"] },
+];
+
 /** The breadcrumb trail for the page at `pathname`, for the topbar. */
 export function breadcrumbFor(pathname: string): string[] {
+  const account = ACCOUNT_PAGES.find(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
+  if (account !== undefined) {
+    return account.trail;
+  }
   const section = currentLink(pathname);
   if (section === undefined) {
     return [];

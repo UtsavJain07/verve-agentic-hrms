@@ -64,6 +64,8 @@ const ENTITY_LABELS = {
   user: "User",
   agent_action: "Vera action",
   agent_run: "Vera run",
+  access_token: "Access token",
+  mcp_action: "AI connection change",
 } as const satisfies Record<string, string>;
 
 /** The kinds of things the API writes events about, for the filter. */
@@ -83,6 +85,20 @@ export interface AuditActionGroup {
  * API's code records, so a new action cannot be left out.
  */
 export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
+  {
+    label: "AI connections",
+    actions: [
+      "access_token.created",
+      "access_token.expired",
+      "access_token.revoked",
+      "mcp_action.approved",
+      "mcp_action.executed",
+      "mcp_action.expired",
+      "mcp_action.failed",
+      "mcp_action.proposed",
+      "mcp_action.rejected",
+    ],
+  },
   {
     label: "Analytics",
     actions: ["analytics.query_rejected", "analytics.scope_tampered", "analytics_pin.created", "analytics_pin.deleted"],

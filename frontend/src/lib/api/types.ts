@@ -41,6 +41,33 @@ export type AuditEvent = Schemas["AuditEvent"];
 export type AuditEventsPage = Schemas["Page_AuditEvent_"];
 export type AuditVerifyResult = Schemas["AuditVerifyResult"];
 
+// Guardrail events: what a check flagged, refused or withheld, with its reasons and ids, never
+// the text it read.
+export type GuardrailEvent = Schemas["GuardrailEvent"];
+export type GuardrailEventsPage = Schemas["Page_GuardrailEvent_"];
+export type GuardrailChannel = Schemas["GuardrailChannel"];
+export type GuardrailSource = Schemas["GuardrailSource"];
+export type GuardCheck = Schemas["GuardCheck"];
+
+// AI connections: personal access tokens, the MCP connection, its activity and the changes it asks
+// for. The token itself is only in CreatedAccessToken, shown once.
+export type AccessToken = Schemas["AccessToken"];
+export type AccessTokenCreate = Schemas["AccessTokenCreate"];
+export type CreatedAccessToken = Schemas["CreatedAccessToken"];
+export type AccessTokensPage = Schemas["Page_AccessToken_"];
+export type AccessTokenScope = Schemas["Scope"];
+export type AccessTokenState = Schemas["TokenState"];
+export type TokenRevokedReason = Schemas["TokenRevokedReason"];
+export type McpConnection = Schemas["McpConnection"];
+export type McpLimits = Schemas["McpLimits"];
+export type McpScopeInfo = Schemas["McpScopeInfo"];
+export type McpCall = Schemas["McpCall"];
+export type McpCallsPage = Schemas["Page_McpCall_"];
+export type McpCallMethod = Schemas["McpCallMethod"];
+export type McpCallStatus = Schemas["McpCallStatus"];
+export type McpActionStatus = Schemas["McpActionStatus"];
+export type McpActionSubject = Schemas["McpActionSubject"];
+
 export type AttendanceDay = Schemas["AttendanceDay"];
 export type AttendanceMonth = Schemas["AttendanceMonth"];
 export type AttendanceStatus = Schemas["AttendanceStatus"];
@@ -69,6 +96,7 @@ export type TeamCalendar = Schemas["TeamCalendar"];
 export type Approval = Schemas["Approval"];
 export type ApprovalDetail = Schemas["ApprovalDetail"];
 export type ApprovalStatus = Schemas["ApprovalStatus"];
+export type ApprovalSubjectType = Schemas["SubjectType"];
 export type ApprovalsPage = Schemas["Page_Approval_"];
 export type ImpactBrief = Schemas["ImpactBrief"];
 export type ImpactFlag = Schemas["ImpactFlag"];
