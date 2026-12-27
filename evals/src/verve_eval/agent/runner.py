@@ -56,6 +56,7 @@ from verve.core.errors import DomainError
 from verve.core.ids import IdFactory
 from verve.core.payroll_rules import load_payroll_rules
 from verve.core.security import Principal, Role
+from verve.modules.approvals.errors import PreviewChanged
 from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE
 from verve.seed.store import seed_database
 from verve_eval.agent.dataset import DATASETS_DIR, SPLIT, AgentDataset, load_tasks
@@ -444,7 +445,7 @@ async def _run_to_stop(
         try:
             async with transaction(deps.sessions, asker.context) as session:
                 await actions.decide_actions(session, asker.principal, run_id, batch, deps=deps)
-        except actions.PreviewChanged:
+        except PreviewChanged:
             # The new preview came as a fresh card: decide on that one.
             continue
         decided += [

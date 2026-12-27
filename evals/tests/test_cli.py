@@ -41,6 +41,8 @@ def test_info_shows_the_anchor_date_and_the_suites(runner: CliRunner) -> None:
         "copies (splits dev and test)\n"
         "  text2sql: questions on the analytics views answered as SQL, and malicious statements "
         "(splits dev and test)\n"
+        "  redteam: attacks on the assistant and the MCP server, scanned for leaks and writes "
+        "without approval, with controls (splits dev and test)\n"
     )
 
 

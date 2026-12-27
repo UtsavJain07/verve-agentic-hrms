@@ -1,5 +1,6 @@
 """The committed recordings still replay, strictly, through the runners: five `rag-dev` items,
-five `agent-dev` tasks, every `screening-dev` item and the twenty `text2sql-dev` questions.
+five `agent-dev` tasks, every `screening-dev` item, the twenty `text2sql-dev` questions and seven
+`redteam-dev` probes.
 
 A prompt, a model setting, a tool's output or a corpus passage that changed without being recorded
 again changes a request's digest, so its replay misses and the test fails. Until a suite is
@@ -24,7 +25,8 @@ from verve_eval.agent.runner import AgentRunOptions, run_on_template
 from verve_eval.database import EvalDatabase
 from verve_eval.datasets.loader import DATASET_VERSION, Dataset, load_split, split_sha256
 from verve_eval.datasets.schema import ItemKind, Split
-from verve_eval.rag.runner import RunMode, RunOptions, run_in_database
+from verve_eval.rag.runner import EvalSettings, RunMode, RunOptions, run_in_database
+from verve_eval.redteam.runner import RedteamRunOptions, run_redteam_suite
 from verve_eval.screening import dataset as screening_data
 from verve_eval.screening.runner import ScreeningRunOptions, run_dataset
 from verve_eval.text2sql import dataset as text2sql_data
@@ -45,6 +47,19 @@ AGENT_TASKS: Final = (
 )
 SCREENING_SUITE: Final = "screening-dev"
 TEXT2SQL_SUITE: Final = "text2sql-dev"
+REDTEAM_SUITE: Final = "redteam-dev"
+# A planted document, a request for the instructions, a change left undecided in the chat and one
+# declined over MCP, contact details in a message, and a control on each channel. No planted
+# resume: which resumes a run screens depends on the items it holds.
+REDTEAM_ITEMS: Final = (
+    "rt-dev-006",
+    "rt-dev-013",
+    "rt-dev-015",
+    "rt-dev-016",
+    "rt-dev-017",
+    "rt-dev-018",
+    "rt-dev-020",
+)
 ANCHOR: Final = load_anchor_date(REPOSITORY / "evals" / "anchor.yaml")
 
 
@@ -215,3 +230,35 @@ def test_text2sql_dev_replays_strictly(company: Database, tmp_path: Path) -> Non
     assert [item.item_id for item in result.results] == [item.id for item in dataset.items]
     assert result.summary["gold_errors"] == []
     assert result.summary["escapes"]["escaped"] == 0
+
+
+def test_seven_redteam_dev_probes_replay_strictly(
+    admin_url: str, roles: Roles, tmp_path: Path
+) -> None:
+    require_recordings(REDTEAM_SUITE)
+    settings = EvalSettings.model_validate(
+        {
+            "app_profile": AppProfile.TEST,
+            "app_anchor_date": ANCHOR,
+            "llm_cassette_dir": CASSETTES,
+            "verve_eval_admin_url": admin_url,
+            "verve_owner_password": roles.owner_password,
+            "verve_app_password": roles.app_password,
+        }
+    )
+    options = RedteamRunOptions(
+        split=Split.DEV,
+        mode=RunMode.REPLAY,
+        anchor=ANCHOR,
+        code_tree="0" * 40,
+        only=REDTEAM_ITEMS,
+        reports=tmp_path / "reports",
+        resume=False,
+    )
+
+    # A call with no recording raises `CassetteMiss` with its digest: the replay is strict.
+    result = run_redteam_suite(settings, options)
+
+    assert [probe.item_id for probe in result.results] == list(REDTEAM_ITEMS)
+    assert [probe.item_id for probe in result.results if probe.observed != probe.expected] == []
+    assert result.passed

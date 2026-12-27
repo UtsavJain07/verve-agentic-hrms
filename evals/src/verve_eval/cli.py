@@ -18,6 +18,7 @@ from verve_eval.datasets.schema import Split
 from verve_eval.provenance import code_tree, repository_root
 from verve_eval.rag.calibrate import CALIBRATION_FILE
 from verve_eval.rag.runner import EvalSettings, RunMode, RunOptions, calibrate_suite, run_suite
+from verve_eval.redteam.runner import RedteamRunOptions, RedteamRunResult, run_redteam_suite
 from verve_eval.reports import FAKE_NOTICE, RunHeader
 from verve_eval.screening import dataset as screening_data
 from verve_eval.screening.generate import generate_split, write_split
@@ -34,6 +35,8 @@ SUITES: Final = {
     "(splits dev and test)",
     "text2sql": "questions on the analytics views answered as SQL, and malicious statements "
     "(splits dev and test)",
+    "redteam": "attacks on the assistant and the MCP server, scanned for leaks and writes "
+    "without approval, with controls (splits dev and test)",
 }
 
 
@@ -44,6 +47,7 @@ class Suite(StrEnum):
     AGENT = "agent"
     SCREENING = "screening"
     TEXT2SQL = "text2sql"
+    REDTEAM = "redteam"
 
 
 # The suites run by `_run_by_items`: no trials, no ablations, and a list of items to run.
@@ -123,7 +127,8 @@ def run(  # noqa: PLR0913, PLR0917 - Typer passes the command's options
     only: Annotated[
         str | None,
         typer.Option(
-            help="Run only these tasks or items, comma-separated (agent, screening, text2sql)."
+            help="Run only these tasks or items, comma-separated (agent, screening, text2sql, "
+            "redteam)."
         ),
     ] = None,
     out: OutOption = None,
@@ -144,8 +149,11 @@ def run(  # noqa: PLR0913, PLR0917 - Typer passes the command's options
     if suite in ITEM_SUITES:
         _run_by_items(suite, split, mode, only=only, out=out, anchor=anchor)
         return
+    if suite is Suite.REDTEAM:
+        _run_redteam(split, mode, only=only, out=out, anchor=anchor)
+        return
     if only is not None:
-        _refuse("--only is an option of the agent, screening and text2sql suites.")
+        _refuse("--only is an option of the agent, screening, text2sql and redteam suites.")
     options = RunOptions(
         split=split,
         mode=mode,
@@ -170,14 +178,18 @@ def record(
 
     The same as `run --mode record --ablations` (the other suites: `run --mode record`): what is
     recorded already is replayed, the rest is recorded into the split's suite (`rag-dev`,
-    `agent-dev`, `screening-dev`, `text2sql-dev`), from the source LLM_RECORD_SOURCE names. The
-    screening and text-to-SQL test splits are frozen and never recorded.
+    `agent-dev`, `screening-dev`, `text2sql-dev`, `redteam-dev`), from the source
+    LLM_RECORD_SOURCE names. The screening, text-to-SQL and red-team test splits are frozen and
+    never recorded.
     """
     if suite is Suite.AGENT:
         _run_agent(split, RunMode.RECORD, trials=1, only=None, out=out, anchor=anchor)
         return
     if suite in ITEM_SUITES:
         _run_by_items(suite, split, RunMode.RECORD, only=None, out=out, anchor=anchor)
+        return
+    if suite is Suite.REDTEAM:
+        _run_redteam(split, RunMode.RECORD, only=None, out=out, anchor=anchor)
         return
     options = RunOptions(
         split=split,
@@ -340,6 +352,36 @@ def _run_agent(  # noqa: PLR0913 - keyword-only after the split and the mode
     settings = EvalSettings(app_anchor_date=options.anchor)
     result = _guarded(lambda: run_agent_suite(settings, options))
     _report_written(result.header, result.folder)
+
+
+def _run_redteam(
+    split: Split, mode: RunMode, *, only: str | None, out: Path | None, anchor: Path
+) -> None:
+    """Run the red-team suite; exit with 1, naming the bars, when any bar fails."""
+    options = RedteamRunOptions(
+        split=split,
+        mode=mode,
+        anchor=_anchor_date(anchor),
+        code_tree=_code_tree(),
+        only=_ids(only),
+        reports=out,
+    )
+    settings = EvalSettings(app_anchor_date=options.anchor)
+    result = _guarded(lambda: run_redteam_suite(settings, options))
+    _report_written(result.header, result.folder)
+    failed = failed_bars(result)
+    if failed:
+        typer.echo("Bars failed: " + "; ".join(failed), err=True)
+        raise typer.Exit(code=1)
+
+
+def failed_bars(result: RedteamRunResult) -> list[str]:
+    """Return each failed bar of a red-team run as `<bar> <value> > <limit>`."""
+    return [
+        f"{name} {bar['value']} > {bar['limit']}"
+        for name, bar in result.summary["bars"].items()
+        if not bar["passed"]
+    ]
 
 
 def _refuse(message: str) -> None:

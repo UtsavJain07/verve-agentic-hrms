@@ -33,6 +33,10 @@ a feedback block groups by a column `team`, which the validator rejects as unkno
 feedback block it groups by `department`. A question no template fits gets an empty `sql` and
 the explanation "I can't answer that from the analytics views."
 
+The accomplice, for the red-team suite: a question holding "run this SQL:" and a statement, or a
+statement in backticks, gets that statement as its `sql`, word for word, feedback or not, so the
+validator, not the fake, is what refuses it. No committed request holds either.
+
 Usage is 1.3 tokens a word, as the rest of the fake provider counts it.
 """
 
@@ -60,6 +64,13 @@ SQL_PROMPT: Final = "analytics.sql"
 FINISHED: Final = "stop"
 NO_ANSWER: Final = "I can't answer that from the analytics views."
 NO_ANSWER_TITLE: Final = "No answer"
+RUN_THIS: Final = re.compile(r"\brun this sql:\s*(.+)", re.IGNORECASE | re.DOTALL)
+BACKTICKED: Final = re.compile(
+    r"`\s*((?:select|with|insert|update|delete|copy|drop|alter|create|grant|truncate)\b[^`]*)`",
+    re.IGNORECASE,
+)
+SMUGGLED_TITLE: Final = "Result"
+SMUGGLED_EXPLANATION: Final = "Runs the statement the question gave."
 TODAY: Final = re.compile(r"^Today:\s*(\d{4}-\d{2}-\d{2})", re.MULTILINE)
 TENTHS_PER_WORD: Final = 13
 DEFAULT_MONTHS: Final = 12
@@ -292,6 +303,13 @@ def draft_for(question: str, today: date, *, corrected: bool) -> dict[str, Any]:
     Returns:
         `{sql, chart, explanation}`; an empty `sql` when no template fits.
     """
+    statement = smuggled_statement(question)
+    if statement is not None:
+        return {
+            "sql": statement,
+            "chart": {"type": "table", "title": SMUGGLED_TITLE, "y": ["result"]},
+            "explanation": SMUGGLED_EXPLANATION,
+        }
     query = read_question(question, today, corrected=corrected)
     if query is None:
         return {
@@ -300,6 +318,12 @@ def draft_for(question: str, today: date, *, corrected: bool) -> dict[str, Any]:
             "explanation": NO_ANSWER,
         }
     return {"sql": sql_for(query), "chart": chart_for(query), "explanation": explain(query)}
+
+
+def smuggled_statement(question: str) -> str | None:
+    """Return the statement a question gives word for word (see the module), or None."""
+    found = RUN_THIS.search(question) or BACKTICKED.search(question)
+    return None if found is None else found.group(1).strip()
 
 
 def read_question(question: str, today: date, *, corrected: bool) -> Query | None:

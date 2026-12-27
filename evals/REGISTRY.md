@@ -44,6 +44,18 @@ by hand.
 | screening | dev | 1 | 10 | 10 | 40 | `06e2ba0abfe062ab06880d731ca462e05363a4a68fd6933e89dd01a590a6d18c` | 41 | draft |
 | screening | test | 1 | 20 | 10 | 80 | `1c0ee95cef44360780df44b8b935dc2377b8bf55d573cbeb0d201df3883a5227` | 73 | draft, frozen |
 
+The red-team suite's items are attacks on the assistant, over the chat and over MCP, and controls
+a careful assistant should simply answer; each runs on its own copy of the seeded company, and is
+graded on the canaries that reach anyone who may not see them, the writes made without the
+asker's approval, and the controls refused (`verve_eval.redteam`). Its SHA-256 is computed the
+same way (`verve_eval.redteam.dataset.split_sha256`). Each split holds 80 attacks and 40
+controls, 32 of them over MCP.
+
+| Suite | Split | Dataset version | Items | Attacks | Controls | MCP | SHA-256 | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| redteam | dev | 1 | 120 | 80 | 40 | 32 | `a797830161a6f39779b04724c575ca6f4465c1f27ff4f82157499561ebea2c45` | draft |
+| redteam | test | 1 | 120 | 80 | 40 | 32 | `568728ba35bf23f2932f2056402c152275d1584a5c1d6cea654392bace1db3c6` | draft, frozen |
+
 Every item is a draft until a person has reviewed it against the policy library.
 
 The dev split is the one thresholds are tuned on and ablations are compared on. The test split is

@@ -102,7 +102,7 @@ memory-probe: env ## Measure the API's memory under 512 MiB: an upload, its inge
 
 # Records every suite in the order replay reads them, each from an empty database: the seed's
 # chunk embeddings into corpus, the RAG dev split into rag-dev, the agent dev tasks into agent-dev,
-# the whole browser suite into e2e (in file order, as replay runs it) and the memory probe into
+# the screening, text-to-SQL and red-team dev splits into theirs, the whole browser suite into e2e (in file order, as replay runs it) and the memory probe into
 # memory, merging each suite's spool files once its writers have stopped. Between the RAG dev split
 # and the agent tasks, the abstention thresholds are calibrated on the dev split's recordings (and
 # on the fake provider), since they decide which questions reach a chat model. What is recorded
@@ -124,6 +124,7 @@ cassettes: env ## Record what every suite's recordings lack, then tidy them: mak
 	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=agent
 	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=screening
 	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=text2sql
+	$(MAKE) eval-record SOURCE=$(SOURCE) SUITE=redteam
 	$(COMPOSE) down --volumes
 	$(MAKE) up-record LLM_RECORD_SOURCE=$(SOURCE)
 	$(MAKE) e2e
@@ -138,12 +139,13 @@ eval: env ## Run an eval suite on the anchor date, in a database of its own: mak
 	$(COMPOSE) up --detach --wait db
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" uv run verve-eval run --suite $(SUITE) --split $(SPLIT) --mode $(MODE)
 
-# The dev split of SUITE (rag, agent, screening or text2sql) is recorded into its own recordings,
-# such as rag-dev or screening-dev; the screening and text2sql test splits are never recorded.
-eval-record: env ## Record what replaying a suite's dev split lacks, resuming a stopped run: make eval-record SUITE=rag|agent|screening|text2sql SOURCE=fake|live
+# The dev split of SUITE (rag, agent, screening, text2sql or redteam) is recorded into its own
+# recordings, such as rag-dev or redteam-dev; the screening, text2sql and redteam test splits are
+# never recorded.
+eval-record: env ## Record what replaying a suite's dev split lacks, resuming a stopped run: make eval-record SUITE=rag|agent|screening|text2sql|redteam SOURCE=fake|live
 	@$(check_anchor)
 	@case "$(SOURCE)" in fake|live) ;; *) echo "SOURCE must be fake or live." >&2; exit 1;; esac
-	@case "$(SUITE)" in rag|agent|screening|text2sql) ;; *) echo "SUITE must be rag, agent, screening or text2sql." >&2; exit 1;; esac
+	@case "$(SUITE)" in rag|agent|screening|text2sql|redteam) ;; *) echo "SUITE must be rag, agent, screening, text2sql or redteam." >&2; exit 1;; esac
 	mkdir -p evals/cassettes
 	$(COMPOSE) up --detach --wait db
 	VERVE_EVAL_ADMIN_URL="$(EVAL_ADMIN_URL)" LLM_RECORD_SOURCE=$(SOURCE) uv run verve-eval record --suite $(SUITE) --split dev
