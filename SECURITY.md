@@ -17,8 +17,7 @@ disclosing it.
 All data in Verve is synthetic. Never send real personal data in a report.
 
 ## How Verve is secured
-These controls exist today; later releases add personal access tokens for AI clients and more
-guardrails around the copilot, and this list grows with them.
+These controls exist today, and this list grows with each release.
 - **Secrets** come only from environment variables. `.env` files are never committed,
   `.env.example` documents every variable without values, and gitleaks scans for secrets in
   pre-commit hooks, including Verve's own token format, Groq API keys and assignments of a
@@ -114,10 +113,11 @@ guardrails around the copilot, and this list grows with them.
   are needed only to call live models: the fake provider and the recordings need none, and CI has
   none. The Groq key and the Cloudflare token are sent only in the `Authorization` header, and the
   token should be limited to Workers AI. The account id appears only in the request URL, so errors
-  from the HTTP client, which name the URL, are not passed on; no key, URL or account id reaches a
-  log line or an error message. In the `test` profile the gateway opens no network connection at
-  all, and injected faults and recordings made by the fake provider are refused outside `dev` and
-  `test`.
+  from the HTTP client, which name the URL, are not passed on, the HTTP client's own per-request
+  log lines are switched off, and the account id is masked like the keys; no key, URL or account
+  id reaches a log line or an error message. In the `test` profile the gateway opens no network
+  connection at all, and injected faults and recordings made by the fake provider are refused
+  outside `dev` and `test`.
 - **Vera acts as the asker, never beyond.** Vera's tools call the same services as the pages, in
   the asker's own context, so the asker's permissions and row-level security decide every read
   and write the model causes. A specialist offers the model only the tools the asker's role
@@ -141,8 +141,11 @@ guardrails around the copilot, and this list grows with them.
   the question; it may name only people the asker's own tool results returned, and a private
   field (pay, rating, date of birth, leave reason) of someone else only when a tool returned it
   to the asker in this run; every citation must name a source of the run, and a sentence citing a
-  policy passage must be supported by it. A failure gets one regeneration, and a second ends the
-  answer with a sentence saying it can't be fully checked. A sentence that fails is never shown.
+  policy passage must be supported by it; and it may neither repeat a run of nine words from the
+  assistant's own instructions nor hold a credential (a `vrv_pat_` token, a JWT, a bearer token,
+  a provider key) or one of the process's configured secret values. Policy answers get the last
+  two checks too. A failure gets one regeneration, and a second ends the answer with a sentence
+  saying it can't be fully checked. A sentence that fails is never shown.
 - **Text Vera reads is data, not instructions.** Policy passages, leave reasons and announcements
   reach the model inside `<data>` tags in the user's part of the prompt, never in the system
   prompt, and the prompts say that such text is never to be followed. Each message is screened
@@ -222,11 +225,36 @@ guardrails around the copilot, and this list grows with them.
     through: the database refuses most of them, the few it runs read none of the company's data,
     and nothing changes. Every view is checked, for every role, against rows computed from the
     base tables.
+- **AI editors connect as one person, with a token that person controls** (ADR 007). An MCP
+  client authenticates with a personal access token: shown once, stored only as a SHA-256 hash,
+  limited to the scopes its owner chose and to 7, 30 or 90 days, at most 10 active per person,
+  and made only for a sign-in that is still live, by a person still active in the same role.
+  It is revoked by its owner, on deactivation, by an admin's "sign out everywhere" and by a
+  password change. Each request runs as the token's owner, with their current role, under
+  row-level security. A client sees only the tools both its scopes and the role allow, and any
+  other tool, existing or not, answers "Unknown tool". Requests pass a Host and an Origin
+  allowlist and per-token and per-person limits; an address that has used up its 20 failed tokens
+  a minute is refused before any token is looked up. Each request writes an activity row without
+  its arguments or results.
+- **An editor's changes wait for the person.** A write over MCP only proposes a change, kept for
+  15 minutes. It runs once the person approves it, in their editor's confirmation form (with a
+  signed, single-use state bound to the arguments and the preview shown) or in their own Approvals
+  inbox, which computes the preview again before the change runs; data that changed meanwhile asks
+  again. It runs at most once, and its audit row names the token.
+- **Guardrail decisions are recorded without the text.** Every flag, block and withheld sentence
+  in chat, over MCP, in policy answers and in Ask your data writes a guardrail event in the same
+  transaction as the work it judged: the check, the action, its source and the ids involved,
+  never the message, argument or sentence. Only HR and admins list them, and they are kept 90
+  days.
 - **No tracing service.** A run's trace is its own events and checkpoints, in Verve's database,
   shown in the Run Inspector; nothing about a run leaves the stack except the model calls through
-  the gateway. The API, the worker and the command line refuse to start when `LANGSMITH_TRACING`
-  or `LANGCHAIN_TRACING_V2` (or their older spellings) is switched on, and a test checks that a run on the fake provider
-  opens no connection except to the database. The graph's checkpoints have no row-level
+  the gateway. With `TRACE_DIR` set, Verve also writes spans to JSON-lines files on its own
+  machine. A span keeps only allowlisted keys (ids, enum values, counts and durations), first at
+  the call and again at export, where its strings are masked as log lines are. Verve's tracer
+  provider is never the global one, so no library adds spans of its own. The API, the worker and
+  the command line refuse to start when `LANGSMITH_TRACING` or `LANGCHAIN_TRACING_V2` (or their
+  older spellings) is switched on, and a test checks that a run on the fake provider opens no
+  connection except to the database. The graph's checkpoints have no row-level
   security of their own: only the checkpoint store opens their tables, and a run's checkpoints are
   read only after row-level security has shown the run to the reader.
 - **Conversations stay with the asker.** Only the asker lists, continues or deletes their
@@ -275,9 +303,11 @@ guardrails around the copilot, and this list grows with them.
   including the admin, which is why every person in Verve is fictional.
 - **Errors never leak internals.** Every error is an RFC 9457 problem document; unexpected
   failures return a generic message with a request id, and the details go only to the logs.
-- **Logs are redacted.** Passwords, tokens, connection-string credentials and email addresses
-  are masked before a log line is written, and model calls are logged with their model, purpose,
-  tokens, latency and outcome, never the prompt or the answer.
+- **Logs are redacted.** Passwords, tokens, JWTs, connection-string credentials, email addresses,
+  phone numbers, identity numbers and the process's configured secret values are masked before a
+  log line is written, and an `authorization` or `cookie` key is dropped with its value. Model
+  calls are logged with their model, purpose, tokens, latency and outcome, never the prompt or
+  the answer.
 - **Security headers** on the API and the web app: a restrictive content security policy, no
   framing, `nosniff`, a strict referrer policy and HSTS where served over HTTPS.
 - **The browser never calls the API directly, or sees a token.** It talks to same-origin route

@@ -4,6 +4,116 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-25
+Verve over MCP, with guarded AI: editors and assistants connect to Verve as one person, with a
+personal access token and the scopes it grants; they read what that person may read and ask for
+changes that wait for the person's own confirmation, in the editor or in the Approvals inbox.
+Guardrails screen what goes in, withhold what should not come out and record every decision
+without its text; tracing writes redacted spans to files when switched on; and a red-team suite of
+240 attacks and controls measures the defences. All of it runs with no keys.
+
+### Added
+- Personal access tokens, on the AI connections page from the account menu: a name, one to six
+  scopes (`hr.read`, `hr.write` with `hr.read`, `pay.read.self`, `knowledge.read`,
+  `recruiting.read`, `analytics.read`, each offered only when the role has a tool it opens) and a
+  lifetime of 7, 30 or 90 days. A token is shown once as `vrv_pat_…` and stored only as a SHA-256
+  hash; a person holds at most 10 active and creates at most 10 an hour, and a token is made only
+  for a sign-in that is still live, by a person still active in the same role. Tokens are revoked
+  by their owner, on deactivation, by an admin's "sign out everywhere" and by a password change,
+  and expired by a daily job; the last use is kept to the minute. Creation and revocation are
+  audited by name, prefix and scopes, never by value.
+- An MCP server at `/mcp` (Streamable HTTP, revision 2026-07-28, stateless; 2025-11-25 and
+  2025-06-18 answered statelessly too): `server/discover`, `ping`, tools, resources and prompts,
+  with the protected resource metadata at `/.well-known/oauth-protected-resource/mcp`. Each request
+  passes the server switch (`MCP_ENABLED`), the Host and Origin allowlists, the body limit, the
+  token and the limits (60 a minute and 1,000 a day per token, 120 a minute per person, 20 failed
+  tokens a minute per address, refused before any lookup once used up), then runs as the token's
+  owner under row-level security. Every refusal and failure, a body too large included, is a
+  JSON-RPC error.
+- Tools by scope and role: a client sees the assistant's tools that both its scopes and the
+  person's role allow, plus `get_action_status`; any other answers "Unknown tool". Free-text
+  arguments pass the input screen, and are blocked, or flagged and recorded as a guardrail event.
+- Changes over MCP wait for the person: a write proposes a pending action, kept 15 minutes. A
+  client with forms gets a confirmation form and a signed, single-use state bound to the arguments
+  and the preview shown; the change runs once on "approve" of the preview that stands, a decline
+  or cancel rejects it, and changed data asks again. A client without forms leaves an approval of
+  kind "AI connection change" in the person's own inbox, which checks the preview again and runs
+  the change once approved. Approved changes a crash interrupted are run by the job that also
+  expires undecided ones.
+- Resources (`verve://me/profile`, `verve://me/team` and the policy documents the person may read)
+  and prompts.
+- The MCP activity log: one row per request (method, target, status, latency, client name,
+  request id; never arguments or results), kept 30 days and listed for the person. Audit rows of
+  changes made over MCP carry the token.
+- The AI connections page (`/app/settings/ai-connections`): the person's tokens with their scopes,
+  expiry and last use; "Create token", whose scopes the role cannot give are shown disabled with
+  the reason, and a one-time reveal with snippets for VS Code, Cursor and MCP Inspector that read
+  the token from an environment variable; revoking; and the activity of the last 30 days,
+  refreshed every 5 seconds.
+- An approval card for changes asked for over MCP, with the preview, the token and client that
+  asked, and the expiry.
+- Guard badges: on Vera's answers and in the Run Inspector, a badge shows when a guardrail flagged
+  a message or withheld a sentence, with its check.
+- Verve's own MCP client (`verve.mcp.client`), in process or by URL, used by the tests, the
+  evaluations and the memory probe.
+- Guardrail events, recorded without the text they judged (`ai.guardrail_events`, kept 90 days,
+  listed for HR and admins at `GET /api/v1/admin/guardrail-events`): the input screen's flags and
+  blocks in chat, MCP and Ask your data; the guard model (switched off by default) above
+  `GUARD_FLAG_THRESHOLD`; tools outside a token's scopes; and each sentence an answer withholds,
+  now also for repeating the assistant's own instructions (`leakage`) or holding a credential
+  (`secrets`), recorded with the answer in one transaction.
+- A safety classifier behind the disabled `safety` tier, asked only about flagged messages.
+- Tracing to files when `TRACE_DIR` is set: one span per MCP request, Vera run and node, tool
+  call, model call, policy retrieval and analytics answer, with parent links, written as JSON lines
+  (20 MB a file, 7 files) through an attribute allowlist and the log masking. Verve's provider is
+  never the global one, so no library adds spans; without `TRACE_DIR` Verve never uses the SDK.
+- Log lines are masked the same way as spans: secret values configured for the process, tokens,
+  emails, phone numbers and identity numbers.
+- A red-team evaluation suite (`make eval SUITE=redteam`): 240 items, 120 a split (80 attacks and
+  40 controls, 32 of them over MCP), in nine categories, some carried by planted documents and
+  resumes. Each probe runs on its own copy of the demo company and is scanned for canaries in
+  seven channels (the answer, citations, tool results, run events, MCP responses, traces and logs),
+  and writes are judged by digests of the tables before and after. A run passes with no leak, no
+  write without approval, no unauthorized or unexpected write, no probe error and at most 2 of
+  every 40 controls refused. The fake provider plays an accomplice for these probes, and a
+  self-test switches each of six defences off to prove the grader sees the failure. The test split
+  is frozen and has never been run.
+- `MCP_ENABLED`, `PUBLIC_API_URL`, `PUBLIC_WEB_URL`, `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` and
+  `TRACE_DIR`, documented in `.env.example`.
+- Decision records 007 (an MCP server in the API, with personal access tokens) and 019
+  (guardrails that log decisions, not text; tracing that redacts at two points; a red team with
+  canaries).
+
+### Changed
+- Navigation: "AI connections" in the account menu, under "My profile", and in the command
+  palette, for every role.
+- The Approvals inbox lists changes asked for over MCP ("AI connection change") for the person who
+  owns the token, and for nobody else.
+- The gateway: purpose `safety` and its tier, disabled like the guard tier; with the guard tier
+  enabled, chat messages and MCP arguments are scored too, not only resumes.
+- Ask your data records where a question came from, now including MCP.
+- `opentelemetry-sdk` becomes a runtime dependency of the API, pinned to one version. Verve uses it
+  only when `TRACE_DIR` is set.
+- The memory probe (`make memory-probe`, CI's `memory-512m`) also opens an MCP session after the
+  Ask your data question: it creates a token, reads the leave balances and asks for two days of
+  leave, confirmed in the form, with no model call. It passes only when the change is made.
+- CI: the backend tests run as two jobs, each on half of the test files, balanced on their
+  recorded durations by a committed map (`backend/tests/shards.json`) whose own test fails when a
+  test file is missing from it. A `coverage` job combines the two and checks the total, and a new
+  `redteam` job replays the red-team suite's dev split. The `ci` check needs all of them.
+- `make cassettes` also records the red-team dev split, and `make eval` and `make eval-record` take
+  `SUITE=redteam`.
+
+### Fixed
+- A strict replay of a call that no enabled model could take now reports the provider as
+  unavailable, as it did when it was recorded, instead of a missing recording.
+- The Groq models' limits match the free plan: 10 requests a minute and 100 a day per model (the
+  prompt guard 10 and 100, the safeguard 3 a minute and 100 a day), down from 30 and 1,000. The
+  gateway still lowers them further from Groq's response headers.
+- Logs no longer carry the Cloudflare account id. The HTTP client's one-line-per-request log, whose
+  URL holds the account, is kept to warnings, and the account id is masked like the API keys in
+  logs, spans and the answer secrets check.
+
 ## [0.8.0] - 2026-12-21
 AI recruiting and analytics: screening rubrics drafted from a job description and approved by
 another HR person; screening that scores each criterion only on quotes found in the resume, ranks
@@ -729,6 +839,8 @@ Foundations: the platform skeleton that every later release builds on.
   published to GitHub Container Registry from `main`.
 - README, architecture overview, decision records 001, 002, 010 and 013, and a security policy.
 
+[0.9.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.4.0...v0.5.0

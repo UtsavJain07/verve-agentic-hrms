@@ -12,6 +12,7 @@ and a later decision supersedes a record rather than rewriting it.
 | [004](004-graph-runtime-and-gateway.md) | The copilot's graph runs on LangGraph; model calls stay in Verve's gateway | accepted |
 | [005](005-ai-writes-need-approval.md) | Every change the assistant makes waits for the asker's approval | accepted |
 | [006](006-embeddings-and-reranking-through-workers-ai.md) | Embeddings and reranking through Workers AI's free API | accepted |
+| [007](007-mcp-server-with-personal-access-tokens.md) | An MCP server in the API, with personal access tokens; changes wait for the person | accepted |
 | [008](008-bff-session-cookies.md) | A backend-for-frontend with httpOnly session cookies | accepted |
 | [009](009-record-and-replay.md) | Record and replay of model calls | accepted |
 | [010](010-nextjs-and-typescript.md) | Next.js with TypeScript, with a backend-for-frontend | accepted |
@@ -23,5 +24,6 @@ and a later decision supersedes a record rather than rewriting it.
 | [016](016-uploaded-files.md) | Uploaded files: checked by content, kept in PostgreSQL, parsed in a separate process | accepted |
 | [017](017-text-to-sql-read-only-views.md) | Text-to-SQL runs as a read-only role over security-barrier views, behind an allowlist | accepted |
 | [018](018-screening-scores-verified-evidence.md) | AI screening scores only verified evidence, ranks and never rejects; the fairness audit is a floor, not proof | accepted |
+| [019](019-guardrails-tracing-red-team.md) | Guardrails that log decisions not text, tracing that redacts at two points, and a red team with canaries | accepted |
 
 Numbers are reserved for decisions recorded in later releases, so the gaps are intentional.

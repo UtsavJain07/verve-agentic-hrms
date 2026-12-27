@@ -1104,6 +1104,149 @@ columns and the first 50 rows, with a line of text for each of the first 20; `ge
 returns a dashboard's data. A result that read `payroll_monthly` is sensitive. The specialist
 emits a `chart` event after the result and ends, so the answer is written from its facts.
 
+### MCP server (ADR 007)
+From v0.9, AI editors and assistants reach Verve over the Model Context Protocol as one person.
+The server is in `verve/mcp/`, mounted in the API without the `/api/v1` prefix. Personal access
+tokens are in `modules/identity/access_tokens.py`, and the inbox's side of MCP changes is in
+`modules/approvals/mcp_actions.py`.
+
+**Tokens** (migration 0036, `app.personal_access_tokens`)
+- `vrv_pat_` and 43 URL-safe characters, drawn from `secrets.token_urlsafe(32)`, shown once, and
+  stored as the same SHA-256 hash as refresh tokens. A row keeps the name, the first characters
+  for display, the scopes, `expires_at`, `last_used_at` (touched at most once a minute) and the
+  revocation's time and reason.
+- Creating first reads the person again: an inactive person, a role other than the access token
+  says or a sign-in that has ended answers 401, since access tokens are checked without the
+  database. It then takes a transaction-scoped advisory lock on the person. It refuses an 11th
+  active token
+  (`409 token-limit`), a name already active (`409 token-name-taken`), a scope the role has no
+  tool for (`422 scope-not-available`) and `hr.write` without `hr.read`.
+- `verify_token` refuses a string of the wrong shape without a query. Otherwise it makes one
+  indexed lookup by hash as the system role, joined to the active user and their employee, and
+  builds the principal from the user's current role.
+- The places that revoke refresh tokens (deactivation, "sign out everywhere", a leaver's exit and
+  a password change, in the web app or the command line) revoke access tokens too, and a daily job
+  expires old ones.
+- Row-level security: a person reads and revokes their own tokens. Verification and expiry run
+  as the system.
+
+**A request** (`transport.py`, one JSON-RPC message in, one JSON response out)
+1. The server switch (`MCP_ENABLED`, else 404), the Host allowlist (421), the Origin allowlist
+   (403) and the body limit (413; `BodyLimitMiddleware` answers `/mcp` in JSON-RPC too).
+2. The bearer token (`auth.py`). An address that has used up its 20 failed tokens a minute is
+   refused (429) before any lookup (`RateLimiter.check_used_up`). Without a token, or with a bad
+   one, the answer is 401 with `WWW-Authenticate` naming the protected resource metadata, and the
+   address's failure counts.
+3. The limits: 60 a minute and 1,000 a day per token, and 120 a minute per person (429 with
+   `Retry-After`).
+4. The JSON-RPC shape, then the protocol version. A modern request (revision 2026-07-28) carries
+   its version, client name and capabilities in `params._meta`, mirrored by the
+   `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers. A legacy one (2025-11-25,
+   2025-06-18) is served statelessly by the same handlers, and `initialize` issues no session.
+5. Dispatch (`server.py`): `server/discover`, `ping`, `tools/list`, `tools/call`, the resource and
+   prompt methods. A notification gets 202, and anything else -32601.
+6. One `ai.mcp_calls` row (migration 0037; `activity.py`), recording the method, target, status,
+   error code, latency, protocol, client name, request id and action id, never arguments or
+   results. It is kept 30 days and listed to its owner at `GET /api/v1/me/mcp/activity`.
+
+The whole request is one `mcp.request` span. Errors are JSON-RPC error objects (`errors.py`),
+never problem documents, an unexpected failure in the checks included (-32603, 500). A body that
+is not JSON, or nests deeper than the parser can follow, is a parse error. The log line keeps the
+target only when it is a plain name.
+
+**Tools** (`tools.py`)
+- A token sees `REGISTRY.for_principal` (the role's tools) intersected with its scopes, in
+  registry order, then `get_action_status`. A tool outside them answers "Unknown tool" (-32602),
+  like a name that doesn't exist, and records a `tool_scope` guardrail event.
+- A call validates the arguments against the tool's model (a failure is a result with
+  `isError`), screens every string field longer than 15 characters (blocked: a refusal; flagged:
+  noted and recorded), then runs the tool through `registry.call_tool` in a `RequestContext` of
+  channel `mcp` that carries the token and the call id.
+- Reads return the tool's result as `structuredContent` with a text summary. A write returns its
+  proposal.
+
+**Changes** (`confirm.py`, migration 0038, `ai.mcp_actions`)
+- A proposal stores the tool, the arguments, their digest and the preview's digest, and lives 15
+  minutes.
+- **With form elicitation declared**, the result is `input_required`: a confirmation form
+  (approve or reject, with a note) and a `requestState` (`state.py`). The state is signed with
+  HMAC-SHA256 under a key derived from `JWT_SECRET`, binds the action, the token, the
+  arguments' digest and the digest of the preview shown, holds no personal data, and is good once.
+  The retry's answer decides:
+  - approve of an older preview than the stored one asks again with the stored one;
+  - approve recomputes the preview and runs the change if nothing moved, and asks again if
+    something did;
+  - reject, decline and cancel reject it; a malformed answer asks again.
+- **Without forms**, the proposal becomes an approval of subject `mcp_action` in the person's
+  own inbox, decided only by them. Before an approval, `McpExecutor.before_inbox_decision`
+  recomputes the preview: a changed one is stored and the decision answers 409 `preview-changed`.
+  `McpExecutor.after_inbox_decision` runs the change right after the decision commits, and
+  `get_action_status` reports the outcome; if it finds an approved change not yet run, it runs it
+  as the token that asked for it.
+- Execution goes through `ai/tools/execute.carry_out`, as Vera's approved actions do, under a row
+  lock, with a unique reference, so a change runs at most once. Its audit row carries the token
+  (`audit_log.token_id`, inside the hash only when set).
+- The job `expire_mcp_actions` (every 5 minutes) expires undecided proposals. It also runs
+  approved ones a crash left behind.
+
+**Resources and prompts** (`resources.py`, `prompts.py`): `verve://me/profile` and
+`verve://me/team` (one's direct reports) with `hr.read`, and `verve://policies/{doc_key}` for the
+policies the person may read, with `knowledge.read`, each read under row-level security. Prompts are listed only with the scopes they need.
+
+**The client** (`client.py`): `McpClient`, in process over ASGI or by URL. It answers input
+requests through a callback, as an editor's form would. The tests, the red-team suite and the
+memory probe use it.
+
+### Guardrails and tracing (ADR 019)
+**Guardrail events** (migration 0039, `ai.guardrail_events`; `ai/guardrails/events.py`)
+- One row per decision: `channel` (`chat`, `mcp`, `policy_answer`, `analytics`), `check`,
+  `action` (`flag`, `block`, `fallback`), `source` (`heuristics`, `rules`, `model`), a score, a
+  short fixed `detail`, and the ids of the user, run, MCP call, token and request. It never holds
+  text.
+- The writers:
+  - `append_event_row` for every `guard.flagged` run event, in the run's transaction;
+  - the policy-answer gate, for each withheld sentence, through `store_answer`'s transaction;
+  - `mcp/tools.py`, for scope denials, refusals and flags;
+  - `modules/analytics`, for a flagged or refused question.
+
+  Each writes in the person's own context. Inserts skip `RETURNING`, so the select policy (HR and
+  admins) never has to admit the writer.
+- `GET /api/v1/admin/guardrail-events` lists them for HR and admins, filtered by check, channel,
+  action and time, newest first. `prune_events` deletes them after 90 days.
+
+**Answer checks** (`ai/copilot/gate.py`, `ai/rag/gate.py`): after numbers, citations, scope and
+support, every sentence passes two more checks.
+- `leakage.py` fingerprints the system prompts (`copilot.*`, `knowledge.answer`, `analytics.sql`)
+  as normalised 9-word shingles, with their variables and their double-quoted examples left out.
+  A sentence sharing one is withheld.
+- `secrets.py` matches credential shapes and the process's configured secret values.
+
+**The guard model and the safety classifier** (`guard.py`, `safety.py`) are asked only when their
+tiers are enabled in `models.yaml` (both off as committed). The guard's score flags at
+`GUARD_FLAG_THRESHOLD` and never blocks. The classifier sees only messages the heuristics flagged.
+
+**Tracing** (`ai/tracing/`)
+- `configure_tracing` returns `None` without `TRACE_DIR`, and `span()` is then a no-op that never
+  needs the SDK.
+- With a folder, it builds a `TracerProvider` that is never installed globally. It writes through
+  a `BatchSpanProcessor`, then `RedactingExporter`, then `JsonlSpanExporter` (one JSON object per
+  span, 20 MB a file, 7 files).
+- The spans and where they open:
+  - `mcp.request` in `mcp/transport.py`;
+  - `copilot.run` and `copilot.node` in the copilot;
+  - `tool.call` in `registry.call_tool`;
+  - `llm.call` in the gateway;
+  - `rag.retrieve` in retrieval;
+  - `analytics.answer` in `ai/analytics/answer.py`.
+- Attributes come from `ALLOWED_ATTRIBUTES` only (ids, enum values, counts, durations), checked
+  at the call and again at export, where strings are masked by `mask_text` and cut to 120
+  characters. FastAPI's own telemetry is off.
+
+**Log masking** (`redact_log_event`, the last processor before the renderer): every string value
+of every log event goes through the same masking as spans, with the process's configured secret
+values. An `authorization` or `cookie` key is dropped. The HTTP client's per-request lines are
+kept to warnings (`QUIET_LOGGERS`).
+
 ### Jobs and events (ADR 011)
 - **The transactional outbox.** A service records an event in `domain_events` in the same
   transaction as the change it describes, so an event exists exactly when its change committed:
@@ -1222,9 +1365,9 @@ holds. `verve db preflight` checks a new server (PostgreSQL 18, `uuidv7()`, pgve
 ### Schemas
 | Schema | Owner | Holds |
 |---|---|---|
-| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; files, job openings, candidates, applications, interviews, scorecards, offers and checklists; resume profiles and injection checks, screening rubrics, screening batches, screenings with their scores and evidence, fairness audits and their pairs; policy documents, their versions and their passages; pinned analytics answers; the event outbox, notifications and the mock email outbox |
+| `app` | `verve_owner` | domain tables: users and sessions, people, departments, locations, private records, pay and job history, the reporting closure, idempotency keys; attendance, holidays, leave types, the leave ledger, requests and availability, approvals; salary structures, payroll runs and their totals, payslips and their lines, anomalies, bank-account changes; grades, review cycles, goals and key results, reviews, 9-box placements; announcements and reactions; files, job openings, candidates, applications, interviews, scorecards, offers and checklists; resume profiles and injection checks, screening rubrics, screening batches, screenings with their scores and evidence, fairness audits and their pairs; policy documents, their versions and their passages; pinned analytics answers; personal access tokens (`personal_access_tokens`); the event outbox, notifications and the mock email outbox |
 | `audit` | `verve_owner` | the hash-chained audit log (the runtime role may only insert and read) |
-| `ai` | `verve_owner` | the usage ledger of model calls (`llm_calls`), the embedding cache (`embedding_cache`) and stored answers to policy questions (`rag_answers`); Vera's conversations, runs, messages, events, feedback and proposed actions (`agent_threads`, `agent_runs`, `agent_messages`, `agent_events`, `agent_feedback`, `agent_actions`); questions asked of the analytics views (`analytics_queries`); later evaluation results |
+| `ai` | `verve_owner` | the usage ledger of model calls (`llm_calls`), the embedding cache (`embedding_cache`) and stored answers to policy questions (`rag_answers`); Vera's conversations, runs, messages, events, feedback and proposed actions (`agent_threads`, `agent_runs`, `agent_messages`, `agent_events`, `agent_feedback`, `agent_actions`); questions asked of the analytics views (`analytics_queries`); MCP calls and the changes they propose (`mcp_calls`, `mcp_actions`); guardrail events (`guardrail_events`); later evaluation results |
 | `analytics` | `analytics_owner` | the seven read-only views questions are asked of, each a security barrier, readable only by `verve_analytics` |
 | `procrastinate` | `verve_owner` | the job queue |
 | `langgraph` | `verve_owner` | the checkpoints of Vera's graph: the four tables of LangGraph's PostgreSQL saver, without row-level security, read and written only by the checkpoint store's own connection pool |
@@ -1235,9 +1378,10 @@ Every table gets a UUIDv7 `id`, `created_at` and `updated_at` set by the applica
 model and text, with no `id`), the passages (only the system changes their vectors and audience
 copies), stored answers (whose asker changes only the feedback), Vera's messages and events
 (an event is keyed by its run and its number, with no `id`, and keeps its time in `at`), and the
-questions asked of the analytics views. A screening's scores and evidence and a fairness audit's
-pairs are keyed by their parent and what they describe (a criterion, a quote's number, an
-application and a variant), with no `id` or timestamps of their own, and are never changed.
+questions asked of the analytics views, MCP calls and guardrail events (both keep their time in
+`at`). A screening's scores and evidence and a fairness audit's pairs are keyed by their parent
+and what they describe (a criterion, a quote's number, an application and a variant), with no
+`id` or timestamps of their own, and are never changed.
 
 ## Frontend
 - **Next.js 16 with the App Router and strict TypeScript** (ADR 010): server components render
@@ -1272,8 +1416,9 @@ application and a variant), with no `id` or timestamps of their own, and are nev
   each applicant's AI scorecard), Analytics (the dashboards and Ask your data), onboarding (the board, a checklist, the templates),
   the policy library, a policy's page with the passage overlay, Ask policies, the search
   playground for the library's managers, Vera's page with the conversations, the runs list and a
-  run's Inspector, the AI usage card and the audit log for HR and admins, and users and roles,
-  failed jobs and the email outbox for admins. Navigation and actions follow the signed-in user's
+  run's Inspector, AI connections (your access tokens, the editor snippets and the activity of
+  your MCP clients) for everyone, the AI usage card and the audit log for HR and admins, and users
+  and roles, failed jobs and the email outbox for admins. Navigation and actions follow the signed-in user's
   permissions; the API decides regardless.
 - **Vera in the browser.**
   - The launcher in the top bar ("Ask Vera", and ⌘J or Ctrl+J on every app page; on phones the
@@ -1308,6 +1453,15 @@ application and a variant), with no `id` or timestamps of their own, and are nev
   to read: each quote is a link to a `<mark>` in the server-rendered resume, which `:target`
   styling rings and which takes the focus, and the resume is rendered as text only. The API's
   quote offsets count code points and are converted to the browser's string positions.
+- **AI connections in the browser.** The token list and the connection card are rendered on the
+  server; creating a token, the one-time reveal, the snippets, Revoke and the activity feed are
+  islands loaded after the page. A new token lives only in the reveal's own state: the create call
+  is a plain request, not a cached query, and the token is never written to storage, the URL or a
+  log, and is cleared when the reveal closes. The snippets read it from the `VERVE_TOKEN`
+  environment variable. The activity feed polls every 5 seconds while the tab is visible. A change
+  asked for over MCP shows in the inbox with its preview, the token and client that asked and the
+  minutes left. Guardrail badges (labels in `lib/copilot/guard.ts`, one per check and action) sit
+  under Vera's answers and on the Inspector's steps, inside chunks that were already loaded late.
 - **Live notifications.** The browser opens `/api/stream` on the web server, which checks the
   session, renews the access token when needed and opens the API's stream with it, so the token
   stays on the server. The API has 10 seconds to start answering, then the stream stays open
