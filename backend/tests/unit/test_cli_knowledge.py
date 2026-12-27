@@ -68,6 +68,7 @@ def report(*, answered: int, questions: int = 5, peak: float = 210.0) -> MemoryR
         chunks=8,
         copilot_outcome="executed",
         analytics_status="answered",
+        mcp_status="executed",
     )
 
 

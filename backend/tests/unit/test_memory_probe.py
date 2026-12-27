@@ -2,6 +2,7 @@
 
 import json
 import resource
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,9 @@ from verve.ops.memory_probe import (
     MemoryReport,
     ProbeError,
     cgroup_peak_mib,
+    leave_end,
     load_questions,
+    monday_after,
     peak_rss_mib,
     run_probe,
     server_sent_events,
@@ -64,7 +67,11 @@ def test_anything_else_is_refused(content: object, tmp_path: Path) -> None:
 
 def test_the_report_passes_only_with_every_answer_and_the_action_within_the_limit() -> None:
     def made(
-        answered: int, peak: float, outcome: str | None = "executed", analytics: str = "answered"
+        answered: int,
+        peak: float,
+        outcome: str | None = "executed",
+        analytics: str = "answered",
+        mcp: str | None = "executed",
     ) -> MemoryReport:
         return MemoryReport(
             peak_rss_mib=peak,
@@ -76,6 +83,7 @@ def test_the_report_passes_only_with_every_answer_and_the_action_within_the_limi
             chunks=4,
             copilot_outcome=outcome,
             analytics_status=analytics,
+            mcp_status=mcp,
         )
 
     assert made(5, MEMORY_LIMIT_MIB - 50.0).ok
@@ -87,9 +95,39 @@ def test_the_report_passes_only_with_every_answer_and_the_action_within_the_limi
     # And Ask your data must answer: its SQL ran.
     assert not made(5, 100.0, analytics="rejected").ok
     assert not made(5, 100.0, analytics="degraded").ok
+    # And the leave asked for over MCP must be filed.
+    assert not made(5, 100.0, mcp="rejected").ok
+    assert not made(5, 100.0, mcp=None).ok
     assert made(5, 100.0).as_dict()["ok"] is True
     assert made(5, 100.0).as_dict()["copilot_outcome"] == "executed"
     assert made(5, 100.0).as_dict()["analytics_status"] == "answered"
+    assert made(5, 100.0).as_dict()["mcp_status"] == "executed"
+
+
+@pytest.mark.parametrize(
+    ("day", "monday"),
+    [
+        (date(2026, 10, 30), date(2026, 11, 2)),
+        (date(2026, 11, 1), date(2026, 11, 2)),
+        (date(2026, 11, 2), date(2026, 11, 9)),
+    ],
+    ids=["friday", "sunday", "monday"],
+)
+def test_the_mcp_leave_starts_the_first_monday_after_the_assistants(
+    day: date, monday: date
+) -> None:
+    assert monday_after(day) == monday
+
+
+def test_the_assistants_leave_ends_on_its_proposed_last_day() -> None:
+    cards = [
+        {"tool": "get_leave_balances", "args": {}},
+        {"tool": "request_leave", "args": {"start_date": "2026-10-29", "end_date": "2026-10-30"}},
+    ]
+
+    assert leave_end(cards) == date(2026, 10, 30)
+    assert leave_end(cards[:1]) is None
+    assert leave_end([]) is None
 
 
 def test_an_answers_stream_is_read_event_by_event_and_its_pings_are_skipped() -> None:
