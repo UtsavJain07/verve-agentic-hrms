@@ -27,6 +27,7 @@ msgpack extension types. Nothing is ever pickled.
 
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import Annotated, Any, Final, Protocol, TypedDict, cast
 
@@ -63,6 +64,7 @@ from verve.ai.copilot.state import (
     merge_findings,
     merge_usage,
 )
+from verve.ai.tracing import SpanHandle, span
 from verve.core.errors import NotFound
 
 # Fan-out tasks run one at a time while the clock is frozen, so recordings replay in order.
@@ -248,12 +250,14 @@ def _step(name: NodeName, function: NodeFunction, run: RunHandle | None) -> _Ste
         if handle.cancel_requested():
             raise _CancelRequested(current)
         waiting: base.Interrupt | None = None
-        async with handle.node(name) as entered:
-            record = _record(entered)
-            try:
-                update = await function(current, handle, record)
-            except base.Interrupt as pause:
-                waiting, update = pause, {}
+        with _node_span(name, handle) as traced:
+            async with handle.node(name) as entered:
+                record = _record(entered)
+                try:
+                    update = await function(current, handle, record)
+                except base.Interrupt as pause:
+                    waiting, update = pause, {}
+            _traced_outcome(traced, record)
         if waiting is not None:
             _wait_for_decisions(waiting)
         return _with_usage(update, record, handle)
@@ -270,12 +274,30 @@ def _task_step(name: NodeName, function: TaskNodeFunction, run: RunHandle | None
             return {}
         current = CopilotState.model_validate(state["state"])
         task = Task.model_validate(state["task"])
-        async with handle.node(name, task_id=task.id, specialist=task.specialist) as entered:
-            record = _record(entered)
-            update = await function(current, task, handle, record)
+        with _node_span(name, handle, task.specialist) as traced:
+            async with handle.node(name, task_id=task.id, specialist=task.specialist) as entered:
+                record = _record(entered)
+                update = await function(current, task, handle, record)
+            _traced_outcome(traced, record)
         return _with_usage(update, record, handle)
 
     return step
+
+
+def _node_span(
+    name: NodeName, run: RunHandle, specialist: str | None = None
+) -> AbstractContextManager[SpanHandle]:
+    """The `copilot.node` span around one step: the node, its run and its specialist."""
+    attributes = {"verve.node": str(name), "verve.run_id": str(run.run_id)}
+    if specialist is not None:
+        attributes["verve.specialist"] = str(specialist)
+    return span("copilot.node", **attributes)
+
+
+def _traced_outcome(traced: SpanHandle, record: StepRecord) -> None:
+    # What the step decided, in a word, is its span's status; a step deciding nothing has none.
+    if record.outcome is not None:
+        traced.set(**{"verve.status": record.outcome})
 
 
 def _decider(branch: base.Branch) -> Callable[[GraphState], str | list[Send]]:

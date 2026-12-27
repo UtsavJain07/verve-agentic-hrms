@@ -672,6 +672,11 @@ READS: Final = {
     # A data question is its asker's, and HR's and admins' to review; a pin is its owner's.
     "ai.analytics_queries": {"nobody": NONE, "priya": THEIR_ROWS, "arjun": THEIR_ROWS}
     | PEOPLE_ADMINS_SEE_ALL,
+    "ai.guardrail_events": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
+    "app.personal_access_tokens": {"nobody": NONE, "system": ALL}
+    | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "ai.mcp_calls": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
+    "ai.mcp_actions": ASKER_AND_ADMINS,
     "app.analytics_pins": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),
     "app.documents": {"nobody": NONE} | LISTED_FOR | KNOWLEDGE_MANAGERS,
     "app.document_versions": {"nobody": NONE}

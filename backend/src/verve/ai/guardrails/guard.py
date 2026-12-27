@@ -20,7 +20,7 @@ from typing import Final
 
 from verve.ai.llm import Gateway
 from verve.ai.llm.errors import ModelOutputError, ProviderUnavailable
-from verve.ai.llm.types import BudgetClass, LLMRequest, PromptRef, Purpose, Tier
+from verve.ai.llm.types import BudgetClass, CallContext, LLMRequest, PromptRef, Purpose, Tier
 from verve.ai.text.tokens import count_tokens
 
 GUARD_PROMPT: Final = "guard.score"
@@ -126,13 +126,14 @@ def windows(
     return cut
 
 
-async def score_text(
+async def score_text(  # noqa: PLR0913 - the text, the model's settings and the call, each named
     gateway: Gateway,
     text: str,
     *,
     threshold: float,
     budget_class: BudgetClass,
     max_windows: int = MAX_WINDOWS,
+    call: CallContext | None = None,
 ) -> GuardResult:
     """Score a text's windows with the guard model and keep the highest score.
 
@@ -142,6 +143,9 @@ async def score_text(
         threshold: A window scoring at or above it is flagged.
         budget_class: Whose share of the daily limits the calls use.
         max_windows: The most windows scored; the rest are left out.
+        call: Who the calls are for (the person and the run, for the ledger and the person's
+            daily limit) and by when; `None` for calls made for nobody in particular. It never
+            changes what the model is sent.
 
     Returns:
         The highest score, the windows' counts and who judged.
@@ -155,7 +159,7 @@ async def score_text(
     model: str | None = None
     for window in cut[:max_windows]:
         try:
-            response = await gateway.complete(_request(window.text, budget_class))
+            response = await gateway.complete(_request(window.text, budget_class, call))
         except ProviderUnavailable:
             # The tier has no model to call now; the heuristics judge alone.
             break
@@ -194,7 +198,7 @@ def parse_score(answer: str) -> Decimal:
     return score.quantize(SCORE_PLACES, rounding=ROUND_HALF_UP)
 
 
-def _request(text: str, budget_class: BudgetClass) -> LLMRequest:
+def _request(text: str, budget_class: BudgetClass, call: CallContext | None) -> LLMRequest:
     return LLMRequest(
         purpose=Purpose.GUARD,
         tier=Tier.GUARD,
@@ -202,6 +206,9 @@ def _request(text: str, budget_class: BudgetClass) -> LLMRequest:
         max_output_tokens=GUARD_MAX_OUTPUT_TOKENS,
         temperature=0,
         budget_class=budget_class,
+        user_id=None if call is None else call.user_id,
+        run_id=None if call is None else call.run_id,
+        deadline=None if call is None else call.deadline,
     )
 
 

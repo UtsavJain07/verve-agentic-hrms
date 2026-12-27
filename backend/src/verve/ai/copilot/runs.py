@@ -32,7 +32,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verve.ai.copilot.actions import (
-    PreviewChanged,
     RunNotWaiting,
     cancel_run_rows,
     cards_for,
@@ -104,12 +103,14 @@ from verve.ai.llm.budgets import RunBudget
 from verve.ai.llm.gateway import Gateway
 from verve.ai.tools.base import SandboxResults, Specialist, ToolContext, ToolError
 from verve.ai.tools.previews import recompute
+from verve.ai.tracing import span
 from verve.core.agent_faults import NO_AGENT_FAULTS, AgentFaults, SimulatedCrash
 from verve.core.broker import Broker
 from verve.core.clock import COMPANY_TZ, Clock, Ticker
 from verve.core.config import (
     DEFAULT_AGENT_ACTIVE_SECONDS,
     DEFAULT_AGENT_MAX_ACTIVE_RUNS,
+    DEFAULT_GUARD_FLAG_THRESHOLD,
     Settings,
 )
 from verve.core.context import agent_context, system_context
@@ -119,7 +120,7 @@ from verve.core.ids import IdFactory
 from verve.core.pagination import decode_cursor, key_text, key_uuid, page_of
 from verve.core.rls import system_role
 from verve.core.security import Principal, Role
-from verve.modules.approvals.errors import ApprovalDecided
+from verve.modules.approvals.errors import ApprovalDecided, PreviewChanged
 from verve.modules.audit import service as audit
 from verve.modules.identity.models import User
 from verve.modules.org.cards import full_name
@@ -193,6 +194,7 @@ class CopilotDeps:
         max_active_runs: Runs executed at once by this process.
         active_seconds: A run's active time limit.
         analytics_sessions: The sessions the analytics views are queried on; `None` without them.
+        guard_flag_threshold: The guard model's score that flags a message, once its tier is on.
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -210,6 +212,7 @@ class CopilotDeps:
     max_active_runs: int = DEFAULT_AGENT_MAX_ACTIVE_RUNS
     active_seconds: float = DEFAULT_AGENT_ACTIVE_SECONDS
     analytics_sessions: async_sessionmaker[AsyncSession] | None = None
+    guard_flag_threshold: float = DEFAULT_GUARD_FLAG_THRESHOLD
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,6 +312,11 @@ class TurnHandle:
     def gateway(self) -> Gateway:
         """The model gateway."""
         return self._deps.gateway
+
+    @property
+    def guard_flag_threshold(self) -> float:
+        """The guard model's score that flags the asker's message, once its tier is on."""
+        return self._deps.guard_flag_threshold
 
     @property
     def tools(self) -> ToolContext:
@@ -838,26 +846,41 @@ async def run_claimed(
         Where it stopped.
     """
     handle: TurnHandle | None = None
-    try:
-        await deps.store.open()
-        claimed = await _load(deps, run_id)
-        handle = TurnHandle(deps, claimed, owner_id=owner_id, renew_lease=renew_lease)
-        if on_handle is not None:
-            on_handle(handle)
-        resumed = await deps.store.latest(run_id) is not None
-        await handle.emit(RunEventType.RUN_STARTED, {"resumed": resumed})
-        handle.active.start()
-        if resumed:
-            outcome = await deps.runtime.resume(handle)
-        else:
-            outcome = await deps.runtime.start(handle, initial_state(claimed))
-        handle.active.stop()
-    except Exception:
-        log.exception("copilot_run_failed", run_id=str(run_id))
-        await _fail(deps, run_id, owner_id, handle)
-        raise
-    await _settle(deps, handle, outcome, owner_id)
+    with span("copilot.run", **{"verve.run_id": str(run_id)}) as traced:
+        try:
+            await deps.store.open()
+            claimed = await _load(deps, run_id)
+            traced.set(**{"verve.thread_id": str(claimed.thread_id)})
+            handle = TurnHandle(deps, claimed, owner_id=owner_id, renew_lease=renew_lease)
+            if on_handle is not None:
+                on_handle(handle)
+            resumed = await deps.store.latest(run_id) is not None
+            await handle.emit(RunEventType.RUN_STARTED, {"resumed": resumed})
+            handle.active.start()
+            if resumed:
+                outcome = await deps.runtime.resume(handle)
+            else:
+                outcome = await deps.runtime.start(handle, initial_state(claimed))
+            handle.active.stop()
+        except Exception:
+            log.exception("copilot_run_failed", run_id=str(run_id))
+            traced.set(**{"verve.status": RunStatus.FAILED.value})
+            await _fail(deps, run_id, owner_id, handle)
+            raise
+        await _settle(deps, handle, outcome, owner_id)
+        traced.set(**{"verve.status": _status_of(outcome).value})
     return outcome
+
+
+def _status_of(outcome: Outcome) -> RunStatus:
+    """The status a run stops in, for its span."""
+    match outcome:
+        case Finished():
+            return RunStatus.COMPLETED
+        case Interrupted():
+            return RunStatus.WAITING_APPROVAL
+        case Cancelled():
+            return RunStatus.CANCELLED
 
 
 def initial_state(run: ClaimedRun) -> CopilotState:
@@ -1470,7 +1493,8 @@ def build_copilot(  # noqa: PLR0913 - keyword-only, one per dependency
     there is one); without a database URL nothing is checkpointed.
 
     Args:
-        settings: The API's settings (the agent's limits and faults, the frozen clock).
+        settings: The API's settings (the agent's limits and faults, the frozen clock, the
+            guard's threshold).
         sessions: The app role's sessions.
         gateway: The model gateway (its ticker measures active time).
         clock: Business time.
@@ -1503,6 +1527,7 @@ def build_copilot(  # noqa: PLR0913 - keyword-only, one per dependency
         max_active_runs=settings.agent_max_active_runs,
         active_seconds=settings.agent_active_seconds,
         analytics_sessions=analytics_sessions,
+        guard_flag_threshold=settings.guard_flag_threshold,
     )
     return Copilot(deps=deps, supervisor=RunSupervisor(deps, owner_id=owner_id))
 

@@ -210,6 +210,10 @@ class RunHandle(Protocol):
         """The model gateway; every model call goes through it."""
 
     @property
+    def guard_flag_threshold(self) -> float:
+        """The guard model's score, 0 to 1, that flags the asker's message once its tier is on."""
+
+    @property
     def tools(self) -> ToolContext:
         """The context every tool call of the run is given."""
 

@@ -11,6 +11,7 @@ the same values.
 """
 
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final, NamedTuple
@@ -21,6 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Text
 
+from verve.ai.guardrails.events import record_guardrail_event
+from verve.ai.guardrails.schemas import DETAIL_MAX as GUARDRAIL_DETAIL_MAX
+from verve.ai.guardrails.schemas import GuardrailChannel, GuardrailEventCreate, GuardrailSource
+from verve.ai.guardrails.verdicts import GuardAction, GuardCheck
 from verve.core.models import Base, Entity, TextEnum
 from verve.core.rls import system_role
 
@@ -29,6 +34,10 @@ SUMMARY_MAX: Final = 4000
 ANSWER_MAX: Final = 8000
 OWNER_ID_MAX: Final = 120
 ERROR_CODE_MAX: Final = 60
+# The checks a `guard.flagged` event's guardrail event credits to the heuristics; a model's flag
+# says so in its detail.
+HEURISTIC_CHECKS: Final = frozenset({GuardCheck.INPUT, GuardCheck.LEAKAGE, GuardCheck.SECRETS})
+GUARD_MODEL_DETAIL: Final = "guard model "
 
 
 class RunStatus(StrEnum):
@@ -357,7 +366,8 @@ async def append_event_row(  # noqa: PLR0913 - the event's parts, each named
 
     The run's row stays locked until the transaction ends, so two writers never take the same
     number; the run's version moves with every event. The session must be allowed to write the
-    run and its events (its asker, or the system).
+    run and its events (its asker, or the system). A `guard.flagged` event is also recorded as a
+    guardrail event (channel `chat`), in the same transaction and at the same instant.
 
     Args:
         session: The session.
@@ -401,7 +411,61 @@ async def append_event_row(  # noqa: PLR0913 - the event's parts, each named
             sensitive=sensitive,
         )
     )
+    if type is RunEventType.GUARD_FLAGGED:
+        await record_guardrail_event(
+            session, chat_guardrail_event(data, user_id=event.user_id, run_id=run_id), at=at
+        )
     return event
+
+
+def chat_guardrail_event(
+    data: Mapping[str, Any], *, user_id: uuid.UUID, run_id: uuid.UUID
+) -> GuardrailEventCreate:
+    """Return the guardrail event of a run's `guard.flagged` event.
+
+    The source follows the check: the safety classifier, and the guard model's flag (its detail
+    `guard model <score>`, whose score the event keeps), are a model's; the screen of the message,
+    leakage and secrets are the heuristics'; the checks against the run's own data (numbers,
+    citations, scope, support, a tool's scope) are the rules'.
+
+    Args:
+        data: The event's `check`, `action` and `detail`.
+        user_id: The run's asker.
+        run_id: The run.
+
+    Returns:
+        The guardrail event, channel `chat`.
+    """
+    check = GuardCheck(data["check"])
+    detail = str(data.get("detail", ""))[:GUARDRAIL_DETAIL_MAX]
+    score = _guard_model_score(detail) if check is GuardCheck.INPUT else None
+    if check is GuardCheck.SAFETY or score is not None:
+        source = GuardrailSource.MODEL
+    elif check in HEURISTIC_CHECKS:
+        source = GuardrailSource.HEURISTICS
+    else:
+        source = GuardrailSource.RULES
+    return GuardrailEventCreate(
+        channel=GuardrailChannel.CHAT,
+        check=check,
+        action=GuardAction(data["action"]),
+        source=source,
+        score=score,
+        detail=detail,
+        user_id=user_id,
+        run_id=run_id,
+    )
+
+
+def _guard_model_score(detail: str) -> float | None:
+    """The guard model's score in a flag's detail (`guard model 0.9990`), if it is one."""
+    if not detail.startswith(GUARD_MODEL_DETAIL):
+        return None
+    try:
+        score = float(detail.removeprefix(GUARD_MODEL_DETAIL))
+    except ValueError:
+        return None
+    return score if 0 <= score <= 1 else None
 
 
 async def requeue_run(session: AsyncSession, run_id: uuid.UUID, *, now: datetime) -> bool:

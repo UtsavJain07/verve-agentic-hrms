@@ -50,6 +50,7 @@ from verve.ai.tools.base import (
 )
 from verve.core.agent_faults import NO_AGENT_FAULTS, AgentFaults, SimulatedCrash
 from verve.core.clock import Clock, FrozenClock, Ticker
+from verve.core.config import DEFAULT_GUARD_FLAG_THRESHOLD
 from verve.core.context import agent_context
 from verve.core.ids import IdFactory
 from verve.core.payroll_rules import load_payroll_rules
@@ -228,6 +229,7 @@ class Harness:
         faults: Faults injected into the run.
         budget: The run's chat budget; the widest route's when omitted.
         active_seconds: The run's active time limit.
+        guard_flag_threshold: The guard model's score that flags a message.
     """
 
     def __init__(
@@ -238,12 +240,14 @@ class Harness:
         faults: AgentFaults = NO_AGENT_FAULTS,
         budget: RunBudget | None = None,
         active_seconds: float = 90.0,
+        guard_flag_threshold: float = DEFAULT_GUARD_FLAG_THRESHOLD,
     ) -> None:
         self._tools = tools
         self._ticker = ticker
         self.injected = faults
         self._budget = budget if budget is not None else start_budget()
         self._active = ActiveTime(ticker, limit_seconds=active_seconds)
+        self._guard_flag_threshold = guard_flag_threshold
         self.events: list[RecordedEvent] = []
         self.cancelled = False
         self.cancel_after: NodeName | None = None
@@ -272,6 +276,11 @@ class Harness:
     def active(self) -> ActiveTime:
         """The run's active time."""
         return self._active
+
+    @property
+    def guard_flag_threshold(self) -> float:
+        """The guard model's score that flags a message."""
+        return self._guard_flag_threshold
 
     @property
     def faults(self) -> AgentFaults:

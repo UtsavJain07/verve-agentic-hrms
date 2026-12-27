@@ -55,6 +55,7 @@ from verve.core.errors import Conflict, NotFound, ProblemFieldError, ValidationF
 from verve.core.rls import system_role
 from verve.core.security import Principal
 from verve.modules.approvals.engine import AGENT_ACTION_SLA, open_approval
+from verve.modules.approvals.errors import PreviewChanged
 from verve.modules.approvals.models import Approval, ApprovalStatus, ApproverRule, SubjectType
 from verve.modules.audit import service as audit
 from verve.modules.org.models import Employee
@@ -76,13 +77,6 @@ class ActionDecided(Conflict):
 
     slug = "action-decided"
     title = "The action was decided already"
-
-
-class PreviewChanged(Conflict):
-    """The action's preview changed since the asker saw it; the new one was sent (409)."""
-
-    slug = "preview-changed"
-    title = "The preview changed"
 
 
 class ActionArgsInvalid(ValidationFailed):

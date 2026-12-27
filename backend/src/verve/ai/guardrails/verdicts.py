@@ -6,13 +6,22 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class GuardCheck(StrEnum):
-    """Which check spoke."""
+    """Which check spoke.
+
+    `leakage` and `secrets` read an answer's sentences for the assistant's instructions and for
+    credentials; `tool_scope` refuses an MCP client a tool outside its token's scopes or the
+    person's role; `safety` is the safety classifier's verdict on a flagged message.
+    """
 
     INPUT = "input"
     NUMBERS = "numbers"
     CITATIONS = "citations"
     SCOPE = "scope"
     SUPPORT = "support"
+    LEAKAGE = "leakage"
+    SECRETS = "secrets"
+    TOOL_SCOPE = "tool_scope"
+    SAFETY = "safety"
 
 
 class GuardAction(StrEnum):
