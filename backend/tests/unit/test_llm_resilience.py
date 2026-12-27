@@ -277,7 +277,7 @@ def spend_today(
 @pytest.mark.parametrize(
     "amounts",
     [
-        pytest.param({"rpd": 600, "rpd_noninteractive": 600}, id="requests"),
+        pytest.param({"rpd": 60, "rpd_noninteractive": 60}, id="requests"),
         pytest.param({"tpd": 119_500, "tpd_noninteractive": 119_500}, id="tokens"),
     ],
 )
@@ -367,8 +367,8 @@ def model_of(request: httpx.Request) -> str:
 async def test_lower_limits_in_groq_s_headers_lower_the_scheduler_s(logs: LogCapture) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         headers = {
-            "x-ratelimit-limit-requests": "500",
-            "x-ratelimit-remaining-requests": "499",
+            "x-ratelimit-limit-requests": "50",
+            "x-ratelimit-remaining-requests": "49",
             "x-ratelimit-limit-tokens": "6000",
             "x-ratelimit-remaining-tokens": "5000",
             "x-ratelimit-reset-tokens": "10s",
@@ -382,13 +382,13 @@ async def test_lower_limits_in_groq_s_headers_lower_the_scheduler_s(logs: LogCap
     await gateway.aclose()
 
     assert response.model == PRIMARY
-    assert status[PRIMARY].limits == {"rpm": 30, "rpd": 500, "tpm": 6000, "tpd": 200_000}
+    assert status[PRIMARY].limits == {"rpm": 10, "rpd": 50, "tpm": 6000, "tpd": 200_000}
     assert status[FALLBACK].limits["tpm"] == 8000
     # The provider counts 1,000 tokens this process never saw: the window holds them.
     assert status[PRIMARY].tokens_left == 5000
     changes = logs.events("quota_limit_changed")
     assert [(line["limit"], line["old"], line["new"]) for line in changes] == [
-        ("rpd", 1000, 500),
+        ("rpd", 100, 50),
         ("tpm", 8000, 6000),
     ]
 

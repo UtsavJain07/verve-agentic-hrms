@@ -180,7 +180,7 @@ async def test_settle_replaces_the_estimate_and_release_gives_it_back(
     await dropped.release()
     await dropped.settle(tokens=1)
 
-    assert quota.minute_left(qwen) == (29, 8000 - 1200)
+    assert quota.minute_left(qwen) == (9, 8000 - 1200)
 
 
 async def test_background_calls_use_at_most_60_percent_of_a_daily_limit(
@@ -190,10 +190,8 @@ async def test_background_calls_use_at_most_60_percent_of_a_daily_limit(
     store = MemoryQuotaStore()
     quota = scheduler(registry, ticker, store)
     qwen = registry.models[QWEN]
-    shared = Check(
-        CheckKind.COUNTER, "rpd", f"verve:quota:{QWEN}:rpd_noninteractive:{DAY}", 600, 599
-    )
-    daily = Check(CheckKind.COUNTER, "rpd", f"verve:quota:{QWEN}:rpd:{DAY}", 1000, 599)
+    shared = Check(CheckKind.COUNTER, "rpd", f"verve:quota:{QWEN}:rpd_noninteractive:{DAY}", 60, 59)
+    daily = Check(CheckKind.COUNTER, "rpd", f"verve:quota:{QWEN}:rpd:{DAY}", 100, 59)
     store.put_now([shared, daily], member="earlier", at=quota.now())
 
     await quota.reserve(qwen, Estimate(tokens=10), budget_class=BudgetClass.EVAL, deadline=30)
@@ -206,7 +204,7 @@ async def test_background_calls_use_at_most_60_percent_of_a_daily_limit(
     )
 
     assert wait.value.wait == pytest.approx(quota.day_left())
-    assert store.used_now(daily, now=quota.now()) == 601
+    assert store.used_now(daily, now=quota.now()) == 61
 
 
 def test_embedding_checks_count_the_account_s_neurons(registry: ModelRegistry) -> None:
@@ -251,13 +249,13 @@ async def test_lower_limits_in_headers_replace_the_registry_s_and_are_logged(
     qwen = registry.models[QWEN]
 
     await quota.observe(qwen, RateLimitHeaders(limit_requests=14_400, limit_tokens=6000))
-    await quota.observe(qwen, RateLimitHeaders(limit_requests=900))
+    await quota.observe(qwen, RateLimitHeaders(limit_requests=90))
     await quota.observe(qwen, None)
 
-    assert quota.limits(qwen).as_dict() == {"rpm": 30, "rpd": 900, "tpm": 6000, "tpd": 200_000}
+    assert quota.limits(qwen).as_dict() == {"rpm": 10, "rpd": 90, "tpm": 6000, "tpd": 200_000}
     assert [(line["limit"], line["new"]) for line in logs.events("quota_limit_changed")] == [
         ("tpm", 6000),
-        ("rpd", 900),
+        ("rpd", 90),
     ]
 
 
@@ -279,8 +277,8 @@ async def test_a_remaining_count_below_the_scheduler_s_own_lowers_it(
     ticker.advance(20.5)
     after_reset = quota.minute_left(qwen)
 
-    assert left_now == (30, 3000)
-    assert after_reset == (30, 8000)
+    assert left_now == (10, 3000)
+    assert after_reset == (10, 8000)
 
 
 async def test_concurrent_reservations_never_overbook_a_window(registry: ModelRegistry) -> None:

@@ -22,7 +22,7 @@ from verve.ai.llm.registry import (
 )
 from verve.ai.llm.types import Tier
 
-GROQ_LIMITS: Final = Limits(rpm=30, rpd=1000, tpm=8000, tpd=200000)
+GROQ_LIMITS: Final = Limits(rpm=10, rpd=100, tpm=8000, tpd=200000)
 
 
 def shipped() -> dict[str, Any]:
@@ -83,7 +83,7 @@ def test_disabled_models_are_listed_but_no_tier_calls_them() -> None:
     assert guard is not None
     assert not guard.enabled
     assert guard.limits_source is not None
-    assert guard.limits_source.startswith("Groq rate-limits page 2026-12-14")
+    assert guard.limits_source.startswith("Groq rate-limits page 2026-12-24")
     assert registry.tier_models(Tier.GUARD) == []
     assert registry.tier_models(Tier.SAFETY) == []
     assert registry.tier_models(Tier.JUDGE) == []

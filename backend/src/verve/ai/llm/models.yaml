@@ -22,24 +22,24 @@ models:
   - id: openai/gpt-oss-20b
     provider: groq
     context_window: 131072
-    limits: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
-    limits_source: "research 2026-12-09"
+    limits: {rpm: 10, rpd: 100, tpm: 8000, tpd: 200000}
+    limits_source: "Groq rate-limits page 2026-12-24"
     capabilities: {tools: true, json_schema: strict, streaming: true}
     reasoning_effort: low
     price_per_million_usd: null
   - id: openai/gpt-oss-120b
     provider: groq
     context_window: 131072
-    limits: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
-    limits_source: "research 2026-12-09"
+    limits: {rpm: 10, rpd: 100, tpm: 8000, tpd: 200000}
+    limits_source: "Groq rate-limits page 2026-12-24"
     capabilities: {tools: true, json_schema: strict, streaming: true}
     reasoning_effort: low
     price_per_million_usd: null
   - id: qwen/qwen3.8-27b
     provider: groq
     context_window: 131072
-    limits: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
-    limits_source: "Groq rate-limits page 2026-12-12, plan to confirm"
+    limits: {rpm: 10, rpd: 100, tpm: 8000, tpd: 200000}
+    limits_source: "Groq rate-limits page 2026-12-24"
     capabilities: {tools: true, json_schema: object, streaming: true}
     price_per_million_usd: null
   # Listed for the versions that call them; disabled until a live call settles how their replies
@@ -48,14 +48,14 @@ models:
     provider: groq
     enabled: false
     context_window: 512
-    limits: {rpm: 30, rpd: 14400, tpm: 15000, tpd: 500000}
-    limits_source: "Groq rate-limits page 2026-12-14, plan to confirm"
+    limits: {rpm: 10, rpd: 100, tpm: 15000, tpd: 500000}
+    limits_source: "Groq rate-limits page 2026-12-24, plan to confirm"
   - id: openai/gpt-oss-safeguard-20b
     provider: groq
     enabled: false
     context_window: 131072
-    limits: {rpm: 3, rpd: 1000, tpm: 2000, tpd: 200000}
-    limits_source: "Groq rate-limits page 2026-12-14, plan to confirm"
+    limits: {rpm: 3, rpd: 100, tpm: 2000, tpd: 200000}
+    limits_source: "Groq rate-limits page 2026-12-24, plan to confirm"
     capabilities: {tools: false, json_schema: strict, streaming: true}
   - id: "@cf/baai/bge-small-en-v1.5"
     provider: workers_ai

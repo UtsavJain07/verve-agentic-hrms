@@ -140,7 +140,8 @@ async def test_the_scheduler_waits_and_refuses_on_the_shared_store(
     await kept.settle(tokens=500)
 
     assert ticker.monotonic() == pytest.approx(60.001)
-    assert seen == ((29, 2000), (30, 8000))
-    assert second.minute_left(qwen) == (29, 7500)
+    # The free plan allows 10 requests a minute (models.yaml).
+    assert seen == ((9, 2000), (10, 8000))
+    assert second.minute_left(qwen) == (9, 7500)
     key = f"verve:quota:{prefix}/qwen:tpm:60s"
     assert await client.zcard(key) == 1
