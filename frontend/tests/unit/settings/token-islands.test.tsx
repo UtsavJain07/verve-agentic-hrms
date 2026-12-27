@@ -313,6 +313,13 @@ describe("the one-time reveal", () => {
 });
 
 describe("revoking a token", () => {
+  // A revoked button sends focus to the heading one frame after it leaves, and the test before may
+  // have left such a frame pending (its unmount happens at cleanup). Let every pending frame run
+  // first, while no heading is on the page, so no test sees another test's focus move.
+  beforeEach(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+
   function openConfirm() {
     render(<RevokeButton tokenId="t1" name="Laptop" />);
     fireEvent.click(screen.getByRole("button", { name: "Revoke Laptop" }));
