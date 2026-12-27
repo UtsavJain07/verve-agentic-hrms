@@ -13,7 +13,8 @@ The modes (`LLM_MODE`):
   quotas and breakers;
 - `record`: the record source (`LLM_RECORD_SOURCE`, the live providers or the fake one) answers,
   and every call is recorded;
-- `replay`: the recordings answer; a call without one raises `CassetteMiss`;
+- `replay`: the recordings answer; a call without one raises `CassetteMiss`, unless no enabled
+  model could take it: then it raises `ProviderUnavailable`, as it did when it was recorded;
 - `replay_or_record`: a recorded call is replayed, any other answered by the record source and
   recorded;
 - `fake`: the fake provider answers, without quotas unless `Gateway.fake(limits=True)`.
@@ -144,6 +145,7 @@ from verve.ai.llm.types import (
     Structured,
     Tier,
 )
+from verve.ai.tracing import record_span
 from verve.core.clock import SystemTicker, Ticker
 from verve.core.config import AppProfile, LlmMode, LlmSettings, RecordSource
 from verve.core.redis import RedisConnector
@@ -375,6 +377,15 @@ class Gateway:
     def quota(self) -> QuotaScheduler | None:
         """The quota scheduler, when quotas apply; tests read its limits and windows."""
         return self._dispatcher.quota
+
+    def tier_enabled(self, tier: Tier) -> bool:
+        """Whether the registry holds an enabled model in `tier`, whatever the mode.
+
+        The fake answers every tier in `fake` mode, so the mode says nothing about whether a
+        tier is in use: callers ask this before a call that only an enabled tier makes (the
+        guard model, the safety classifier), so a disabled tier costs no call in any mode.
+        """
+        return bool(self._registry.tier_models(tier))
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
         """Return the model's whole answer to a request.
@@ -704,7 +715,12 @@ class Gateway:
     def _replayed(self, prepared: _Prepared) -> ChatRecording | None:
         """Return the call's recording when the mode replays; a strict miss raises.
 
+        A call that no enabled model could take was unavailable when the run was recorded, so
+        nothing was recorded for it: a strict replay answers it the same way instead of as a miss.
+
         Raises:
+            ProviderUnavailable: If the mode is `replay`, the call has no recording and no enabled
+                model.
             CassetteMiss: If the mode is `replay` and the call has no recording.
         """
         store = self._parts.cassettes
@@ -712,6 +728,8 @@ class Gateway:
             return None
         recording = store.get_chat(prepared.canonical)
         if recording is None and self._parts.mode is LlmMode.REPLAY:
+            if not prepared.models:
+                raise ProviderUnavailable(self._chat.name, NO_MODEL)
             raise store.chat_miss(prepared.canonical)
         return recording
 
@@ -969,6 +987,7 @@ class Gateway:
             user_id=request.user_id,
             cost_equivalent_usd=self._chat_cost(response, trace),
         )
+        trace_call(call)
         await self._parts.sink.record(call)
 
     def _served_by(self, response: LLMResponse | None, trace: Trace) -> str | None:
@@ -1030,6 +1049,7 @@ class Gateway:
                 tokens * price / TOKENS_PER_MILLION if answered and price is not None else None
             ),
         )
+        trace_call(record)
         await self._parts.sink.record(record)
 
     def _vector_provider(self, operation: CallOperation) -> str:
@@ -1071,6 +1091,29 @@ class Gateway:
     def _since(self, started: float) -> int:
         """Return the whole milliseconds since `started`, a ticker reading."""
         return max(0, round((self._ticker.monotonic() - started) * 1000))
+
+
+def trace_call(call: CallRecord) -> None:
+    """Record a model call's `llm.call` span from its ledger row, which it only reads."""
+    attempt = call.retries + 1
+    attributes: dict[str, str | int] = {
+        "verve.purpose": call.purpose.value,
+        "verve.cassette": call.cassette.value,
+        "verve.tokens.input": call.tokens_in,
+        "verve.tokens.output": call.tokens_out,
+        "verve.latency_ms": call.latency_ms,
+        "verve.attempt": attempt,
+    }
+    optional = {
+        "verve.tier": call.tier,
+        "verve.model": call.model,
+        "verve.provider": call.provider,
+        "verve.source": call.source,
+        "verve.run_id": call.run_id,
+    }
+    attributes |= {key: str(value) for key, value in optional.items() if value is not None}
+    error = None if call.error_class is None else call.error_class.value
+    record_span("llm.call", duration_ms=call.latency_ms, error_class=error, **attributes)
 
 
 def error_class(error: BaseException, failure: FailureKind | None) -> ErrorClass:

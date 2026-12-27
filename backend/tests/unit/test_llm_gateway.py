@@ -847,6 +847,46 @@ async def test_a_strict_replay_miss_raises_and_is_written_as_a_miss(tmp_path: Pa
 
 
 @pytest.mark.usefixtures("test_prompts")
+async def test_a_strict_replay_of_a_call_no_model_could_take_is_unavailable_as_when_recorded(
+    tmp_path: Path,
+) -> None:
+    # The guard tier's model is disabled: a live run got "unavailable" and recorded nothing.
+    player = gateway_from_settings(
+        settings_for(tmp_path, LlmMode.REPLAY), sessions=None, redis=None
+    )
+
+    with pytest.raises(ProviderUnavailable) as unavailable:
+        await player.complete(request_for(Purpose.GUARD, tier=Tier.GUARD))
+    with pytest.raises(CassetteMiss):
+        await player.complete(request_for(Purpose.GUARD, tier=Tier.FAST))
+
+    assert not isinstance(unavailable.value, CassetteMiss)
+    assert unavailable.value.reason == gateway_module.NO_MODEL
+
+
+@pytest.mark.usefixtures("test_prompts")
+async def test_a_recorded_call_whose_tier_is_disabled_still_replays(tmp_path: Path) -> None:
+    # Recorded on the fake, which answers every tier; replayed where the tier has no model.
+    request = answer_request("Is sick leave paid?").model_copy(update={"tier": Tier.GUARD})
+    recorder = gateway_from_settings(
+        settings_for(tmp_path, LlmMode.RECORD), sessions=None, redis=None
+    )
+    recorded = await recorder.complete(request)
+    await recorder.aclose()
+
+    player = gateway_from_settings(
+        settings_for(tmp_path, LlmMode.REPLAY), sessions=None, redis=None
+    )
+    replayed = await player.complete(request)
+
+    assert (replayed.cassette, replayed.source, replayed.text) == (
+        "hit",
+        RecordSource.FAKE,
+        recorded.text,
+    )
+
+
+@pytest.mark.usefixtures("test_prompts")
 async def test_replay_or_record_replays_what_it_has_and_records_the_rest(tmp_path: Path) -> None:
     settings = settings_for(tmp_path, LlmMode.REPLAY_OR_RECORD)
     first = gateway_from_settings(settings, sessions=None, redis=None)
@@ -938,7 +978,7 @@ async def test_live_without_keys_is_not_configured_and_refuses_at_once() -> None
         "@cf/baai/bge-reranker-base",
     ]
     assert status.daily_neurons == 10_000
-    assert status.models[0].requests_left == 30
+    assert status.models[0].requests_left == 10
     await live.aclose()
 
 
