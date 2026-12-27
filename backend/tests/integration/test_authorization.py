@@ -250,6 +250,14 @@ REQUIRED: dict[str, Permission | None] = {
     "list_analytics_pins": P.ANALYTICS_QUERY,
     "create_analytics_pin": P.ANALYTICS_QUERY,
     "delete_analytics_pin": P.ANALYTICS_QUERY,
+    # Personal access tokens and the MCP connection: every role, each person for their own.
+    "list_access_tokens": P.MCP_TOKEN_MANAGE,
+    "create_access_token": P.MCP_TOKEN_MANAGE,
+    "revoke_access_token": P.MCP_TOKEN_MANAGE,
+    "get_mcp_connection": P.MCP_TOKEN_MANAGE,
+    "list_mcp_activity": P.MCP_TOKEN_MANAGE,
+    # Guardrail events: HR and admins.
+    "list_guardrail_events": P.AI_QUALITY_READ,
 }
 # A stream that ends almost at once, so a test that opens one does not wait ten minutes.
 SHORT_STREAM: Final = timedelta(milliseconds=50)

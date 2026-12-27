@@ -89,6 +89,11 @@ FILLED_BY_USE: Final = {
     # Data questions and the charts people pin.
     "ai.analytics_queries",
     "app.analytics_pins",
+    # Access tokens, the calls and changes made with them, and what the guardrails stopped.
+    "app.personal_access_tokens",
+    "ai.mcp_calls",
+    "ai.mcp_actions",
+    "ai.guardrail_events",
 }
 # Tables a small company may leave empty: its seeded payroll months need not raise an anomaly.
 MAY_BE_EMPTY: Final = {"app.payroll_anomalies"}

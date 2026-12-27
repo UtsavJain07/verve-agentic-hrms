@@ -6,7 +6,9 @@ no user does directly, such as checking a password before anyone is signed in, r
 or a background job, uses an explicit `system_context(reason)`, which the database lets see and
 change every row; the code that uses one audits what it did. What the assistant reads and changes
 for someone runs in `agent_context(principal, run_id)`: as that person, on the `agent` channel,
-with the run's id, which the audit log records beside every change.
+with the run's id, which the audit log records beside every change. What an MCP client does with
+a person's access token runs in `mcp_context(principal, token_id=...)`: as that person, on the
+`mcp` channel, with the token's id, which the audit log records (and hashes) beside every change.
 """
 
 import uuid
@@ -31,6 +33,7 @@ from verve.core.security import (
 
 SYSTEM_ROLE: Final = "system"
 SIGN_IN_REQUIRED: Final = "Sign in to use this endpoint: send an access token as a bearer token."
+MCP_ONLY_MESSAGE: Final = "Only work on the mcp channel carries an access token's id."
 
 _bearer = HTTPBearer(
     auto_error=False,
@@ -59,6 +62,11 @@ class RequestContext:
         client_ip: The caller's IP address, when known.
         system_reason: Why system work runs; set only by `system_context`.
         run_id: The assistant's run the work belongs to, recorded in the audit log.
+        token_id: The personal access token an MCP client used, recorded in the audit log; set
+            only on the `mcp` channel, as the audit log's own check requires.
+
+    Raises:
+        ValueError: If a token id is given on another channel than `mcp`.
     """
 
     principal: Principal | None
@@ -67,6 +75,12 @@ class RequestContext:
     client_ip: str | None = None
     system_reason: str | None = None
     run_id: uuid.UUID | None = None
+    token_id: uuid.UUID | None = None
+
+    def __post_init__(self) -> None:
+        # The audit log refuses such a row at commit; refusing it here names the caller.
+        if self.token_id is not None and self.channel is not Channel.MCP:
+            raise ValueError(MCP_ONLY_MESSAGE)
 
     @property
     def is_system(self) -> bool:
@@ -136,6 +150,36 @@ def agent_context(
     """
     return RequestContext(
         principal=principal, channel=Channel.AGENT, request_id=request_id, run_id=run_id
+    )
+
+
+def mcp_context(
+    principal: Principal,
+    *,
+    token_id: uuid.UUID,
+    request_id: str | None,
+    client_ip: str | None,
+) -> RequestContext:
+    """Return the context of an MCP client's work for the person whose access token it holds.
+
+    Row-level security sees the person, never the system, so the client reads and changes
+    exactly what that person may (the token's scopes are checked before, by the MCP server).
+
+    Args:
+        principal: The person who created the token, as they are now.
+        token_id: The token, recorded in the audit log with every change it makes.
+        request_id: The request id of the MCP request.
+        client_ip: The client's IP address, when known.
+
+    Returns:
+        A context on the `mcp` channel for `principal`.
+    """
+    return RequestContext(
+        principal=principal,
+        channel=Channel.MCP,
+        request_id=request_id,
+        client_ip=client_ip,
+        token_id=token_id,
     )
 
 

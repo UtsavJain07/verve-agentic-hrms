@@ -9,12 +9,20 @@ from typing import Final, LiteralString
 
 import psycopg
 import pytest
+from alembic import command
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from testkit.databases import Database, fetch_all
 from testkit.rls import sessions_on
 from verve.core.clock import FrozenClock
-from verve.core.context import Channel, RequestContext, agent_context, system_context
+from verve.core.context import (
+    Channel,
+    RequestContext,
+    agent_context,
+    mcp_context,
+    system_context,
+)
 from verve.core.db import libpq_url, make_session_factory, sqlalchemy_url, transaction
 from verve.core.ids import IdFactory
 from verve.core.pagination import InvalidCursor
@@ -22,6 +30,7 @@ from verve.core.security import Principal, Role
 from verve.modules.audit import service as audit
 from verve.modules.audit.models import AuditLog
 from verve.modules.audit.schemas import AuditVerifyResult
+from verve.ops.migrations import alembic_config
 
 GENESIS: Final = bytes(32)
 WRITERS: Final = 50
@@ -31,6 +40,22 @@ CHAIN: Final = (
 )
 HR: Final = RequestContext(
     principal=Principal(uuid.uuid4(), uuid.uuid4(), Role.HR), channel=Channel.UI
+)
+# The revision before the audit log gained the access token's id.
+BEFORE_TOKEN_ID: Final = "0036"
+# Rows of every channel, written as the revision before the token's id wrote them.
+EARLIER_ROWS: Final[tuple[LiteralString, ...]] = (
+    "INSERT INTO audit.audit_log (at, actor_user_id, channel, action, entity_type, entity_id, "
+    "before, after, request_id) VALUES (now(), gen_random_uuid(), 'ui', 'employee.updated', "
+    "'employee', gen_random_uuid(), '{\"title\": \"A\"}', '{\"title\": \"B\"}', 'req-ui')",
+    "INSERT INTO audit.audit_log (at, actor_user_id, channel, action, entity_type, entity_id, "
+    "run_id) VALUES (now(), gen_random_uuid(), 'agent', 'leave.approved', 'leave_request', "
+    "gen_random_uuid(), gen_random_uuid())",
+    "INSERT INTO audit.audit_log (at, actor_user_id, channel, action, entity_type, after, "
+    "request_id) VALUES (now(), gen_random_uuid(), 'mcp', 'leave.requested', 'leave_request', "
+    "'{\"days\": 2}', 'req-mcp')",
+    "INSERT INTO audit.audit_log (at, channel, action, entity_type) "
+    "VALUES (now(), 'system', 'probe.written', 'probe')",
 )
 
 
@@ -339,3 +364,82 @@ async def test_the_assistants_changes_carry_their_run(
         ("leave.approved", "agent", HR.user_id, run_id),
         ("leave.rejected", "ui", HR.user_id, None),
     ]
+
+
+async def test_an_mcp_change_carries_its_token_and_the_hash_covers_it(
+    company: Database, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    token_id, entity_id = uuid.uuid4(), uuid.uuid4()
+    assert HR.principal is not None
+    over_mcp = mcp_context(HR.principal, token_id=token_id, request_id="req-1", client_ip=None)
+
+    async with transaction(sessions, over_mcp) as session:
+        await audit.record(
+            session, action="leave.requested", entity_type="leave_request", entity_id=entity_id
+        )
+    async with transaction(sessions, HR) as session:
+        await audit.record(
+            session, action="leave.cancelled", entity_type="leave_request", entity_id=entity_id
+        )
+
+    rows = fetch_all(
+        company.owner_url,
+        "SELECT action, channel, token_id, audit.canonical(a) FROM audit.audit_log a "
+        "WHERE entity_id = %s ORDER BY seq",
+        (entity_id,),
+    )
+    assert [(action, channel, token) for action, channel, token, _ in rows] == [
+        ("leave.requested", "mcp", token_id),
+        ("leave.cancelled", "ui", None),
+    ]
+    (_, _, _, with_token), (_, _, _, without_token) = rows
+    assert f'"token_id": "{token_id}"' in with_token
+    assert "token_id" not in without_token
+    result = await verify(sessions)
+    assert (result.ok, result.checked) == (True, 3)
+
+    as_owner(
+        company,
+        "UPDATE audit.audit_log SET token_id = gen_random_uuid() WHERE token_id IS NOT NULL",
+    )
+    tampered = await verify(sessions)
+    assert (tampered.ok, tampered.reason) == (False, "hash mismatch")
+
+
+def test_only_an_mcp_row_may_carry_a_token_id(company: Database) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation, match="ck_audit_log_token_id"):
+        as_owner(
+            company,
+            "INSERT INTO audit.audit_log (at, channel, action, entity_type, token_id) "
+            "VALUES (now(), 'ui', 'probe.written', 'probe', gen_random_uuid())",
+        )
+
+
+async def test_the_token_id_leaves_every_earlier_rows_text_and_hash_unchanged(
+    company: Database, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    config = alembic_config(company.owner_url)
+    # Alembic runs its own event loop, so it runs beside this test's.
+    await asyncio.to_thread(command.downgrade, config, BEFORE_TOKEN_ID)
+    as_owner(company, *EARLIER_ROWS)
+    before = fetch_all(company.owner_url, CHAIN)
+
+    await asyncio.to_thread(command.upgrade, config, "head")
+
+    assert fetch_all(company.owner_url, CHAIN) == before
+    assert not any("token_id" in canonical for _, _, _, _, canonical in before)
+    result = await verify(sessions)
+    assert (result.ok, result.checked) == (True, len(before))
+
+
+def test_going_back_before_the_token_id_is_refused_while_a_row_carries_one(
+    company: Database,
+) -> None:
+    as_owner(
+        company,
+        "INSERT INTO audit.audit_log (at, channel, action, entity_type, token_id) "
+        "VALUES (now(), 'mcp', 'probe.written', 'probe', gen_random_uuid())",
+    )
+
+    with pytest.raises(DBAPIError, match="carry a token id"):
+        command.downgrade(alembic_config(company.owner_url), BEFORE_TOKEN_ID)

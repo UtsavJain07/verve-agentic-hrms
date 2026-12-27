@@ -2,8 +2,9 @@
 
 The worker runs consumer and periodic jobs; procrastinate records its heartbeat every few
 seconds, which the API's readiness check reads. The relay runs beside it in the same event loop.
-Jobs reach the AI models through one gateway, built from the worker's settings. On SIGINT or
-SIGTERM the worker finishes the jobs it is running, then the relay stops and the gateway closes.
+Jobs reach the AI models through one gateway, built from the worker's settings, after the
+worker's tracing (`TRACE_DIR`) is configured. On SIGINT or SIGTERM the worker finishes the jobs
+it is running, then the relay stops, the gateway closes, and tracing shuts down last.
 
 Like the API, the worker refuses to start with an invalid payroll rules file, and under a
 database role that bypasses row-level security, for each URL it uses. Unlike the API, it also
@@ -19,6 +20,7 @@ import structlog
 from sqlalchemy.exc import SQLAlchemyError
 
 from verve.ai.llm import gateway_from_settings
+from verve.ai.tracing import configure_tracing
 from verve.core.broker import broker_for
 from verve.core.clock import clock_from_settings
 from verve.core.config import WorkerSettings
@@ -66,6 +68,8 @@ async def run_worker(settings: WorkerSettings) -> None:
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     broker = broker_for(redis_url=redis_url, database_url=settings.direct_url)
     redis = RedisConnector(redis_url)
+    # Before the gateway, so its model calls are traced; `None` without TRACE_DIR.
+    tracing = configure_tracing(settings, "verve-worker")
     gateway = gateway_from_settings(settings, sessions=sessions, redis=redis)
     job_app = make_job_app(
         settings.direct_url,
@@ -114,6 +118,9 @@ async def run_worker(settings: WorkerSettings) -> None:
         await redis.aclose()
         await broker.aclose()
         await engine.dispose()
+        # Last, so the spans of everything above are exported.
+        if tracing is not None:
+            tracing.shutdown()
         log.info("worker_stopped")
 
 

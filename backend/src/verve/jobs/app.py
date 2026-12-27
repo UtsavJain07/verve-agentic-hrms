@@ -92,8 +92,8 @@ SCHEDULES: Final = (
     # Hourly: the assistant's proposals nobody decided within a day expire, and their runs end.
     Schedule("verve.agent_expire", "15 * * * *", schedules.expire_agent_actions),
     # Daily at 03:00 IST: old idempotency keys, events and finished jobs, orphan files,
-    # assistant conversations untouched for longer than their retention, and old questions
-    # asked of the analytics views.
+    # assistant conversations untouched for longer than their retention, old questions asked of
+    # the analytics views, MCP calls and guardrail events.
     Schedule("verve.prune", "30 21 * * *", schedules.prune),
     # Every five minutes: scheduled announcements that are due.
     Schedule("verve.publish_announcements", "*/5 * * * *", schedules.publish_announcements),
@@ -103,6 +103,11 @@ SCHEDULES: Final = (
     Schedule("verve.knowledge_embed", "*/10 * * * *", schedules.embed_knowledge),
     # Daily at 00:25 IST: policy versions that took effect today supersede the ones before them.
     Schedule("verve.knowledge_supersede", "55 18 * * *", schedules.supersede_knowledge),
+    # Daily at 00:30 UTC: personal access tokens past their expiry.
+    Schedule("verve.expire_access_tokens", "30 0 * * *", schedules.expire_access_tokens),
+    # Every five minutes: changes proposed over MCP nobody decided within 15 minutes expire, and
+    # approved ones left unexecuted are executed.
+    Schedule("verve.expire_mcp_actions", "*/5 * * * *", schedules.expire_mcp_actions),
 )
 
 

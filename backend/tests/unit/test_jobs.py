@@ -9,6 +9,7 @@ import secrets
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Final
 
 import procrastinate
@@ -151,6 +152,15 @@ def test_undecided_assistant_proposals_expire_every_hour() -> None:
 
     assert expiry.cron == "15 * * * *"
     assert expiry.run is schedules.expire_agent_actions
+
+
+def test_access_tokens_expire_daily_and_mcp_actions_every_five_minutes() -> None:
+    by_name = {schedule.name: schedule for schedule in SCHEDULES}
+
+    assert by_name["verve.expire_access_tokens"].cron == "30 0 * * *"
+    assert by_name["verve.expire_access_tokens"].run is schedules.expire_access_tokens
+    assert by_name["verve.expire_mcp_actions"].cron == "*/5 * * * *"
+    assert by_name["verve.expire_mcp_actions"].run is schedules.expire_mcp_actions
 
 
 def test_overdue_onboarding_tasks_are_reminded_every_morning() -> None:
@@ -411,6 +421,58 @@ async def test_the_expiry_ends_the_proposals_undecided_at_its_scheduled_time(
     assert seen == [((deps, "agent_expire"), JUST_AFTER_MIDNIGHT)]
 
 
+async def test_the_token_expiry_expires_the_tokens_due_at_its_scheduled_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def expire_tokens(session: Any, when: datetime) -> int:
+        seen.append((session, when))
+        return 3
+
+    @contextlib.asynccontextmanager
+    async def system(deps: Any, reason: str) -> Any:
+        yield (deps, reason)
+
+    monkeypatch.setattr(schedules, "expire_tokens", expire_tokens)
+    monkeypatch.setattr(schedules, "_system", system)
+    deps: Any = object()
+
+    assert await schedules.expire_access_tokens(deps, JUST_AFTER_MIDNIGHT) == 3
+    assert seen == [((deps, "expire_access_tokens"), JUST_AFTER_MIDNIGHT)]
+
+
+async def test_the_mcp_expiry_expires_the_actions_due_then_runs_approved_ones_left_behind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+
+    async def expire_actions(session: Any, when: datetime) -> int:
+        seen.append(("expire", session, when))
+        return 1
+
+    async def execute_stale_actions(
+        sessions: Any, when: datetime, *, gateway: Any, rules: Any
+    ) -> int:
+        seen.append(("execute", sessions, when, gateway, rules))
+        return 2
+
+    @contextlib.asynccontextmanager
+    async def system(deps: Any, reason: str) -> Any:
+        yield (deps, reason)
+
+    monkeypatch.setattr(schedules.mcp_confirm, "expire_actions", expire_actions)
+    monkeypatch.setattr(schedules.mcp_confirm, "execute_stale_actions", execute_stale_actions)
+    monkeypatch.setattr(schedules, "_system", system)
+    deps: Any = SimpleNamespace(sessions="sessions", gateway="gateway", payroll_rules="rules")
+
+    assert await schedules.expire_mcp_actions(deps, JUST_AFTER_MIDNIGHT) == 3
+    assert seen == [
+        ("expire", (deps, "expire_mcp_actions"), JUST_AFTER_MIDNIGHT),
+        ("execute", "sessions", JUST_AFTER_MIDNIGHT, "gateway", "rules"),
+    ]
+
+
 class Deleted:
     """The result of a statement that deleted some rows."""
 
@@ -425,7 +487,7 @@ class Deleting:
         return Deleted(1)
 
 
-async def test_the_prune_also_removes_orphan_files_old_conversations_and_old_questions(
+async def test_the_prune_also_removes_orphan_files_old_conversations_questions_and_mcp_logs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen: list[Any] = []
@@ -446,6 +508,14 @@ async def test_the_prune_also_removes_orphan_files_old_conversations_and_old_que
         seen.append(("questions", used, before))
         return 5
 
+    async def prune_calls(used: Any, before: datetime) -> int:
+        seen.append(("mcp calls", used, before))
+        return 6
+
+    async def prune_events(used: Any, before: datetime) -> int:
+        seen.append(("guardrail events", used, before))
+        return 7
+
     @contextlib.asynccontextmanager
     async def system(deps: Any, reason: str) -> Any:  # noqa: ARG001
         yield session
@@ -454,6 +524,8 @@ async def test_the_prune_also_removes_orphan_files_old_conversations_and_old_que
     monkeypatch.setattr(schedules, "prune_published", prune_published)
     monkeypatch.setattr(schedules, "prune_threads", prune_threads)
     monkeypatch.setattr(schedules, "prune_queries", prune_queries)
+    monkeypatch.setattr(schedules, "prune_calls", prune_calls)
+    monkeypatch.setattr(schedules, "prune_events", prune_events)
     monkeypatch.setattr(schedules, "_system", system)
     deps: Any = type("Deps", (), {"thread_retention": timedelta(days=30)})()
 
@@ -467,11 +539,15 @@ async def test_the_prune_also_removes_orphan_files_old_conversations_and_old_que
         llm_calls=1,
         threads=3,
         analytics_queries=5,
+        mcp_calls=6,
+        guardrail_events=7,
     )
     assert seen == [
         (PostgresStorage, session, JUST_AFTER_MIDNIGHT - timedelta(days=1)),
         ("threads", session, JUST_AFTER_MIDNIGHT - timedelta(days=30)),
         ("questions", session, JUST_AFTER_MIDNIGHT - timedelta(days=90)),
+        ("mcp calls", session, JUST_AFTER_MIDNIGHT - timedelta(days=30)),
+        ("guardrail events", session, JUST_AFTER_MIDNIGHT - timedelta(days=90)),
     ]
 
 
@@ -713,3 +789,49 @@ async def test_the_worker_hands_its_jobs_a_gateway_and_closes_it_when_it_stops(
     assert closed == [True]
     # The test profile freezes the clock, and a frozen worker defers no periodic job.
     assert periodic == [False]
+
+
+class RecordedTracing:
+    """Stands for the worker's tracing: notes when it shuts down."""
+
+    def __init__(self, order: list[str]) -> None:
+        self.order = order
+
+    def shutdown(self) -> None:
+        self.order.append("tracing shut down")
+
+
+async def test_the_worker_traces_from_before_its_gateway_and_shuts_tracing_down_last(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway = Gateway.fake()
+    order: list[str] = []
+    configured: list[tuple[WorkerSettings, str]] = []
+
+    def tracing(settings: WorkerSettings, service: str) -> RecordedTracing:
+        configured.append((settings, service))
+        order.append("tracing configured")
+        return RecordedTracing(order)
+
+    def from_settings(settings: WorkerSettings, **parts: Any) -> Gateway:  # noqa: ARG001
+        order.append("gateway built")
+        return gateway
+
+    async def close() -> None:
+        order.append("gateway closed")
+
+    async def safe_roles(settings: WorkerSettings) -> None:
+        pass
+
+    monkeypatch.setattr(gateway, "aclose", close)
+    monkeypatch.setattr(worker_module, "configure_tracing", tracing)
+    monkeypatch.setattr(worker_module, "gateway_from_settings", from_settings)
+    monkeypatch.setattr(worker_module, "make_job_app", lambda *_, **__: StartedQueue())
+    monkeypatch.setattr(worker_module, "refuse_unsafe_roles", safe_roles)
+    monkeypatch.setattr(worker_module, "Relay", IdleRelay)
+    settings = worker_settings()
+
+    await run_worker(settings)
+
+    assert configured == [(settings, "verve-worker")]
+    assert order == ["tracing configured", "gateway built", "gateway closed", "tracing shut down"]

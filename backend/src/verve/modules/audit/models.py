@@ -1,4 +1,4 @@
-"""The audit log table (migration 0004)."""
+"""The audit log table (migration 0004, with the access token's id from 0037)."""
 
 import uuid
 from datetime import datetime
@@ -28,6 +28,7 @@ class AuditLog(Base):
         after: The changed fields after (redacted).
         request_id: The HTTP request that caused it.
         run_id: The agent run that caused it.
+        token_id: The personal access token an MCP client used; only on the `mcp` channel.
         prev_hash: The previous row's hash, set at commit.
         hash: SHA-256 of `prev_hash` and this row's canonical form, set at commit.
     """
@@ -53,5 +54,6 @@ class AuditLog(Base):
     after: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     request_id: Mapped[str | None]
     run_id: Mapped[uuid.UUID | None]
+    token_id: Mapped[uuid.UUID | None]
     prev_hash: Mapped[bytes | None] = mapped_column(BYTEA)
     hash: Mapped[bytes | None] = mapped_column(BYTEA)

@@ -19,19 +19,22 @@ from verve.ai.copilot.models import (
     AgentRunRow,
     AgentThreadRow,
 )
+from verve.ai.guardrails.events import GuardrailEventRow
 from verve.ai.llm.embedding_cache import EmbeddingCacheRow
 from verve.ai.llm.ledger import LlmCallRow
 from verve.ai.rag.models import RagAnswerRow
 from verve.core.db import libpq_url, make_engine, violated_constraint
 from verve.core.idempotency import IdempotencyRecord
 from verve.core.models import Base
+from verve.mcp.activity import McpCallRow
 from verve.modules.analytics.models import AnalyticsPinRow
+from verve.modules.approvals.mcp_actions import McpActionRow
 from verve.modules.approvals.models import Approval
 from verve.modules.audit.models import AuditLog
 from verve.modules.comms.models import Announcement, AnnouncementReaction
 from verve.modules.events.models import DomainEvent
 from verve.modules.files.models import StoredFileRow
-from verve.modules.identity.models import RefreshToken, User
+from verve.modules.identity.models import PersonalAccessToken, RefreshToken, User
 from verve.modules.knowledge.models import DocumentChunkRow, DocumentRow, DocumentVersionRow
 from verve.modules.leave.models import (
     Availability,
@@ -178,6 +181,10 @@ MODELS: Final = (
     FairnessPairRow,
     AnalyticsQueryRow,
     AnalyticsPinRow,
+    GuardrailEventRow,
+    PersonalAccessToken,
+    McpCallRow,
+    McpActionRow,
 )
 # How Postgres's format_type() spells each type the models compile to.
 POSTGRES_TYPES: Final = {
@@ -232,7 +239,7 @@ COLUMNS: Final = (
 )
 APP_AUDIT_COLUMNS: Final = frozenset(
     {"at", "actor_user_id", "channel", "action", "entity_type", "entity_id"}
-    | {"before", "after", "request_id", "run_id"}
+    | {"before", "after", "request_id", "run_id", "token_id"}
 )
 CHAIN_COLUMNS: Final = frozenset({"seq", "chain_seq", "prev_hash", "hash"})
 

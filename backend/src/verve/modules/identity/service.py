@@ -45,7 +45,7 @@ from verve.core.security import (
     successor_refresh_token,
 )
 from verve.modules.audit import service as audit
-from verve.modules.identity.models import RefreshToken, RevokedReason, User
+from verve.modules.identity.models import RefreshToken, RevokedReason, TokenRevokedReason, User
 from verve.modules.identity.personas import PERSONA_EMAILS
 from verve.modules.identity.schemas import Me, PasswordChange, Persona, PersonaCard, TokenPair
 from verve.modules.org.cards import full_name, load_card
@@ -295,7 +295,7 @@ async def change_password(
     hasher: PasswordHasher,
     limiter: LoginLimiter,
 ) -> None:
-    """Set the signed-in user's password and end their other sessions.
+    """Set the signed-in user's password and end their other sessions and access tokens.
 
     The current password is required when the user has one; users without a password (such as
     the seeded ones) set their first password without it.
@@ -328,9 +328,21 @@ async def change_password(
             user_id=user.id,
             keep_family=principal.session_id,
         )
+    # A new password ends the person's access tokens too: a token taken with the old password
+    # must not outlive it.
+    await _revoke_access_tokens(session, user.id)
     await audit.record(
         session, action="user.password_changed", entity_type="user", entity_id=user.id
     )
+
+
+async def _revoke_access_tokens(session: AsyncSession, user_id: uuid.UUID) -> int:
+    """Revoke a person's personal access tokens after a password change, as the system."""
+    # Tokens are described by the assistant's tool scopes, and the tools read people through
+    # modules that import this one, so the import waits until a revocation needs it.
+    from verve.modules.identity.access_tokens import revoke_access_tokens  # noqa: PLC0415
+
+    return await revoke_access_tokens(session, user_id, TokenRevokedReason.PASSWORD_CHANGE)
 
 
 async def describe_user(session: AsyncSession, user: User, role: Role) -> Me:

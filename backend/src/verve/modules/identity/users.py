@@ -28,7 +28,7 @@ from verve.core.rls import system_role
 from verve.core.search import LIKE_ESCAPE, contains_pattern
 from verve.core.security import PasswordHasher, Principal, Role
 from verve.modules.audit import service as audit
-from verve.modules.identity.models import RevokedReason, User
+from verve.modules.identity.models import RevokedReason, TokenRevokedReason, User
 from verve.modules.identity.schemas import AdminUser, AdminUserUpdate
 from verve.modules.identity.service import revoke_tokens
 from verve.modules.org.cards import full_name, load_cards
@@ -185,6 +185,7 @@ async def update_user(
         if before["is_active"] and not user.is_active:
             async with system_role(session):
                 await revoke_tokens(session, RevokedReason.DEACTIVATED, user_id=user.id)
+                await _revoke_access_tokens(session, user.id, TokenRevokedReason.DEACTIVATED)
         await audit.record(
             session,
             action="user.updated",
@@ -214,6 +215,7 @@ async def revoke_sessions(session: AsyncSession, admin: Principal, user_id: uuid
         raise NotFound(NO_SUCH_USER)
     async with system_role(session):
         revoked = await revoke_tokens(session, RevokedReason.ADMIN, user_id=user.id)
+        await _revoke_access_tokens(session, user.id, TokenRevokedReason.ADMIN)
     await audit.record(
         session,
         action="user.sessions_revoked",
@@ -308,6 +310,7 @@ async def deactivate_leaver(session: AsyncSession, employee_id: uuid.UUID) -> No
         refuse_losing_the_last_admin(active_admins, user, stays_admin=False)
         user.is_active = False
         await revoke_tokens(session, RevokedReason.DEACTIVATED, user_id=user.id)
+        await _revoke_access_tokens(session, user.id, TokenRevokedReason.DEACTIVATED)
     await audit.record(
         session,
         action="user.updated",
@@ -375,6 +378,7 @@ async def set_password(
         return False
     user.password_hash = await asyncio.to_thread(hasher.hash_password, password)
     await revoke_tokens(session, RevokedReason.PASSWORD_CHANGE, user_id=user.id)
+    await _revoke_access_tokens(session, user.id, TokenRevokedReason.PASSWORD_CHANGE)
     await audit.record(session, action="user.password_set", entity_type="user", entity_id=user.id)
     return True
 
@@ -397,3 +401,14 @@ async def admin_users(session: AsyncSession, users: Iterable[User]) -> list[Admi
         )
         for user in listed
     ]
+
+
+async def _revoke_access_tokens(
+    session: AsyncSession, user_id: uuid.UUID, reason: TokenRevokedReason
+) -> int:
+    """Revoke a person's personal access tokens with their sessions, as the system."""
+    # Tokens are described by the assistant's tool scopes, and the tools read people through
+    # modules that import this one, so the import waits until a revocation needs it.
+    from verve.modules.identity.access_tokens import revoke_access_tokens  # noqa: PLC0415
+
+    return await revoke_access_tokens(session, user_id, reason)

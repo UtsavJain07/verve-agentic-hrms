@@ -65,6 +65,10 @@ SEED_STATEMENT_TIMEOUT_MS: Final = 120_000
 # A new table that refers to one of them belongs here too; until it is added, the reset fails
 # instead of quietly emptying it.
 SEEDED_TABLES: Final = (
+    "ai.guardrail_events",
+    "ai.mcp_actions",
+    "ai.mcp_calls",
+    "app.personal_access_tokens",
     "langgraph.checkpoint_writes",
     "langgraph.checkpoint_blobs",
     "langgraph.checkpoints",

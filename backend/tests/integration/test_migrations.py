@@ -30,7 +30,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0035",)]
+HEAD: Final = [("0039",)]
 # The lists that tables of several revisions share: (constraint, or the column with a default).
 SHARED_LISTS: Final = (
     "ck_domain_events_topic",
@@ -134,6 +134,11 @@ TOPICS_AT: Final = {
     "0033": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
     "0034": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
     "0035": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    # Access tokens, MCP activity and actions, and guardrail events add no topic.
+    "0036": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0037": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0038": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    "0039": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
 }
 REVISIONS: Final = tuple(TOPICS_AT)
 # A probe row of each kind: one the first of these revisions knows, then one of each later one.
@@ -166,6 +171,7 @@ PROBE_APPROVALS: Final = {
     "requisition": uuid.uuid4(),
     "agent_action": uuid.uuid4(),
     "rubric": uuid.uuid4(),
+    "mcp_action": uuid.uuid4(),
 }
 SUBJECT_ADDED_IN: Final = {
     "payroll_run": "0011",
@@ -173,6 +179,7 @@ SUBJECT_ADDED_IN: Final = {
     "requisition": "0015",
     "agent_action": "0024",
     "rubric": "0029",
+    "mcp_action": "0038",
 }
 PROBE_JOB_CHANGE: Final = uuid.uuid4()
 # Priya turned two kinds off; Arjun chose only the kinds there were before payroll.
@@ -260,8 +267,9 @@ def add_probes(url: str) -> None:
             (priya, kind),
         )
     for subject, approval_id in PROBE_APPROVALS.items():
-        if subject == "agent_action":
-            # A proposal is of its own kind and waits for its asker alone.
+        if subject in ("agent_action", "mcp_action"):
+            # A proposal, from the assistant or an editor, is of its own kind and waits for its
+            # asker alone.
             run(
                 url,
                 "INSERT INTO app.approvals (id, subject_type, subject_id, kind, requested_by, "
@@ -462,5 +470,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0035." in plain(result.stdout)
+    assert "The database is at the latest migration, 0039." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD

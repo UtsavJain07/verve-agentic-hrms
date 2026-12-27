@@ -2,12 +2,13 @@
 
 Every change is recorded by `record()` in the same transaction as the change itself, so the two
 commit or roll back together. The actor, channel and request id come from the transaction's
-request context. Values pass through `jsonable()` and secrets are redacted before they are
-stored.
+request context, and so do the assistant's run and an MCP client's access token when there is
+one. Values pass through `jsonable()` and secrets are redacted before they are stored.
 
 The database chains each row when it commits (migration 0004). `verify()` recomputes the whole
 chain in one SQL query with the same canonical form, and reports the first event that does not
-match.
+match. The canonical form holds the access token's id only on a row that has one (migration
+0037), so the rows written before the token existed keep their hashes.
 """
 
 import uuid
@@ -149,8 +150,8 @@ async def record(  # noqa: PLR0913 - keyword-only, one per audit column
 ) -> None:
     """Record one change in the audit log, in the session's current transaction.
 
-    The context gives the actor, the channel, the request id and, for the assistant's work, the
-    run's id.
+    The context gives the actor, the channel, the request id, the run's id for the assistant's
+    work, and the access token's id for an MCP client's.
 
     Args:
         session: The session that made the change.
@@ -182,6 +183,8 @@ async def record(  # noqa: PLR0913 - keyword-only, one per audit column
             request_id=context.request_id,
             # Set for the assistant's work: the run that made the change.
             run_id=context.run_id,
+            # Set for an MCP client's work: the access token it used, which the hash covers.
+            token_id=context.token_id,
         )
     )
 
