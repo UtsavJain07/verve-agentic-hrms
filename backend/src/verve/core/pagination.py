@@ -11,16 +11,17 @@ another sort order, is a 400 `invalid-cursor` problem.
 
 import base64
 import binascii
+import json
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Annotated, Any, Final
 
-import orjson
 from fastapi import Query
 from pydantic import BaseModel
 
 from verve.core.errors import BadRequest
+from verve.core.jsontext import compact
 
 DEFAULT_LIMIT: Final = 25
 MAX_LIMIT: Final = 100
@@ -102,7 +103,7 @@ def encode_cursor(listing: str, key: Sequence[Any]) -> str:
     Returns:
         The opaque cursor.
     """
-    payload = orjson.dumps({"l": listing, "k": list(key)})
+    payload = compact({"l": listing, "k": list(key)}).encode()
     return base64.urlsafe_b64encode(payload).rstrip(b"=").decode()
 
 
@@ -123,8 +124,8 @@ def decode_cursor(cursor: str, listing: str, parsers: Sequence[KeyParser]) -> li
     """
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
-        payload = orjson.loads(base64.urlsafe_b64decode(padded.encode()))
-    except (binascii.Error, orjson.JSONDecodeError, ValueError) as exc:
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode()))
+    except (binascii.Error, ValueError) as exc:
         raise InvalidCursor("The cursor is not one this API made.") from exc
     if not isinstance(payload, dict) or payload.get("l") != listing:
         raise InvalidCursor("The cursor belongs to another listing or sort order.")

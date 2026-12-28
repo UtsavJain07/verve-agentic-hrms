@@ -48,7 +48,7 @@ jobs:
         shard: ["1", "2"]
     services:
       postgres:
-        image: pgvector/pgvector:0.8.7-pg18
+        image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
         env:
           # A throwaway database that exists only for this job.
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -60,7 +60,7 @@ jobs:
           --health-timeout 3s
           --health-retries 30
       redis:
-        image: redis:8-alpine
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         ports:
           - 6379:6379
         options: >-
@@ -186,8 +186,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      # Push the images to GitHub Container Registry (only on pushes to main).
-      packages: write
+      packages: write # push the images to GitHub Container Registry (only on pushes to main)
     strategy:
       fail-fast: false
       matrix:
@@ -275,7 +274,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: pgvector/pgvector:0.8.7-pg18
+        image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
         env:
           # A throwaway database that exists only for this job.
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -287,7 +286,7 @@ jobs:
           --health-timeout 3s
           --health-retries 30
       redis:
-        image: redis:8-alpine
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         ports:
           - 6379:6379
         options: >-

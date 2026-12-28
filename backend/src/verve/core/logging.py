@@ -19,12 +19,12 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any, Final, TextIO
 
-import orjson
 import structlog
 from structlog.typing import EventDict, Processor, WrappedLogger
 
 from verve.ai.tracing.redact import redact_log_event
 from verve.core.config import AppProfile
+from verve.core.jsontext import compact, plain
 
 REDACTED: Final = "[redacted]"
 _HANDLER_NAME: Final = "verve"
@@ -75,8 +75,16 @@ def redact_event(_logger: WrappedLogger, _method: str, event_dict: EventDict) ->
 
 
 def _render_json(event_dict: EventDict, **_: Any) -> str:
-    # `default=str` keeps a stray object from crashing the logger; redaction already ran.
-    return orjson.dumps(event_dict, default=str).decode()
+    # The fallback keeps a stray object from crashing the logger; redaction already ran.
+    return compact(event_dict, default=_text)
+
+
+def _text(value: object) -> str:
+    """Write an id, date or time as `compact` does, and anything else as its `str`."""
+    try:
+        return plain(value)
+    except TypeError:
+        return str(value)
 
 
 _SHARED_PROCESSORS: Final[tuple[Processor, ...]] = (

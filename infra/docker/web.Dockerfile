@@ -24,7 +24,12 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=3000
-RUN addgroup -S -g 10001 verve && adduser -S -u 10001 -G verve -H verve
+# The server needs only node: the base image's package managers (npm, corepack, yarn) go, with the
+# libraries they bundle, which image scans report; Alpine's packages take their latest fixes.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+    && addgroup -S -g 10001 verve && adduser -S -u 10001 -G verve -H verve
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app/.next/standalone ./
 COPY --from=build --chown=10001:10001 /app/.next/static ./.next/static

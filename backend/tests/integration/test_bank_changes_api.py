@@ -6,12 +6,12 @@ An approval puts the new masked number on the person's private record, where pay
 """
 
 import hashlib
+import json
 import uuid
 from collections.abc import Callable
 from typing import Any, Final
 
 import httpx
-import orjson
 import pytest
 from fastapi import FastAPI
 
@@ -120,7 +120,9 @@ async def test_a_person_asks_for_another_account_and_hr_is_asked(
     # Nor can it be worked out from the Idempotency-Key's stored hash: a plain hash of a body
     # whose reason and last four digits are known falls to trying every middle digit.
     sent = BankChangeCreate(account_number=ACCOUNT, reason="New salary account")
-    canonical = orjson.dumps(sent.model_dump(mode="json"), option=orjson.OPT_SORT_KEYS)
+    canonical = json.dumps(
+        sent.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode()
     unkeyed = hashlib.sha256(f"POST\n{CHANGES}\n".encode() + canonical).digest()
     keyed = idempotency.request_hash(
         idempotency.hash_key_for(company_app.state.jwt_secret), "POST", CHANGES, sent

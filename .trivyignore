@@ -1,0 +1,8 @@
+# Trivy findings accepted for a while. Each entry is a comment line giving the reason, then the
+# finding's id and the last day the acceptance holds, for example:
+#
+#   # No fixed version of the base image yet; recheck when one is published.
+#   CVE-2026-00000 exp:2027-01-31
+#
+# The security workflow fails on an entry without a reason or an end date, and on one whose end
+# date has passed (Trivy itself stops ignoring the finding after that day).

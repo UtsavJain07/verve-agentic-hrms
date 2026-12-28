@@ -23,7 +23,6 @@ from datetime import datetime, timedelta
 from http import HTTPStatus
 from typing import Annotated, Any, Final
 
-import orjson
 from fastapi import Depends, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, SecretStr
@@ -35,6 +34,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from verve.core.db import session_clock
 from verve.core.errors import Conflict, DomainError
+from verve.core.jsontext import compact
 from verve.core.models import Base
 from verve.core.rls import session_context
 
@@ -211,5 +211,5 @@ def hash_key_for(secret: SecretStr) -> bytes:
 
 def request_hash(hash_key: bytes, method: str, path: str, payload: BaseModel) -> bytes:
     """Return the keyed hash of a request: equal for a retry, irreversible without the key."""
-    body = orjson.dumps(payload.model_dump(mode="json"), option=orjson.OPT_SORT_KEYS)
+    body = compact(payload.model_dump(mode="json"), sort_keys=True).encode()
     return hmac.new(hash_key, f"{method}\n{path}\n".encode() + body, hashlib.sha256).digest()
