@@ -1,0 +1,35 @@
+# Prometheus for the local `observability` profile (`make obs`).
+#
+# It scrapes the API and the worker on the compose network every 15 seconds; neither metrics
+# port is published to the host. Both endpoints answer 404 until METRICS_ENABLED is true.
+#
+# The bearer credential is read from /etc/prometheus/metrics-token, which compose fills from
+# METRICS_TOKEN. When that variable is unset the file is empty and Prometheus sends no
+# Authorization header; the endpoints then ask for none (`demo` and `prod` refuse to serve
+# metrics without METRICS_TOKEN).
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: api
+    metrics_path: /metrics
+    scheme: http
+    # Verve serves the text format 0.0.4 and says so in its Content-Type.
+    fallback_scrape_protocol: PrometheusText0.0.4
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics-token
+    static_configs:
+      - targets: ["api:8000"]
+
+  - job_name: worker
+    metrics_path: /metrics
+    scheme: http
+    fallback_scrape_protocol: PrometheusText0.0.4
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics-token
+    static_configs:
+      - targets: ["worker:9101"]

@@ -1,0 +1,16 @@
+# Loads Verve's dashboards (api, ai, jobs) from the folder compose mounts read-only.
+# They are kept in the repository, so the UI may not save over or delete them.
+apiVersion: 1
+
+providers:
+  - name: verve
+    orgId: 1
+    folder: Verve
+    folderUid: verve
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

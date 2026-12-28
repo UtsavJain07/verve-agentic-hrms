@@ -149,6 +149,7 @@ from verve.ai.tracing import record_span
 from verve.core.clock import SystemTicker, Ticker
 from verve.core.config import AppProfile, LlmMode, LlmSettings, RecordSource
 from verve.core.redis import RedisConnector
+from verve.metrics import metrics
 
 RERANKER_OFF: Final = "reranker disabled"
 OFFLINE: Final = "network calls are off in the test profile"
@@ -167,6 +168,11 @@ CHAT_TIERS: Final = (Tier.FAST, Tier.STRONG, Tier.GUARD, Tier.SAFETY, Tier.JUDGE
 GROQ: Final = "groq"
 WORKERS_AI: Final = "workers_ai"
 ACCOUNT_PLACEHOLDER: Final = "{account_id}"
+# The metrics' model label of a call no model was chosen for.
+UNCHOSEN_MODEL: Final = "none"
+# A call refused for its provider's rate or quota, as the metrics count it.
+RATE_LIMIT_CLASSES: Final = frozenset({ErrorClass.RATE_LIMITED, ErrorClass.QUOTA_EXHAUSTED})
+MILLIS_PER_SECOND: Final = 1000
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -195,6 +201,8 @@ class GatewayParts:
         daily_budgets: Each person's and everyone's daily tokens; `None` for no such budget.
         reranker_enabled: Whether `rerank` may be called.
         rng: The random generator retries jitter with.
+        pins: The one model each pinned tier calls, with no failover, as a request's own
+            `model` would; `None` pins nothing. A pin never enters a request's digest.
     """
 
     mode: LlmMode
@@ -217,6 +225,7 @@ class GatewayParts:
     daily_budgets: DailyBudgets | None = None
     reranker_enabled: bool = True
     rng: random.Random = field(default_factory=lambda: random.Random(0))  # noqa: S311 - jitter
+    pins: Mapping[Tier, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,6 +279,9 @@ class Gateway:
 
     Args:
         parts: What the gateway is made of.
+
+    Raises:
+        ValueError: If a pin names a model the registry has no chat model for.
     """
 
     def __init__(self, parts: GatewayParts) -> None:
@@ -292,6 +304,9 @@ class Gateway:
             else Recordings.for_mode(parts.cassettes, parts.mode, parts.record_source)
         )
         self._route_cache = RouteCache(parts.ticker, enabled=parts.mode is LlmMode.LIVE)
+        # A pin that names no chat model fails here, not at the first call of its tier.
+        for model_id in (parts.pins or {}).values():
+            self._pinned_model(model_id)
 
     @classmethod
     def fake(  # noqa: PLR0913 - keyword-only: the contract's four, then what tests add
@@ -603,7 +618,8 @@ class Gateway:
 
         Raises:
             PromptError: If the prompt reference does not match the prompt files.
-            ValueError: If the request pins a model the registry does not list.
+            ValueError: If the request, or its tier's pin, names a model the registry does not
+                list.
         """
         started = self._ticker.monotonic()
         rendered = self._parts.prompts.render(request.prompt)
@@ -640,21 +656,29 @@ class Gateway:
     def _chat_models(self, request: LLMRequest) -> tuple[ModelSpec, ...]:
         """Return the models a chat request may go to, in the order they are tried."""
         if request.model is not None:
-            pinned = self._registry.model(request.model)
-            if pinned is None or pinned.operation is not Operation.CHAT:
-                raise ValueError(f"The registry has no chat model {request.model}.")
-            if self._parts.fake_chat:
-                return (FAKE_CHAT_MODEL,)
-            return (pinned,) if pinned.enabled else ()
+            return self._pinned_model(request.model)
+        tier = cast("Tier", request.tier)
+        pins = self._parts.pins
+        if pins is not None and tier in pins:
+            return self._pinned_model(pins[tier])
         if self._parts.fake_chat:
             return (FAKE_CHAT_MODEL,)
-        models = tuple(self._registry.tier_models(cast("Tier", request.tier)))
+        models = tuple(self._registry.tier_models(tier))
         quota = self._dispatcher.quota
         if request.purpose is not Purpose.SPECIALIST or quota is None:
             return models
         # A specialist's tool rounds go to the model with the most room left: the most tokens
         # this minute, then the most requests today; ties keep the tier's order.
         return tuple(sorted(models, key=lambda model: [-left for left in quota.headroom(model)]))
+
+    def _pinned_model(self, model_id: str) -> tuple[ModelSpec, ...]:
+        """Return the one model a pin names, or nothing while it is disabled: no failover."""
+        pinned = self._registry.model(model_id)
+        if pinned is None or pinned.operation is not Operation.CHAT:
+            raise ValueError(f"The registry has no chat model {model_id}.")
+        if self._parts.fake_chat:
+            return (FAKE_CHAT_MODEL,)
+        return (pinned,) if pinned.enabled else ()
 
     async def _chat_call(
         self,
@@ -988,6 +1012,7 @@ class Gateway:
             cost_equivalent_usd=self._chat_cost(response, trace),
         )
         trace_call(call)
+        measure_call(call)
         await self._parts.sink.record(call)
 
     def _served_by(self, response: LLMResponse | None, trace: Trace) -> str | None:
@@ -1050,6 +1075,7 @@ class Gateway:
             ),
         )
         trace_call(record)
+        measure_call(record)
         await self._parts.sink.record(record)
 
     def _vector_provider(self, operation: CallOperation) -> str:
@@ -1086,6 +1112,7 @@ class Gateway:
             requests_left=left[0],
             tokens_left=left[1],
             breaker=breaker,
+            requests_left_today=None if quota is None else quota.requests_left_today(model),
         )
 
     def _since(self, started: float) -> int:
@@ -1114,6 +1141,37 @@ def trace_call(call: CallRecord) -> None:
     attributes |= {key: str(value) for key, value in optional.items() if value is not None}
     error = None if call.error_class is None else call.error_class.value
     record_span("llm.call", duration_ms=call.latency_ms, error_class=error, **attributes)
+
+
+def measure_call(call: CallRecord) -> None:
+    """Count a model call, its tokens and its duration in the metrics from its ledger row.
+
+    Like the span, it only reads the row; with metrics off it does nothing.
+    """
+    metrics().llm_call(
+        model=call.model or UNCHOSEN_MODEL,
+        purpose=call.purpose.value,
+        outcome=call_outcome(call),
+        input_tokens=call.tokens_in,
+        output_tokens=call.tokens_out,
+        seconds=call.latency_ms / MILLIS_PER_SECOND,
+        failover_from=call.failover_from,
+    )
+
+
+def call_outcome(call: CallRecord) -> str:
+    """Return a call's outcome as the metrics count it.
+
+    A failure is `rate_limited` (the provider's rate or quota) or `error`; a success is
+    `replayed` from a recording, `fake` in fake mode, else `ok`.
+    """
+    if call.status is CallStatus.ERROR:
+        return "rate_limited" if call.error_class in RATE_LIMIT_CLASSES else "error"
+    if call.cassette is CassetteUse.HIT:
+        return "replayed"
+    if call.mode is LlmMode.FAKE:
+        return "fake"
+    return "ok"
 
 
 def error_class(error: BaseException, failure: FailureKind | None) -> ErrorClass:
@@ -1173,12 +1231,14 @@ def limits_registry(registry: ModelRegistry) -> ModelRegistry:
     return replace(registry, providers=providers, models=models, tiers=tiers)
 
 
-def gateway_from_settings(
+def gateway_from_settings(  # noqa: PLR0913 - keyword-only, one per injectable part
     settings: LlmSettings,
     *,
     sessions: async_sessionmaker[AsyncSession] | None,
     redis: RedisConnector | None,
     ticker: Ticker | None = None,
+    pins: Mapping[Tier, str] | None = None,
+    sink: UsageSink | None = None,
 ) -> Gateway:
     """Return the gateway of a process, as its settings say.
 
@@ -1189,6 +1249,9 @@ def gateway_from_settings(
             database (the ledger is then kept in memory, and no cache is used).
         redis: Where quotas are shared between processes; `None` keeps them in this process.
         ticker: Real time; the system's when omitted.
+        pins: The one model each pinned tier calls; only evaluation processes pass any.
+        sink: Where every call's usage goes; when omitted, the usage ledger (in memory without
+            a database). Evaluation runs wrap that default to keep their day's request count.
 
     Returns:
         The gateway; close it with `aclose`.
@@ -1201,7 +1264,8 @@ def gateway_from_settings(
     clock = ticker or SystemTicker()
     registry = load_registry()
     mode, source = settings.llm_mode, settings.llm_record_source
-    sink: UsageSink = MemoryUsageSink() if sessions is None else DatabaseUsageSink(sessions)
+    if sink is None:
+        sink = MemoryUsageSink() if sessions is None else DatabaseUsageSink(sessions)
     live = mode is LlmMode.LIVE or (mode in RECORDING_MODES and source is RecordSource.LIVE)
     offline = settings.app_profile is AppProfile.TEST
     routes = _routes(settings, registry, live=live, offline=offline)
@@ -1235,6 +1299,7 @@ def gateway_from_settings(
             embed_model=routes.embed_model,
             rerank_model=routes.rerank_model,
             fake_chat=routes.fake_chat,
+            pins=pins,
         )
     )
 

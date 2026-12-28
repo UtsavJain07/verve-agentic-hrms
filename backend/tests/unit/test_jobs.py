@@ -586,6 +586,55 @@ async def test_without_stalled_jobs_the_database_is_not_asked_the_time() -> None
     assert await retry_stalled(app) == 0
 
 
+async def test_a_test_may_count_jobs_as_stalled_sooner() -> None:
+    asked: list[float] = []
+
+    class Manager:
+        async def get_stalled_jobs(self, seconds_since_heartbeat: float) -> list[str]:
+            asked.append(seconds_since_heartbeat)
+            return []
+
+    app: Any = type("App", (), {"job_manager": Manager()})()
+
+    assert await retry_stalled(app, seconds_since_heartbeat=2) == 0
+    assert asked == [2]
+
+
+class RecordedRuns:
+    """Stands for the metrics: notes each job run it is told of."""
+
+    def __init__(self) -> None:
+        self.runs: list[tuple[str, str]] = []
+        self.seconds: list[float] = []
+
+    def job_run(self, task: str, outcome: str, seconds: float) -> None:
+        self.runs.append((task, outcome))
+        self.seconds.append(seconds)
+
+
+async def test_each_task_run_is_counted_with_its_outcome(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded = RecordedRuns()
+    monkeypatch.setattr(jobs_app, "metrics", lambda: recorded)
+
+    async def works(context: Any, event_id: str) -> None:
+        del context, event_id
+
+    async def fails(context: Any, event_id: str) -> None:
+        del context, event_id
+        raise RuntimeError
+
+    await jobs_app.measured("verve.works")(works)(object(), "1")
+    with pytest.raises(RuntimeError):
+        await jobs_app.measured("verve.fails")(fails)(object(), "1")
+
+    assert recorded.runs == [
+        ("verve.works", jobs_app.JOB_SUCCEEDED),
+        ("verve.fails", jobs_app.JOB_FAILED),
+    ]
+    assert all(seconds >= 0 for seconds in recorded.seconds)
+    assert jobs_app.measured("verve.works")(works).__name__ == "works"
+
+
 async def test_the_relay_waits_for_a_wake_up_a_stop_or_the_sweep() -> None:
     wake, stop = asyncio.Event(), asyncio.Event()
 

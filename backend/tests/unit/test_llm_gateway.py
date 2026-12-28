@@ -680,6 +680,18 @@ async def test_with_the_reranker_off_rerank_is_refused_without_a_call() -> None:
     assert fake.status().reranker_model is None
 
 
+async def test_a_process_can_give_the_sink_every_calls_usage_goes_to() -> None:
+    sink = MemoryUsageSink()
+    fake = gateway_from_settings(
+        Settings(_env_file=None, llm_mode=LlmMode.FAKE), sessions=None, redis=None, sink=sink
+    )
+
+    await fake.rerank("question", ["passage"], call=CALL)
+
+    (row,) = sink.calls
+    assert row.operation is CallOperation.RERANK
+
+
 # The ledger.
 
 

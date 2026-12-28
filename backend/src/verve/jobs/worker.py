@@ -3,8 +3,10 @@
 The worker runs consumer and periodic jobs; procrastinate records its heartbeat every few
 seconds, which the API's readiness check reads. The relay runs beside it in the same event loop.
 Jobs reach the AI models through one gateway, built from the worker's settings, after the
-worker's tracing (`TRACE_DIR`) is configured. On SIGINT or SIGTERM the worker finishes the jobs
-it is running, then the relay stops, the gateway closes, and tracing shuts down last.
+worker's tracing (`TRACE_DIR`) and metrics (`METRICS_ENABLED`, served on `WORKER_METRICS_PORT`)
+are configured. On SIGINT or SIGTERM the worker finishes the jobs it is running, then the relay
+stops, the gateway closes, and tracing and metrics shut down last. Planted regressions
+(`VERVE_PLANTED`, dev and test only) are logged loudly at startup.
 
 Like the API, the worker refuses to start with an invalid payroll rules file, and under a
 database role that bypasses row-level security, for each URL it uses. Unlike the API, it also
@@ -26,11 +28,14 @@ from verve.core.clock import clock_from_settings
 from verve.core.config import WorkerSettings
 from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import ids_from_settings
+from verve.core.infra_faults import announce_infra_faults
 from verve.core.payroll_rules import load_payroll_rules
+from verve.core.planted import configure_planted, reset_planted
 from verve.core.redis import RedisConnector
 from verve.jobs.app import make_job_app
 from verve.jobs.deps import DEPS_KEY, JobDeps
 from verve.jobs.relay import Relay
+from verve.metrics import configure_metrics
 from verve.modules.payroll.rules import RulesBook, RulesError
 from verve.modules.system.service import DATABASE_TIMEOUT_SECONDS, EngineDatabase, RoleFlags
 
@@ -57,6 +62,10 @@ async def run_worker(settings: WorkerSettings) -> None:
     """
     payroll_rules = load_rules(settings)
     await refuse_unsafe_roles(settings)
+    plants = configure_planted(settings.verve_planted)
+    if plants:
+        log.warning("planted_active", plants=sorted(plants))
+    announce_infra_faults(settings.infra_faults)
     clock = clock_from_settings(settings)
     engine = make_engine(settings.database_url.get_secret_value())
     sessions = make_session_factory(
@@ -64,12 +73,20 @@ async def run_worker(settings: WorkerSettings) -> None:
         clock=clock,
         ids=ids_from_settings(settings, clock, "worker"),
         statement_timeout_ms=settings.statement_timeout_ms,
+        db_latency_ms=settings.infra_faults.db_latency_ms,
     )
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
     broker = broker_for(redis_url=redis_url, database_url=settings.direct_url)
-    redis = RedisConnector(redis_url)
+    redis = RedisConnector(redis_url, faults=settings.infra_faults)
     # Before the gateway, so its model calls are traced; `None` without TRACE_DIR.
     tracing = configure_tracing(settings, "verve-worker")
+    # Likewise; `None` while metrics are off.
+    measured = configure_metrics(settings, "verve-worker")
+    if settings.metrics_enabled:
+        # Imported only when on: with metrics off no module under `verve.metrics.` is loaded.
+        from verve.metrics import worker as metrics_worker  # noqa: PLC0415
+
+        metrics_worker.start(settings)
     gateway = gateway_from_settings(settings, sessions=sessions, redis=redis)
     job_app = make_job_app(
         settings.direct_url,
@@ -118,9 +135,12 @@ async def run_worker(settings: WorkerSettings) -> None:
         await redis.aclose()
         await broker.aclose()
         await engine.dispose()
-        # Last, so the spans of everything above are exported.
+        # Last, so the spans and metrics of everything above are kept.
         if tracing is not None:
             tracing.shutdown()
+        if measured is not None:
+            measured.shutdown()
+        reset_planted()
         log.info("worker_stopped")
 
 

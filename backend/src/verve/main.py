@@ -8,7 +8,10 @@ itself not ready, while the database is down. When the database is up, the lifes
 that the API's role cannot bypass row-level security, and refuses to start if it can.
 
 Questions asked of the analytics views run on a third engine, which keeps no pool, with its own
-session factory (unless one was handed to `create_app`).
+session factory (unless one was handed to `create_app`). Model-backed requests (the assistant's
+runs, policy answers, Ask your data's records) take their connections from a second, smaller
+pool (`app.state.ai_sessions`), and hold a place of the AI bulkhead (`app.state.bulkhead`) while
+they are served, so a burst of them cannot starve the rest of the API.
 
 The assistant's runs execute inside the API process. With a database configured, the lifespan
 builds the copilot (unless one was handed to `create_app`), marks the runs a previous process left
@@ -19,7 +22,10 @@ The MCP server's endpoint (`/mcp`) and its metadata are mounted without the API'
 left out of the OpenAPI schema. FastAPI's own telemetry stays off: it would record request
 attributes, query strings included, on whatever tracer provider is global. Verve's tracing
 (`verve.ai.tracing`) is configured by the lifespan before the gateway, never installed as the
-global provider, and shut down last.
+global provider, and shut down last. Metrics (`METRICS_ENABLED`, off by default) are configured
+beside it and shut down after it; only while they are on is `/metrics` served, and only then is
+any module under `verve.metrics.` imported. Planted regressions (`VERVE_PLANTED`, dev and test
+only) are set at startup and logged loudly.
 
 Background jobs run in a separate process, `verve worker`; the API only records events.
 """
@@ -47,13 +53,16 @@ from verve.ai.copilot.router import router as copilot_router
 from verve.ai.guardrails.router import router as guardrail_events_router
 from verve.ai.llm import Gateway, gateway_from_settings
 from verve.ai.llm.router import router as ai_usage_router
+from verve.ai.quality.router import router as quality_router
 from verve.ai.tracing import configure_tracing
 from verve.core.broker import broker_for
+from verve.core.bulkhead import AiBulkhead
 from verve.core.clock import Clock, SystemClock, clock_from_settings
 from verve.core.config import ANALYTICS_STATEMENT_TIMEOUT_MS, Settings
-from verve.core.db import make_engine, make_session_factory
+from verve.core.db import make_ai_engine, make_engine, make_session_factory
 from verve.core.errors import document_problem_responses, register_error_handlers
 from verve.core.ids import IdFactory, ids_from_settings
+from verve.core.infra_faults import announce_infra_faults
 from verve.core.logging import configure_logging
 from verve.core.middleware import (
     DEFAULT_BODY_LIMIT,
@@ -62,12 +71,14 @@ from verve.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from verve.core.payroll_rules import load_payroll_rules
+from verve.core.planted import configure_planted, reset_planted
 from verve.core.ratelimit import LoginLimiter, RateLimiter, limiter_clock
 from verve.core.redis import RedisConnector
 from verve.core.security import PasswordHasher
 from verve.mcp.confirm import McpExecutor
 from verve.mcp.router import MCP_PATH, mcp_router
 from verve.mcp.router import api_router as mcp_api_router
+from verve.metrics import configure_metrics
 from verve.modules.admin.router import router as jobs_admin_router
 from verve.modules.analytics.router import router as analytics_router
 from verve.modules.approvals.router import router as approvals_router
@@ -151,6 +162,7 @@ API_ROUTERS: Final = (
     tokens_router,
     mcp_api_router,
     guardrail_events_router,
+    quality_router,
 )
 # The routes that take a file (multipart), so a larger body; every other route takes 1 MiB. A
 # name counts once a route has it.
@@ -236,6 +248,9 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
     app.state.copilot = copilot
     app.state.injected_analytics_sessions = analytics_sessions
     app.state.analytics_sessions = analytics_sessions
+    app.state.ai_engine = None
+    app.state.ai_sessions = None
+    app.state.bulkhead = AiBulkhead(settings)
     app.state.ids = ids if ids is not None else ids_from_settings(settings, clock, "api")
     # Without JWT_SECRET (allowed in dev and test only) a random key signs this process's tokens.
     app.state.jwt_secret = settings.jwt_secret or SecretStr(
@@ -245,6 +260,7 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
     # The approvals inbox reaches MCP execution through this, without importing the MCP server.
     app.state.mcp = McpExecutor(app.state)
     app.state.tracing = None
+    app.state.metrics = None
     limits_clock = limiter_clock(settings.app_profile, clock)
     app.state.login_limiter = LoginLimiter.for_redis(RedisConnector(None), limits_clock)
     app.state.rate_limiter = RateLimiter.for_redis(RedisConnector(None), limits_clock)
@@ -260,11 +276,27 @@ def create_app(  # noqa: PLR0913 - keyword-only, one per injectable part
     )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hsts_enabled)
+    if settings.metrics_enabled:
+        _serve_metrics(app)
     app.include_router(health_router)
     app.include_router(mcp_router)
     for router in API_ROUTERS:
         app.include_router(router, prefix=API_PREFIX)
     return app
+
+
+def _serve_metrics(app: FastAPI) -> None:
+    """Serve `/metrics`, outside the API's prefix and the OpenAPI schema.
+
+    Called only while metrics are on: with them off, no module under `verve.metrics.` is
+    imported. The metrics middleware is added after the others, so that it runs first.
+    """
+    from verve.metrics.http import MetricsMiddleware  # noqa: PLC0415
+    from verve.metrics.router import router as metrics_router  # noqa: PLC0415
+
+    app.include_router(metrics_router)
+    # Added after the others, so it runs first and times the responses they send too.
+    app.add_middleware(MetricsMiddleware)
 
 
 def upload_limits() -> dict[tuple[str, str], int]:
@@ -309,6 +341,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - eac
     head = head_revision()
     # Likewise for an invalid payroll rules file: payroll never computes with unchecked rules.
     app.state.payroll_rules = load_payroll_rules(settings.payroll_rules_dir)
+    plants = configure_planted(settings.verve_planted)
+    if plants:
+        log.warning("planted_active", plants=sorted(plants))
+    announce_infra_faults(settings.infra_faults)
     engine = (
         make_engine(settings.database_url.get_secret_value()) if settings.database_url else None
     )
@@ -319,6 +355,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - eac
             clock=app.state.clock,
             ids=app.state.ids,
             statement_timeout_ms=settings.statement_timeout_ms,
+            db_latency_ms=settings.infra_faults.db_latency_ms,
         )
         if engine
         else None
@@ -329,9 +366,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - eac
         except Exception:
             await engine.dispose()
             raise
+    ai_engine = _ai_sessions(app, settings)
     analytics_engine = _analytics_sessions(app, settings)
     redis_url = settings.redis_url.get_secret_value() if settings.redis_url else None
-    app.state.redis = RedisConnector(redis_url)
+    app.state.redis = RedisConnector(redis_url, faults=settings.infra_faults)
     limits_clock = limiter_clock(settings.app_profile, app.state.clock)
     app.state.login_limiter = LoginLimiter.for_redis(app.state.redis, limits_clock)
     app.state.rate_limiter = RateLimiter.for_redis(app.state.redis, limits_clock)
@@ -344,6 +382,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - eac
     # Before the gateway, so its model calls are traced; `None` without TRACE_DIR.
     tracing = configure_tracing(settings, "verve-api")
     app.state.tracing = tracing
+    # Likewise; `None` while metrics are off.
+    measured = configure_metrics(settings, "verve-api")
+    app.state.metrics = measured
     injected: Gateway | None = app.state.injected_gateway
     gateway = injected or gateway_from_settings(
         settings, sessions=app.state.sessions, redis=app.state.redis
@@ -387,13 +428,41 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915 - eac
             await gateway.aclose()
         await app.state.broker.aclose()
         await app.state.redis.aclose()
-        if analytics_engine is not None:
-            await analytics_engine.dispose()
-        if engine is not None:
-            await engine.dispose()
-        # Last, so the spans of everything above are exported.
+        await _dispose(analytics_engine, ai_engine, engine)
+        # Last, so the spans and metrics of everything above are kept.
         if tracing is not None:
             tracing.shutdown()
+        if measured is not None:
+            measured.shutdown()
+        reset_planted()
+
+
+async def _dispose(*engines: AsyncEngine | None) -> None:
+    """Close the pools of the engines that were built, in the order given."""
+    for engine in engines:
+        if engine is not None:
+            await engine.dispose()
+
+
+def _ai_sessions(app: FastAPI, settings: Settings) -> AsyncEngine | None:
+    """Set the model-backed requests' session factory; return its engine, if one was built.
+
+    With a database configured, the factory runs on the AI pool (`make_ai_engine`), with the
+    main factory's clock, ids and statement timeout.
+    """
+    if settings.database_url is None:
+        app.state.ai_engine = None
+        app.state.ai_sessions = None
+        return None
+    engine = make_ai_engine(settings.database_url.get_secret_value(), settings)
+    app.state.ai_engine = engine
+    app.state.ai_sessions = make_session_factory(
+        engine,
+        clock=app.state.clock,
+        ids=app.state.ids,
+        statement_timeout_ms=settings.statement_timeout_ms,
+    )
+    return engine
 
 
 def _analytics_sessions(app: FastAPI, settings: Settings) -> AsyncEngine | None:
@@ -423,12 +492,12 @@ def _build_copilot(app: FastAPI, gateway: Gateway) -> runs.Copilot | None:
     An injected copilot is published on `app.state` as it is and left alone.
     """
     injected: runs.Copilot | None = app.state.injected_copilot
-    if injected is not None or app.state.sessions is None:
+    if injected is not None or app.state.ai_sessions is None:
         app.state.copilot = injected
         return None
     copilot = runs.build_copilot(
         app.state.settings,
-        sessions=app.state.sessions,
+        sessions=app.state.ai_sessions,
         gateway=gateway,
         clock=app.state.clock,
         ids=app.state.ids,

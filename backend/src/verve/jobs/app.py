@@ -10,14 +10,17 @@ Two kinds of task run here:
   scheduled for, so a late or repeated run is harmless.
 
 The connection pool starts empty and stays small, and connections never prepare statements, so
-the queue also works through a connection pooler.
+the queue also works through a connection pooler. Every task is `measured`: each run is counted
+in the metrics with its outcome and duration (a no-op while metrics are off).
 """
 
+import functools
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
+from typing import Any, Final
 
 import procrastinate
 import structlog
@@ -26,6 +29,7 @@ from procrastinate import JobContext, PsycopgConnector, RetryStrategy
 from verve.core.db import libpq_url
 from verve.jobs import consumers, schedules
 from verve.jobs.deps import JobDeps, deps_of, scheduled_time
+from verve.metrics import metrics
 from verve.modules.events.service import Consumer
 from verve.modules.knowledge import ingest
 from verve.modules.payroll import compute
@@ -57,10 +61,14 @@ RETRY_STALLED_CRON: Final = "*/5 * * * *"
 # A job is stalled when its worker has not sent a heartbeat for this long (it sends one every
 # 10 seconds while it runs).
 STALLED_AFTER_SECONDS: Final = 60
+# A job run's outcome, as the metrics count it.
+JOB_SUCCEEDED: Final = "succeeded"
+JOB_FAILED: Final = "failed"
 
 log = structlog.get_logger(__name__)
 
 type ScheduledRun = Callable[[JobDeps, datetime], Awaitable[object]]
+type TaskRun = Callable[..., Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,33 +145,56 @@ def make_job_app(url: str, *, max_size: int, scheduled: bool = True) -> procrast
 
 
 def register_tasks(app: procrastinate.App) -> None:
-    """Register the consumers and the periodic jobs' tasks on `app`."""
-    app.task(name=NOTIFY_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
-        notify_task
+    """Register the consumers and the periodic jobs' tasks on `app`, each one `measured`."""
+    consumers_run: tuple[tuple[str, TaskRun], ...] = (
+        (NOTIFY_TASK, notify_task),
+        (EMAIL_TASK, email_task),
+        (PAYROLL_COMPUTE_TASK, payroll_compute_task),
+        (RESUME_EXTRACT_TASK, resume_extract_task),
+        (KNOWLEDGE_INGEST_TASK, knowledge_ingest_task),
+        (SCREEN_TASK, screen_task),
+        (FAIRNESS_AUDIT_TASK, fairness_audit_task),
     )
-    app.task(name=EMAIL_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
-        email_task
-    )
-    app.task(
-        name=PAYROLL_COMPUTE_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY
-    )(payroll_compute_task)
-    app.task(name=RESUME_EXTRACT_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
-        resume_extract_task
-    )
-    app.task(
-        name=KNOWLEDGE_INGEST_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY
-    )(knowledge_ingest_task)
-    app.task(name=SCREEN_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
-        screen_task
-    )
-    app.task(name=FAIRNESS_AUDIT_TASK, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
-        fairness_audit_task
-    )
+    for name, run in consumers_run:
+        app.task(name=name, queue=EVENTS_QUEUE, pass_context=True, retry=CONSUMER_RETRY)(
+            measured(name)(run)
+        )
     for schedule in SCHEDULES:
         app.task(name=schedule.name, queue=SCHEDULE_QUEUE, pass_context=True, retry=SCHEDULE_RETRY)(
-            periodic_task(schedule.run)
+            measured(schedule.name)(periodic_task(schedule.run))
         )
-    app.task(name=RETRY_STALLED_TASK, queue=SCHEDULE_QUEUE, pass_context=True)(retry_stalled_task)
+    app.task(name=RETRY_STALLED_TASK, queue=SCHEDULE_QUEUE, pass_context=True)(
+        measured(RETRY_STALLED_TASK)(retry_stalled_task)
+    )
+
+
+def measured(task: str) -> Callable[[TaskRun], TaskRun]:
+    """Return a decorator that counts each run of a task in the metrics.
+
+    Each run records `metrics().job_run(task, outcome, seconds)`: `succeeded` when it returns,
+    `failed` when it raises (the exception still propagates, so the queue's retries apply).
+
+    Args:
+        task: The task's name.
+
+    Returns:
+        The decorator.
+    """
+
+    def decorate(run: TaskRun) -> TaskRun:
+        @functools.wraps(run)
+        async def measured_run(*args: Any, **kwargs: Any) -> None:
+            started = time.perf_counter()
+            outcome = JOB_FAILED
+            try:
+                await run(*args, **kwargs)
+                outcome = JOB_SUCCEEDED
+            finally:
+                metrics().job_run(task, outcome, time.perf_counter() - started)
+
+        return measured_run
+
+    return decorate
 
 
 def schedule_tasks(app: procrastinate.App) -> None:
@@ -234,18 +265,25 @@ async def retry_stalled_task(context: JobContext, timestamp: int) -> None:  # no
         log.warning("stalled_jobs_retried", count=retried)
 
 
-async def retry_stalled(app: procrastinate.App) -> int:
+async def retry_stalled(
+    app: procrastinate.App, *, seconds_since_heartbeat: float = STALLED_AFTER_SECONDS
+) -> int:
     """Retry the jobs stuck in `doing` on workers that stopped sending heartbeats.
 
     Each job is due again at the database's present time, not this process's: a retry stamped
     with a clock running ahead of the database's would wait in the queue until the database
     caught up (a container's clock can lag its host's by seconds).
 
+    Args:
+        app: The job queue's app.
+        seconds_since_heartbeat: How long a worker may go without a heartbeat before its jobs
+            count as stalled; a minute unless a test asks for less.
+
     Returns:
         How many jobs were put back in the queue.
     """
     stalled = list(
-        await app.job_manager.get_stalled_jobs(seconds_since_heartbeat=STALLED_AFTER_SECONDS)
+        await app.job_manager.get_stalled_jobs(seconds_since_heartbeat=seconds_since_heartbeat)
     )
     if not stalled:
         return 0

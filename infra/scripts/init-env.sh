@@ -40,6 +40,7 @@ if [ -e "$target" ]; then
   add_missing JWT_SECRET "$(new_key)"
   add_missing BFF_SHARED_SECRET "$(new_key)"
   add_missing SESSION_SECRET "$(new_key)"
+  add_missing GRAFANA_ADMIN_PASSWORD "$(new_secret)"
   if [ -n "$added" ]; then
     echo "Added to $target:$added (existing values unchanged)."
   else
@@ -59,6 +60,7 @@ app_password="$(new_secret)"
 
 # The file holds secrets, so only the current user may read it.
 umask 077
+# The text below is expanded by the shell (for the secrets), so a backtick in it would run a command.
 cat > "$target" <<EOF
 # Local settings created by infra/scripts/init-env.sh. Never commit this file.
 # Every variable is documented in .env.example.
@@ -78,6 +80,8 @@ API_BASE_URL=http://localhost:$api_port
 JWT_SECRET=$(new_key)
 BFF_SHARED_SECRET=$(new_key)
 SESSION_SECRET=$(new_key)
+# Grafana's admin password, for make obs (Grafana at http://localhost:3001, user admin).
+GRAFANA_ADMIN_PASSWORD=$(new_secret)
 # The assistant's limits, with their defaults (see .env.example).
 # AGENT_MAX_ACTIVE_RUNS=2
 # AGENT_ACTIVE_SECONDS=90
@@ -94,6 +98,14 @@ SESSION_SECRET=$(new_key)
 # MCP_ALLOWED_ORIGINS=
 # Where the API and the worker write their spans; the local stack sets a folder in its containers.
 # TRACE_DIR=
+# Export to Langfuse, off until all four are set (see .env.example).
+# LANGFUSE_PUBLIC_KEY=
+# LANGFUSE_SECRET_KEY=
+# LANGFUSE_BASE_URL=https://cloud.langfuse.com
+# LANGFUSE_PROJECT_ID=
+# Metrics, off by default; make obs switches them on for its own run.
+# METRICS_ENABLED=false
+# METRICS_TOKEN=
 # Tracing (LANGSMITH_TRACING, LANGCHAIN_TRACING_V2) must stay unset: the API refuses to start.
 EOF
 echo "Created $target with new local secrets (compose project: $project)."

@@ -29,6 +29,7 @@ from verve.ai.guardrails.verdicts import GuardAction, GuardCheck
 from verve.core.db import rows_changed, session_clock
 from verve.core.models import Base, TextEnum
 from verve.core.pagination import decode_cursor, key_text, key_uuid, page_of
+from verve.metrics import metrics
 
 EVENTS_KEPT: Final = timedelta(days=90)
 SCORE_PLACES: Final = Decimal("0.0001")
@@ -116,6 +117,7 @@ async def record_guardrail_event(
             request_id=_request_id(event.request_id),
         )
     )
+    metrics().guardrail_event(event.check.value, event.action.value)
     log.info(
         "guardrail_event",
         channel=event.channel.value,

@@ -1,0 +1,17 @@
+# The one data source Verve's dashboards read: the profile's Prometheus on the compose network.
+# The dashboards name it by its uid, so the uid stays fixed.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: verve-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      # The scrape interval, so $__rate_interval never spans fewer than four scrapes.
+      timeInterval: 15s
+      httpMethod: POST
+      prometheusType: Prometheus
