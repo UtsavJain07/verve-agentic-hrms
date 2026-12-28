@@ -25,5 +25,6 @@ and a later decision supersedes a record rather than rewriting it.
 | [017](017-text-to-sql-read-only-views.md) | Text-to-SQL runs as a read-only role over security-barrier views, behind an allowlist | accepted |
 | [018](018-screening-scores-verified-evidence.md) | AI screening scores only verified evidence, ranks and never rejects; the fairness audit is a floor, not proof | accepted |
 | [019](019-guardrails-tracing-red-team.md) | Guardrails that log decisions not text, tracing that redacts at two points, and a red team with canaries | accepted |
+| [020](020-evaluation-gates-judge-telemetry.md) | Evaluation gates that replay, a judge quoted only once calibrated, and telemetry that exports no text | accepted |
 
 Numbers are reserved for decisions recorded in later releases, so the gaps are intentional.

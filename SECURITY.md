@@ -246,17 +246,37 @@ These controls exist today, and this list grows with each release.
   transaction as the work it judged: the check, the action, its source and the ids involved,
   never the message, argument or sentence. Only HR and admins list them, and they are kept 90
   days.
-- **No tracing service.** A run's trace is its own events and checkpoints, in Verve's database,
-  shown in the Run Inspector; nothing about a run leaves the stack except the model calls through
-  the gateway. With `TRACE_DIR` set, Verve also writes spans to JSON-lines files on its own
-  machine. A span keeps only allowlisted keys (ids, enum values, counts and durations), first at
-  the call and again at export, where its strings are masked as log lines are. Verve's tracer
+- **Traces stay on the machine unless you send them, and never carry text** (ADR 020). A run's
+  trace is its own events and checkpoints, in Verve's database, shown in the Run Inspector; by
+  default nothing about a run leaves the stack except the model calls through the gateway. With
+  `TRACE_DIR` set, Verve also writes spans to JSON-lines files on its own machine. A span keeps
+  only allowlisted keys (ids, enum values, counts and durations), first at the call and again at
+  export, where its strings are masked as log lines are. Export to Langfuse is off unless all four
+  `LANGFUSE_*` settings are set (some but not all stops the start, naming the missing one, never a
+  value). It sends only the AI, graph, tool and MCP spans of traces a run or an MCP request opens,
+  and an MCP request only once its token is verified, so anonymous traffic cannot use up the daily
+  cap; the request id stays in the local files. It sends them after the same redaction, with
+  Langfuse's fields (model, token counts, observation type, session, environment, release) taken
+  from allowlisted keys only: never a prompt, an answer, an
+  argument or a result. A daily cap bounds what is sent, evaluation processes refuse to start
+  with any `LANGFUSE_*` setting, and load tests switch export off. Verve's tracer
   provider is never the global one, so no library adds spans of its own. The API, the worker and
   the command line refuse to start when `LANGSMITH_TRACING` or `LANGCHAIN_TRACING_V2` (or their
   older spellings) is switched on, and a test checks that a run on the fake provider opens no
   connection except to the database. The graph's checkpoints have no row-level
   security of their own: only the checkpoint store opens their tables, and a run's checkpoints are
   read only after row-level security has shown the run to the reader.
+- **Metrics are off by default and say nothing about people.** With `METRICS_ENABLED`, the API
+  serves `/metrics` and the worker a port of its own, on 127.0.0.1 unless `WORKER_METRICS_HOST`
+  says otherwise; in `demo` and `prod` both need `METRICS_TOKEN` and answer 401 without it, and
+  the start is refused if the token is missing or shorter than 32 characters. Labels are route
+  templates and fixed values (the standard methods, status classes, models, outcomes), never an
+  id, a name or a path or method a client chose. Prometheus and Grafana (`make obs`) listen on
+  127.0.0.1 only, Grafana with anonymous access off and an admin password `make env` generates.
+- **AI load cannot lock out HR work.** Copilot runs, policy answers, Ask your data and
+  model-backed MCP tools use a database pool of their own and a limit on concurrent model-backed
+  requests; past it a request gets 503 `ai-busy` with `Retry-After` (over MCP, a JSON-RPC
+  rate-limited error), and leave, attendance and people requests keep their own connections.
 - **Conversations stay with the asker.** Only the asker lists, continues or deletes their
   conversations with Vera. Admins can open any run in the Run Inspector, with pay details masked,
   but never decide, resume or delete one; HR sees no one else's runs, and HR's and admins'
@@ -321,4 +341,21 @@ These controls exist today, and this list grows with each release.
   one, the API counts every sign-in against the web app's own address, so the limits only get
   stricter.
 - **Supply chain.** Locked dependencies (`uv.lock`, `pnpm-lock.yaml`), GitHub Actions pinned to
-  commit hashes, least-privilege workflow permissions, and non-root container images.
+  commit hashes, CI's service images and the local tools' images pinned by digest,
+  least-privilege workflow permissions, and non-root container images. The `security` workflow
+  runs on every pull request, every push to `main` and weekly: gitleaks over the commits (a pull
+  request's under its base branch's rules, so it cannot allow its own findings), Trivy
+  over the files (dependencies, secrets and configuration) and over both images, pip-audit and
+  pnpm audit over the locked dependencies, and zizmor over the workflows. A Trivy finding is
+  accepted only in `.trivyignore`, with a reason and an end date, after which the check fails
+  again. The weekly check that the configured models are still offered holds the provider key
+  only in the step that fetches the list, and compares it with the locked dependencies.
+- **Tools that run only locally.** Grafana (`make obs`) and k6 (`make load`) are licensed under
+  the AGPL. They run unmodified, from their publishers' images, on the developer's own machine,
+  bound to `127.0.0.1` or the stack's own network, and are never part of Verve's images, releases
+  or demo, or offered to anyone over a network. The dashboards, provisioning files and load
+  scripts Verve ships are its own work, which those programs read as input. The tokens a load
+  test uses come from `verve load tokens`, which works only in the `dev` and `test` profiles:
+  sign-in tokens that last 15 minutes and `hr.read` personal access tokens named `load-<n>`,
+  written to a file only its owner can read when it names one; `make load` revokes them and
+  deletes the file when the run ends, whatever its result.

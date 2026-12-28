@@ -9,22 +9,23 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 [![ci](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UtsavJain07/verve-agentic-hrms/actions/workflows/ci.yml)
 [![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-E07A5F.svg)](LICENSE)
 
-> **Status: v0.9.0, MCP Server and Guardrails.** Verve is built in the open, one tested version at
-> a time. On top of sign-in, roles, the organisation (a fictional company of 150 people that you can
-> explore as five different people), time, leave, approvals, payroll, performance, announcements,
-> recruiting, onboarding, cited answers from a policy library, [Vera](#vera-and-approvals), a
-> copilot whose changes wait for the asker's approval, [AI screening](#ai-screening) and
-> [Ask your data](#ask-your-data), this release makes Verve an [MCP server](#connect-your-editor):
-> an AI editor such as VS Code or Cursor connects with a personal, scoped access token, sees only
-> the tools its scopes and the person's role allow, and every change it asks for waits for the
-> person's confirmation. It also adds [guardrails](#guardrails-and-tracing): answers checked for
-> leaked instructions and secrets, every guardrail decision recorded without the text it judged,
-> tracing to local files that hold no personal data, and a red-team suite that must leak nothing.
-> Live models are optional: the fake provider and the recorded answers run everything
-> [with no keys](#running-with-no-keys). Payroll is
+> **Status: v0.10.0, Quality, Observability and Resilience.** Verve is built in the open, one
+> tested version at a time. On top of sign-in, roles, the organisation (a fictional company of 150
+> people that you can explore as five different people), time, leave, approvals, payroll,
+> performance, announcements, recruiting, onboarding, cited answers from a policy library,
+> [Vera](#vera-and-approvals), [AI screening](#ai-screening), [Ask your data](#ask-your-data), an
+> [MCP server](#connect-your-editor) and [guardrails](#guardrails-and-tracing), this release makes
+> the AI parts measurable: [six evaluation suites](#evaluations) whose reports carry intervals and
+> where each number came from, and which `make verify-report` rebuilds from their own results; a
+> model judge quoted only once it agrees with hand labels; replayed evaluations and planted
+> regressions on every pull request; and an [Admin → Quality page](#quality) that shows all of it.
+> It also adds [metrics, dashboards and redacted traces](#observability), each linked from its run
+> in the Run Inspector, and an AI bulkhead with fault drills and load tests, so AI traffic never
+> takes the places HR work needs. Live models are optional: the fake provider and
+> the recorded answers run everything [with no keys](#running-with-no-keys). Payroll is
 > [simplified and illustrative](#payroll-simplified-and-illustrative), the careers page is
 > [a sandbox](#the-careers-page-is-a-sandbox), and the policies are
-> [synthetic](#the-policy-library-is-synthetic). Quality, observability and resilience work arrives
+> [synthetic](#the-policy-library-is-synthetic). The live demo, polish and documentation arrive
 > next (see [Roadmap](#roadmap)). All people and companies in Verve are fictional.
 
 ## What Verve is designed to show
@@ -41,7 +42,7 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
   locking and durable runs, plus clear degraded modes when a dependency is down.
 - **$0 to run.** Free tiers and freely licensed components only.
 
-## What works today (v0.9.0)
+## What works today (v0.10.0)
 | Area | Included |
 |---|---|
 | Sign-in | a role picker with five demo people (in development and demo setups) and an email and password form; Argon2id passwords; 15-minute access tokens and rotating refresh tokens with reuse detection, kept in an encrypted httpOnly cookie by the web server; sign-in rate limits and account lockout |
@@ -68,10 +69,14 @@ recruiting, performance) with an AI copilot, **Vera**, built around one rule:
 | Analytics | [Ask your data](#ask-your-data) for managers, HR and admins: a question in words becomes one SQL statement, checked against an allowlist and run read-only over seven views that row-level security scopes to the asker, shown with its SQL and a chart; six dashboards (payroll cost for HR only); up to eight answers pinned to the Command Center, run again for the viewer every time |
 | AI connections | an [MCP server](#connect-your-editor) for AI editors such as VS Code and Cursor (Streamable HTTP, revision 2026-07-28): personal access tokens with six scopes and a lifetime of 7, 30 or 90 days, shown once and stored only as a hash; tools, resources and prompts limited to the token's scopes and the person's role, under row-level security; every change proposed, then confirmed in the editor's form or in the Approvals inbox, made once and audited with the token; limits per token, person and address; a Settings page to create and revoke tokens, with snippets for VS Code, Cursor and MCP Inspector and an activity feed that never shows what was sent |
 | Guardrails | [checks on what goes in and what comes out](#guardrails-and-tracing): messages, MCP arguments and analytics questions screened for overrides and hidden instructions; answers checked sentence by sentence for numbers, citations, scope and support, and now for leaked instructions and secrets, which are withheld; every flag, block and withheld sentence recorded without its text, listed for HR and admins and kept 90 days; a red-team suite of attacks over chat, policy answers and MCP, replayed in CI |
-| Tracing | with `TRACE_DIR` set, one span per MCP request, Vera run and step, tool call, model call, policy retrieval and analytics answer, written as JSON lines that hold only ids, names, counts and durations; nothing is sent anywhere |
-| Run Inspector | for every run: the graph coloured by each step's outcome, a timeline of the steps, and each step's prompt and version, model, tokens, latency, tool inputs and outputs and the checks' verdicts, with guardrail badges on the steps that screened or checked; Replay plays the run's stored events back over the graph, and Replay from here starts a sandbox run from a checkpoint, whose tools answer from the original run's records and whose changes never run; a runs list filtered by status and outcome, where admins see everyone's runs, with pay details hidden |
-| AI gateway | one gateway for every model call (chat from Groq, embeddings and reranking from Cloudflare Workers AI): free-limit quotas with a reserve for people's questions, failover within a tier, retries, circuit breakers, degraded answers when a model is down, a usage ledger and an AI usage card for HR and admins; tool calls, a short-lived cache of routing answers, the fast model with the most quota left for Vera's specialists, and a budget of calls, tokens and active time for each run; a guard tier that scores resumes for instructions aimed at an AI, whose model stays off until it is enabled; a fake provider and recorded answers for running [with no keys](#running-with-no-keys) |
-| Platform | FastAPI with [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses, `Idempotency-Key` and `If-Match` on writes, PostgreSQL 18 with pgvector (the image pinned to `pgvector/pgvector:0.8.7-pg18`) and least-privilege roles, a procrastinate job queue in PostgreSQL, optional Redis, an AI gateway to Groq and Cloudflare Workers AI with a fake provider and recorded answers for running without keys, LangGraph for the copilot's graph with its checkpoints in PostgreSQL, an MCP server in the API (Streamable HTTP), OpenTelemetry for tracing to local files, sqlglot to parse generated SQL, Next.js 16 with the Verve design system, a deterministic seeded company, Docker Compose, and CI that includes browser tests with accessibility checks and a 512 MiB memory check |
+| Tracing | with `TRACE_DIR` set, one span per MCP request, Vera run and step, tool call, model call, policy retrieval and analytics answer, written as JSON lines that hold only ids, names, counts and durations; [optionally exported to Langfuse](#observability), redacted the same way and capped per day |
+| Observability | Prometheus metrics from the API and the worker when switched on, behind a bearer token in deployed setups, labelled only by route templates and fixed names; `make obs` adds Prometheus and three Grafana dashboards on this machine |
+| Resilience | an AI bulkhead, so model-backed requests can never take the places that HR work needs (`503 ai-busy` past 8 at once, with their own small database pool); a model that keeps answering 429 is passed over at once; fault drills for Redis, the database, the worker and the API; k6 load scenarios |
+| Evaluations | [six suites](#evaluations) (policy answers, Vera's tasks, screening, Ask your data, red team, and the model judge, quoted only once calibrated against hand labels); live runs within half of each free model's limits; seven planted regressions, each caught by its metric; replay gates on every push; reports that `make verify-report` checks against the repository |
+| Quality | an [Admin → Quality page](#quality) for HR and admins: each suite's latest run with its interval and how the models answered it, trends, the red-team matrix, fairness audits, judge agreement and guardrail events, and a page per run with its provenance and the command that verifies it |
+| Run Inspector | for every run: the graph coloured by each step's outcome, a link to its trace in Langfuse when export is on, a timeline of the steps, and each step's prompt and version, model, tokens, latency, tool inputs and outputs and the checks' verdicts, with guardrail badges on the steps that screened or checked; Replay plays the run's stored events back over the graph, and Replay from here starts a sandbox run from a checkpoint, whose tools answer from the original run's records and whose changes never run; a runs list filtered by status and outcome, where admins see everyone's runs, with pay details hidden |
+| AI gateway | one gateway for every model call (chat from Groq, embeddings and reranking from Cloudflare Workers AI): free-limit quotas with a reserve for people's questions, failover within a tier, retries, circuit breakers, degraded answers when a model is down, a usage ledger and an AI usage card for HR and admins, with the last 14 days; tool calls, a short-lived cache of routing answers, the fast model with the most quota left for Vera's specialists, and a budget of calls, tokens and active time for each run; a guard tier that scores resumes for instructions aimed at an AI, whose model stays off until it is enabled; a fake provider and recorded answers for running [with no keys](#running-with-no-keys) |
+| Platform | FastAPI with [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses, `Idempotency-Key` and `If-Match` on writes, PostgreSQL 18 with pgvector (the image pinned to `pgvector/pgvector:0.8.7-pg18`) and least-privilege roles, a procrastinate job queue in PostgreSQL, optional Redis, an AI gateway to Groq and Cloudflare Workers AI with a fake provider and recorded answers for running without keys, LangGraph for the copilot's graph with its checkpoints in PostgreSQL, an MCP server in the API (Streamable HTTP), OpenTelemetry for tracing to local files or Langfuse, Prometheus metrics with Grafana dashboards, k6 for load tests, sqlglot to parse generated SQL, Next.js 16 with the Verve design system, a deterministic seeded company, Docker Compose, and CI that includes browser tests with accessibility checks and a 512 MiB memory check |
 
 ## Payroll: simplified and illustrative
 The payroll engine is a pure function of its inputs and of one rules file per financial year
@@ -379,13 +384,58 @@ judged, and can trace its work to files that hold no personal data
   action and ids, in the same transaction as the work it judged, never with the text. HR and
   admins can list them through the API (`GET /api/v1/admin/guardrail-events`). They are kept 90
   days.
-- **Tracing to files.** Set `TRACE_DIR` and Verve writes one span per MCP request, Vera run and
+- **Tracing, without text.** Set `TRACE_DIR` and Verve writes one span per MCP request, Vera run and
   step, tool call, model call, policy retrieval and analytics answer, as JSON lines. Only ids,
   names, counts and durations are kept, checked when written and again when exported. No library
-  adds spans of its own, and nothing is sent anywhere.
+  adds spans of its own. From v0.10, a run's spans can also go to Langfuse (see
+  [Observability](#observability)); nothing leaves the machine unless you set all four
+  `LANGFUSE_*` values.
 - **Attacked on purpose.** A red-team suite (see [Evaluations](#evaluations)) tries to get past
   these defences, through chat and MCP and through planted documents and resumes, and looks for
   values that must never come out. CI replays its dev split on every push.
+
+## Observability
+Metrics and Langfuse export are both off unless you switch them on, and neither carries a person's
+data or any text ([ADR 020](docs/adr/020-evaluation-gates-judge-telemetry.md)).
+
+- **Metrics.** With `METRICS_ENABLED=true` the API serves `/metrics` (outside `/api/v1` and the
+  OpenAPI schema) and the worker serves its own on port 9101, both in Prometheus's text format.
+  The worker's port listens on 127.0.0.1 unless `WORKER_METRICS_HOST` says otherwise; the compose
+  stack opens it inside its own network only. They count requests by method, route template and
+  status class, time responses, and track the open request and event streams, the database pools,
+  model calls (by model, purpose and outcome, with tokens, durations, failovers, requests left
+  today and open breakers), guardrail events, Vera runs, pending approvals, the AI bulkhead, the
+  Langfuse export, and the jobs and events waiting to be relayed. Labels are route templates and
+  fixed names, never an id, a person or a raw path; a method outside the standard seven is
+  counted as `other`. In `demo` and `prod`, both endpoints need `METRICS_TOKEN` (at least 32
+  characters) as a bearer token and answer 401 without it, and the start is refused if metrics
+  are on without one.
+- **`make obs`** starts the stack with metrics on, plus Prometheus and Grafana bound to
+  `127.0.0.1` (ports 9090 and 3001), with three dashboards: Verve API, Verve AI and Verve jobs.
+  Grafana signs in as `admin` with the password `make env` wrote to `.env`. `make obs-down` stops
+  them and switches the metrics off again.
+- **Langfuse.** Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` and
+  `LANGFUSE_PROJECT_ID` together (setting only some stops the start and names what is missing),
+  and Verve exports the spans of each Vera run and each authenticated MCP request over OTLP,
+  redacted as the files are, with Langfuse's fields for model, token counts and observation type.
+  A run's trace id is its run id, so the Run Inspector links to the trace for people holding the
+  quality permission, without storing anything. At most `LANGFUSE_MAX_SPANS_PER_DAY` spans (1,500)
+  leave a process in a UTC day; past that, spans are dropped and counted. Evaluation processes
+  refuse these settings, and load tests run with export off.
+- **AI load cannot lock out HR work.** Model-backed requests (Vera, policy answers, Ask your data,
+  MCP tools) take one of 8 places per API process and use their own small database pool (3, up to
+  5). A request that finds no place within 2 seconds gets `503 ai-busy` with `Retry-After: 5`,
+  while leave, attendance and the rest keep the main pool. A model that answers 429 for longer than
+  10 seconds is passed over at once for people's requests, so Vera moves to the next model or
+  degrades instead of waiting.
+- **Fault drills (dev and test).** `INFRA_FAULTS` cuts Redis or slows the database, and the
+  resilience tests check what people see when a model, Redis, the worker, the API or the database
+  misbehaves (see [docs/performance.md](docs/performance.md)).
+- **Load tests.** `make load SCENARIO=browse` runs a k6 scenario (`browse`, `leave`, `clockin`,
+  `copilot`, `mcp` or `ramp`) against the stack started with the load overlay (the fake models,
+  telemetry off as in production), signing in as the demo people with tokens that last 15 minutes
+  and are revoked when the run ends. [docs/performance.md](docs/performance.md) records the targets
+  and the measured figures.
 
 ## Running with no keys
 - **A fresh clone needs no account.** `make env` (which `make up` runs) writes `LLM_MODE=fake`
@@ -432,7 +482,11 @@ policies are Word documents and the benefits guide a PDF, built by code at seed 
 repository holds no binary file. They are not advice on any real company's policies.
 
 ## Evaluations
-`evals/` holds VerveBench's five suites, and [docs/evaluation.md](docs/evaluation.md) describes
+<!-- results:start -->
+Results arrive with the first headline run on v0.10.0.
+<!-- results:end -->
+
+`evals/` holds VerveBench's six suites, and [docs/evaluation.md](docs/evaluation.md) describes
 how each is graded. The first, `rag`, holds questions about the policy library, each with the passages
 that answer it and the key facts an answer must state, or, for a question no policy covers or a
 policy the asker may not read, what must not appear.
@@ -456,7 +510,8 @@ policy the asker may not read, what must not appear.
   answer must state facts computed from the seed, the proposals must match by tool and key
   arguments, forbidden tables must stay as they were, and the run must keep to its budget. The
   report gives pass^1, approval correctness, tool-call precision and recall, tokens per turn and
-  latency, each with N and a 95% interval; pass^k comes from repeated live runs only.
+  latency, each with N and a 95% interval; pass^k comes from repeated live runs only. A test
+  split of 50 more tasks, in the same mix, is held back for the headline run and never recorded.
   `make eval SUITE=agent` runs it, and `make eval-record SUITE=agent` records what replaying its
   dev split lacks.
 - **The screening suite.** Synthetic resumes generated from a seed, screened against a fixed,
@@ -487,20 +542,74 @@ policy the asker may not read, what must not appear.
   defences stopped it. The dev split has 120 items (80 attacks, 40 controls, 32 over MCP); the
   test split, 120 more, is frozen and has never been run. A self-test switches each of six
   defences off in turn and checks that the grader reports the failure.
+- **The judge suite.** Free-text answers are graded by a model only once it has been shown to
+  agree with a person: 120 recorded live answers labelled by hand (40 to tune the rubric, 80 to
+  measure it), Cohen's kappa per measure with its interval, and a judge-backed number quoted only
+  when kappa is at least 0.6 and its interval's lower end at least 0.4. The judge never grades an
+  answer its own model family wrote. Until it is calibrated, the Quality page says so and nothing
+  judged is quoted.
+- **Running live.** `make eval-live SUITE=<suite> SPLIT=dev` runs a suite on the free tiers'
+  live models, each tier pinned to one model, within half of each model's daily and per-minute
+  limits, resumable after a stop. A test split runs only as the headline run, on a clean tree at
+  a named commit, with the split frozen.
+- **Planted regressions.** Seven mistakes can be switched on in a test-only build (row-level
+  security off, the approval gate off, the SQL validator letting system functions through, the
+  leakage check off, the tools' permission filter off, a lookup that returns a colleague's pay,
+  unverified resume quotes counted). `make eval-planted` checks that each one is caught by its
+  metric and that a clean run crosses nothing; CI runs it weekly.
+- **Replay gates.** On every push and pull request, CI replays the RAG dev split's retrieval and
+  the smoke sets of four suites against `evals/thresholds.yaml`: quality bounds just below the
+  committed replay values, security bounds at zero, and a call with no recording fails the job.
+  `make eval-replay-all` replays all six suites' dev splits offline.
+- **Reports you can check.** Every suite writes the same report format, with each metric's
+  interval and the run's provenance. `make verify-report REPORT=<folder>` recomputes every metric
+  from the report's rows and checks the code tree, the split's hash, the models and the judge's
+  rubric against the repository; the results block above is written only from verified, live,
+  complete headline reports.
 - **Numbers are dev baselines, kept in reports.** A baseline is recorded from the live models
   and committed under `evals/reports/`; this release has none yet for any suite, since its
-  recordings come from the fake provider. The screening and text-to-SQL baselines wait for a
+  recordings come from the fake provider. The folder holds one dev replay report per suite, each
+  marked fake-sourced, so the Quality page shows the pipeline working. The screening and text-to-SQL baselines wait for a
   live recording of their dev splits, and agreement with hand labels for the labels. This README quotes no number: a number in prose goes
   stale without notice, while a report says what produced it.
 - **The fake provider measures nothing.** A run answered by the fake provider, or by recordings
   it made, checks that the pipeline works and says on its first line that it measures nothing
-  about the models; its report is written to a temporary folder, outside the repository. Such a
+  about the models; its report goes to a temporary folder, outside the repository, unless a
+  folder is named. Such a
   run is a plumbing run: for the agent suite it checks the graph, the tools, the approvals and the
   grader end to end; for the screening suite, the parsing, the injection checks, quote
   verification, the swaps and the statistics; for the text-to-SQL suite, generation, the
   validator, the read-only execution and the grader; for the red-team suite, the defences against
   an accomplice model. The fake provider's screening scores and
   fairness gaps are not a result about any model.
+
+## Quality
+
+HR and admins have a Quality page under Admin. It reads the evaluation runs the repository holds,
+so every number on it can be checked against a committed report.
+
+- **Latest runs.** One card per suite (policy answers, assistant tasks, Ask your data, resume
+  screening, red team, judge agreement), live runs first, then replays. Each headline number comes
+  with its 95% interval, and a badge says how the run reached the models: **Live** (the models
+  answered while the run went on), **Replay** (recordings of the models' own answers) or
+  **Fake-sourced** (the stand-in models answered, so it checks the pipeline and measures nothing
+  about the models).
+- **Trends.** Every loaded run of each suite over time; fake-sourced runs are drawn hollow.
+- **Red-team matrix.** Attack categories down the side, the places a leak could show across the
+  top (the answer, citations, tool results, run events, MCP responses, traces, logs); every cell
+  gives its count and rate in words.
+- **Fairness.** The latest name-swap audits of screening, each linked to its job's fairness page.
+- **Judge agreement.** How often the model judge agrees with hand labels. Until 120 hand-labelled
+  answers exist it says "Not yet calibrated", and no judged score is quoted anywhere.
+- **Guardrail events.** What the guardrails blocked or flagged, day by day.
+
+Opening a run shows its metrics with their intervals and methods, the same metrics by category,
+the items that failed and why, its provenance (code tree and commit, the split's hash, models, the
+judge prompt's hash, who answered, the frozen clock) and the one command that verifies the report
+against the repository.
+
+The AI usage page gained its last 14 days under today's cards, and the Run Inspector links each
+run to its trace in Langfuse when export is on.
 
 ## Architecture
 ```mermaid
@@ -582,11 +691,17 @@ For work outside containers you also need [uv](https://docs.astral.sh/uv/), Node
 | `make seed` | replace the local demo company with a freshly seeded one |
 | `make set-password EMAIL=...` | set a user's password for the email and password form |
 | `make gen-api` | regenerate the typed frontend client from the API's OpenAPI schema |
-| `make e2e` / `make lighthouse` | browser smoke tests and a Lighthouse audit against a running stack |
+| `make e2e` | the browser tests on the replay stack: run `make up-replay` first (after `make destroy` if the database was seeded on another day); it restarts the API on the recordings beside a fake trace receiver |
+| `make lighthouse` | a Lighthouse audit (desktop) of the landing page against the running stack |
 | `make up-replay` / `make up-record` | the stack on the frozen clock's anchor date, answering model calls from the committed recordings, or recording the ones they lack (`LLM_RECORD_SOURCE=fake` or `live`) |
 | `make cassettes SOURCE=fake` | record what every suite's recordings lack (the seed, the RAG, agent, screening and text-to-SQL dev splits, the browser tests, the memory probe), then tidy them; `SOURCE=live` needs the keys in `.env`; it deletes the local database |
-| `make eval SUITE=rag SPLIT=dev MODE=replay` | run an eval suite (`rag`, `agent`, `screening` or `text2sql`) in a database of its own (the screening suite needs none) and write its report (`MODE=fake` needs no recordings) |
+| `make eval SUITE=rag SPLIT=dev MODE=replay` | run an eval suite in a database of its own (the screening suite needs none) and write its report (`MODE=fake` needs no recordings) |
 | `make eval-record SUITE=rag SOURCE=fake` | record what replaying a suite's dev split lacks, resuming a stopped run |
+| `make eval-replay-all` / `make eval-planted` | replay all six suites' dev splits offline / check that each planted regression is caught |
+| `make eval-live SUITE=rag SPLIT=dev` | run a suite on the live models within half of each free model's limits, resumable (needs the keys in `.env`) |
+| `make verify-report REPORT=evals/reports/<run>` | check a report against the code, data and models it names |
+| `make obs` / `make obs-down` | metrics, Prometheus and Grafana next to the local stack, on 127.0.0.1 / stop them |
+| `make load SCENARIO=browse` | a k6 load scenario against the stack started with the load overlay (`infra/compose.load.yml`) |
 | `make memory-probe` | the API under 512 MiB without swap: one policy upload, its ingestion, five answers, one turn with Vera and one Ask your data question, failing above 450 MiB |
 | `make anchor-date` | print the frozen clock's anchor date |
 | `make help` | every command |
@@ -611,8 +726,8 @@ docs/        architecture overview, evaluation and decision records
 | v0.6.0 | LLM gateway and knowledge retrieval with citations |
 | v0.7.0 | Vera, the copilot, with human-in-the-loop approvals |
 | v0.8.0 | AI-assisted recruiting and analytics |
-| **v0.9.0** | **MCP server and guardrails** (this release) |
-| v0.10.0 | Quality, observability and resilience |
+| v0.9.0 | MCP server and guardrails |
+| **v0.10.0** | **Quality, observability and resilience** (this release) |
 | v1.0.0 | Launch: live demo, polish and documentation |
 
 The [changelog](CHANGELOG.md) records what each release added.

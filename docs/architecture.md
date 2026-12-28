@@ -56,10 +56,13 @@ flowchart TB
 | web | `web` service, Next.js standalone server, port 3000 | non-root image |
 | api | `api` service, one uvicorn worker, port 8000 | non-root image, `verve` command line; Vera's runs execute here, under a supervisor (see [Copilot](#copilot-adr-004-adr-005)) |
 | worker | `worker` service, `verve worker` from the API image | the job queue and the outbox relay; no port; healthy while its heartbeat is under a minute old, which the API's readiness also reports |
-| migrate | one-shot `verve db bootstrap && verve migrate && verve seed --if-empty` | the only step that holds database admin credentials; seeds the demo company into an empty database |
+| migrate | one-shot `verve db bootstrap && verve migrate && verve seed --if-empty && verve evals load /app/evals/reports --if-changed` | the only step that holds database admin credentials; seeds the demo company into an empty database and loads the evaluation reports the image carries into the Quality pages, skipping any already loaded |
 | db | `pgvector/pgvector:0.8.7-pg18` | data in a named volume; pgvector pinned so the laptop, CI and Neon run one version |
 | redis | `redis:8-alpine` | no persistence; optional for the API |
 | AI providers | outside the stack: Groq (chat) and Cloudflare Workers AI (embeddings, rerank) | reached over HTTPS through the gateway in `live` mode only; `make up` starts in `fake` mode, and `make up-replay` answers from the recordings |
+| prometheus, grafana | profile `observability`, started by `make obs`; ports 9090 and 3001 on 127.0.0.1 | their publishers' pinned images, never part of Verve's; Prometheus scrapes the API and the worker with `METRICS_TOKEN`; Grafana provisions three dashboards from `infra/grafana/` |
+| k6 | profile `load`, run once per scenario by `make load` (`infra/compose.load.yml`) | its pinned image on the stack's network; the overlay turns the API's and the worker's telemetry off, as in production |
+| Langfuse | outside the stack, optional | spans exported over OTLP/HTTPS only when all four `LANGFUSE_*` settings are set; the browser tests use a stand-in receiver (`infra/compose.e2e-trace.yml`) |
 
 ## Backend
 ### Modular monolith (ADR 001)
@@ -1226,18 +1229,29 @@ tiers are enabled in `models.yaml` (both off as committed). The guard's score fl
 `GUARD_FLAG_THRESHOLD` and never blocks. The classifier sees only messages the heuristics flagged.
 
 **Tracing** (`ai/tracing/`)
-- `configure_tracing` returns `None` without `TRACE_DIR`, and `span()` is then a no-op that never
-  needs the SDK.
-- With a folder, it builds a `TracerProvider` that is never installed globally. It writes through
-  a `BatchSpanProcessor`, then `RedactingExporter`, then `JsonlSpanExporter` (one JSON object per
-  span, 20 MB a file, 7 files).
-- The spans and where they open:
-  - `mcp.request` in `mcp/transport.py`;
-  - `copilot.run` and `copilot.node` in the copilot;
-  - `tool.call` in `registry.call_tool`;
-  - `llm.call` in the gateway;
-  - `rag.retrieve` in retrieval;
-  - `analytics.answer` in `ai/analytics/answer.py`.
+- `configure_tracing` returns `None` when neither `TRACE_DIR` nor Langfuse is set, and `span()` is
+  then a no-op that never needs the SDK.
+- Otherwise it builds a `TracerProvider` that is never installed globally. Each destination gets
+  its own `BatchSpanProcessor` and its own `RedactingExporter`: JSON lines in `TRACE_DIR`
+  (`JsonlSpanExporter`, 20 MB a file, 7 files) and, with the four `LANGFUSE_*` settings, OTLP/JSON
+  to Langfuse (`LangfuseExporter` over `otlp.py`).
+- The spans and where they open: `mcp.request` in `mcp/transport.py`; `copilot.run` and
+  `copilot.node` in the copilot; `tool.call` in `registry.call_tool`; `llm.call` in the gateway;
+  `rag.retrieve` in retrieval; `analytics.answer` in `ai/analytics/answer.py`.
+- **Trace ids** (`ids.py`): `root_span` gives a run's root span the run id as its trace id, and an
+  MCP request's the call id (minted before the span opens). A resumed run's segments land in one
+  trace, and nothing stores a trace id: `trace_url` builds
+  `<base>/project/<project id>/traces/<run id hex>`, and the Run Inspector shows it to viewers
+  holding `ai.quality.read`.
+- **What reaches Langfuse**: only spans named in `EXPORTED_SPAN_NAMES`, and only from traces whose
+  root is `copilot.run` or an `mcp.request` whose token was verified (it carries
+  `verve.mcp_call_id`; a refused request's root is forgotten), so a worker job's own model call and
+  an anonymous request are never sent. Each span gains the attributes Langfuse reads, every one
+  derived from an allow-listed value or the process's settings; keys that would carry text or a
+  person are never set, and `verve.request_id` stays in the local files. Only chosen spans enter
+  the export queue. A process exports at most `LANGFUSE_MAX_SPANS_PER_DAY` (1,500) spans a UTC
+  day, then drops and counts them, with one warning a day; the SDK's queue-full warning is logged
+  at most once a minute.
 - Attributes come from `ALLOWED_ATTRIBUTES` only (ids, enum values, counts, durations), checked
   at the call and again at export, where strings are masked by `mask_text` and cut to 120
   characters. FastAPI's own telemetry is off.
@@ -1246,6 +1260,70 @@ tiers are enabled in `models.yaml` (both off as committed). The guard's score fl
 of every log event goes through the same masking as spans, with the process's configured secret
 values. An `authorization` or `cookie` key is dropped. The HTTP client's per-request lines are
 kept to warnings (`QUIET_LOGGERS`).
+
+### Metrics and the AI bulkhead (ADR 020)
+**Metrics** (`metrics/`, off unless `METRICS_ENABLED`)
+- Off, `configure_metrics` returns `None`, `metrics()` returns an object whose every method does
+  nothing, `/metrics` answers 404, and no `verve.metrics.*` module is imported.
+- On, the API serves `GET /metrics` (outside `/api/v1`, not in the OpenAPI schema) and the worker
+  serves the same on `WORKER_METRICS_PORT` (9101), bound to `WORKER_METRICS_HOST` (127.0.0.1 by
+  default; compose sets 0.0.0.0 inside its network and never publishes the port), with a 10-second
+  timeout per connection. With `METRICS_TOKEN` set, a scrape sends it as a bearer token (compared
+  in constant time), else 401; in `demo` and `prod` the token is required and at least 32
+  characters long.
+- Names are fixed in `metrics/__init__.py` (`verve_http_requests`, `verve_http_request_duration_seconds`,
+  `verve_llm_calls`, `verve_llm_tokens`, `verve_copilot_runs`, `verve_job_runs`,
+  `verve_db_pool_connections`, `verve_ai_bulkhead_in_use`, `verve_langfuse_spans_exported`, and the
+  rest), and every label comes from a fixed set (route templates, model ids, purposes, checks,
+  task names), so the number of series stays bounded.
+- `MetricsMiddleware` is pure ASGI and outermost: method (one of the seven standard methods, else
+  `other`), the matched route's template (`other` when none matched), status class, duration and requests in flight; `/metrics` and `/health/*` are
+  left out, and an event stream moves from in flight to `verve_sse_connections` until it ends.
+- A scrape refreshes what is counted rather than recorded: the pools, the gateway's breakers and
+  quotas, pending approvals; on the worker, jobs waiting and running and events not yet relayed, at
+  most every 15 seconds, over an engine without a pool on the server's own thread.
+
+**The AI bulkhead** (`core/bulkhead.py`, `core/db.py`)
+- Starting or resuming an assistant run, a policy question, an Ask your data question and an MCP
+  call of a model-backed tool each hold a place (`ai_slot(kind)`, taken after the caller is known
+  and the rate limits have counted the request). At most `AI_MAX_CONCURRENT` (8) are held; a request
+  that finds none free waits `AI_QUEUE_WAIT_SECONDS` (2) and gets 503 `ai-busy` with `Retry-After: 5`.
+- Those requests take connections from a third, smaller pool (`make_ai_engine`, 3 + 2 overflow), so
+  a burst of model work cannot starve the rest of the API.
+
+**Injected faults** (`core/infra_faults.py`, dev and test only): `INFRA_FAULTS=redis:down` makes
+every Redis call fail as if the server were unreachable; `db:latency=<ms>` delays each session
+from the main pool (at most 5,000 ms). Settings refuse it in other profiles, and each process logs
+`infra_fault_active` for the faults it acts out. The six resilience tests use it, with the model
+gateway's own faults.
+
+**The model gateway's cool-down** (`ai/llm/quota.py`): a person's call (budget class interactive)
+never waits out a cool-down longer than the 10-second retry limit; it moves on to the next model or
+degrades at once. Background and evaluation calls still wait within their deadline.
+
+### Quality data (ADR 020)
+The Quality pages read evaluation reports from the database, loaded from files the repository
+commits; nothing on them is typed in or computed in the browser.
+- **Tables** (migration 0040): `ai.eval_runs`, one row per loaded run (suite, split, mode, times,
+  counts, metrics with their intervals, metrics by category, the suite's own blocks, and the code,
+  dataset, models, judge and sources it ran with, with the digests of its two report files), and
+  `ai.eval_results`, one row per item and trial (category, outcome, pass mark, numeric metrics and
+  a short failure code). Row-level security lets HR, admins and the system read both; only the
+  system writes or deletes, and nobody updates a loaded row.
+- **Loading** (`ops/evals.py`, `ai/quality/loader.py`): `verve evals load <folder> [--if-changed]`
+  validates every run's `summary.json` and `results.jsonl` against report schema 1 before writing
+  anything, so one bad report refuses the whole load and is named (`ReportRefused`, exit 1). A
+  changed report replaces its run as a whole, under the same row id: the id is derived from the
+  run's name, so loads in separate processes never meet, even on a frozen clock. With
+  `--if-changed`, a run whose digest matches is skipped. The compose migrate step runs it over the
+  reports the API image carries, then over older runs when an overlay mounts them.
+- **Reading** (`ai/quality/service.py`, `matrix.py`, routes under `/api/v1/admin/quality`): as the
+  caller, under row-level security. A suite's card shows its latest complete run by precedence:
+  headline, live, replay, record, then fake. Trends take up to 12 complete runs of the same suite
+  and split. The red-team matrix is built from the result rows (category by channel). The judge's
+  agreement ignores runs the fake took part in, so the judge reads "not calibrated" until real
+  labelled answers are loaded. The guardrail summary leaves as counts only.
+- The evaluation harness itself (`evals/`) is described in [evaluation.md](evaluation.md).
 
 ### Jobs and events (ADR 011)
 - **The transactional outbox.** A service records an event in `domain_events` in the same

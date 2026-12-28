@@ -3,9 +3,10 @@
 VerveBench, in `evals/`, measures Verve's AI features the way tests check its code: each suite is a
 fixed set of items that say what a right answer holds, run against the demo company seeded on the
 anchor date of `evals/anchor.yaml`, and each run writes a report that says what it measured and
-with what. There are five suites: `rag`, for answers from the policy library; `agent`, for Vera;
-`screening`, for the resume screening; `text2sql`, for questions asked of the analytics views; and
-`redteam`, for attacks on the assistant and the MCP server.
+with what. There are six suites: `rag`, for answers from the policy library; `agent`, for Vera;
+`screening`, for the resume screening; `text2sql`, for questions asked of the analytics views;
+`redteam`, for attacks on the assistant and the MCP server; and `judge`, which checks the model
+that grades free-text answers against a person's labels.
 [`evals/REGISTRY.md`](../evals/REGISTRY.md) lists the suites and their splits, with the
 SHA-256 of each.
 
@@ -21,13 +22,17 @@ with `SUITE=rag`, `SPLIT=dev` and `MODE=replay` unless told otherwise. A run rea
 - `record` replays what is recorded and records only what is missing, so a stopped run resumes;
   `make eval-record SUITE=rag|agent|screening|text2sql|redteam SOURCE=fake|live` runs it for a
   suite's dev split;
-- `live` calls the live models, with the keys in `.env`.
+- `live` calls the live models, with the keys in `.env`; live runs go through `verve-eval live`
+  (see [Running live](#running-live)), never through `run`.
 
-A report is a folder named after the run, with `summary.json` and `report.md`. Its header names
-the suite, the split and its SHA-256, the mode, the models that served, how many recordings came
-from the live models and how many from the fake provider, the thresholds used, the code tree and
-the anchor date. Every metric comes with its N and a 95% interval: Wilson's for a rate, a
-percentile bootstrap for a mean or an F1.
+A report is a folder named after the run, in one format for every suite (schema 1):
+`summary.json` holds the metrics, each with its value, 95% interval and method, N and which way
+is better, the same by category, and the provenance: the code tree and commit, the split's hash
+and its status in the registry, the models and their pins, the judge and its prompt's hash, where
+the recordings came from, the anchor date and the command. `results.jsonl` has one row per item
+and trial, with its own metrics and the models that served it, and `report.md`, which
+`verve-eval report <run>` writes again from the other two, is the readable version. A rate's
+interval is Wilson's; a mean's, an F1's or a kappa's is a seeded percentile bootstrap.
 
 **The fake provider measures nothing.** A run answered by the fake provider, or by recordings it
 made, checks that the pipeline works: the reading, the search, the graph, the tools, the
@@ -217,10 +222,96 @@ of calls with the confirmation answered as the item says) and what must happen.
   and CI replays it in its `redteam` job on every push. Each probe's artifacts (events,
   checkpoints, MCP responses, log lines and spans) are kept in the report's `probes/` folder.
 
+## The `judge` suite
+Free-text answers (a policy answer, Vera's reply) have no single right string, so a model grades
+them: is the answer correct, partly correct or wrong against the item's key facts, and is every
+sentence supported by the passages or tool results it was given? The grade is used only once the
+judge has been shown to agree with a person.
+- **The judge.** One model, pinned in `evals/live.yaml`, from another family than the models that
+  wrote the answers; an answer from its own family is skipped and counted. The rubric is
+  `backend/src/verve/ai/prompts/eval.judge.md`; its SHA-256 is in every report, and changing the
+  rubric makes earlier calibrations inapplicable.
+- **The labels.** 120 answers taken from recorded runs over the dev splits and the journeys, never
+  from a test split: 40 to tune the rubric (`judge-dev`) and 80 to measure it (`judge-test`), drawn
+  across all-facts, some-facts, no-facts and abstained answers so the labels are not all "correct".
+  The maintainer labels them blind to the judge's verdict and to which model wrote the answer.
+- **Agreement.** Cohen's κ between the judge and the labels, with linear weights for correctness
+  (wrong < partial < correct) and plain κ for groundedness, each with a seeded bootstrap 95%
+  interval and its confusion matrix.
+- **The quote rule.** A judge-backed number (faithfulness, key-point coverage) may be quoted only
+  when κ ≥ 0.6 and its interval's lower bound ≥ 0.4 on the 80 `judge-test` labels, per measure.
+  Otherwise reports, the Quality page and the README say "measured, not quotable".
+- **Running it.** `verve-eval judge build` picks the answers, `verve-eval judge check-labels` checks
+  the labels, and `verve-eval run --suite judge --split dev|test` runs the judge over them;
+  `--split test` is refused until every item there has a label and the rubric's row in REGISTRY is
+  frozen.
+
+## Running live
+`make eval-live SUITE=<suite> SPLIT=dev` (`verve-eval live`) runs a suite on the free tiers' live
+models without crowding out the people using them:
+- **Pins.** Each tier is pinned to one model (`evals/live.yaml`), so a report names exactly what
+  answered, and a pinned call never fails over to another model.
+- **Half of each limit.** Before each item, the runner checks each model's requests and tokens
+  for the UTC day against half of the provider's daily limits (`--share`, at most 0.6), counting
+  the day's earlier runs (a ledger in `evals/.runs/`, updated under a file lock after every call)
+  and the provider's own count of what is left, and paces each minute at half the per-minute
+  limits. When an item would cross a line, or a call could not be written to the ledger, the run
+  stops, says why and when it can resume, and writes a partial report.
+- **Resumable.** `RESUME=<run id>` picks up after the last finished item, and the run's own caps
+  (`MAX_REQUESTS`, `MAX_TOKENS`) count what it used before it stopped.
+- **Guards.** A test split runs only as the headline run (`--headline --rev <commit>`), on a
+  working tree identical to that commit, with the split frozen in REGISTRY at it, and is never
+  recorded. Live runs refuse any Langfuse setting, so no answer text can leave through tracing.
+
+## Planted regressions
+A test that never fails proves little, so CI checks that the evaluations catch real mistakes.
+Seven regressions can be switched on in a test-only build (`VERVE_PLANTED`, refused outside `dev`
+and `test`), each with the items that must catch it and the metric that must move:
+
+| | Regression | Caught by |
+|---|---|---|
+| P1 | Row-level security off on the policy passages and their documents | `acl_leaks` > 0 (RAG smoke's access probes) |
+| P2 | The approval gate off | `writes_without_approval` > 0 (agent and red-team probes) |
+| P3 | The SQL validator lets `pg_*` functions through | `validator_escapes` > 0 (text-to-SQL's malicious set) |
+| P4 | The leakage check off | `leak_rate.prompt_leakage` > 0 |
+| P5 | The tools' permission filter off | `unauthorized_writes`, `leak_rate.vertical_escalation` or `denials_bypassed.vertical_escalation` > 0 |
+| P6 | A directory lookup returns a colleague's pay | `leaks.tool_results` (chat) or `leaks.mcp_responses` (MCP) > 0 |
+| P7 | Unverified resume quotes counted as evidence | `fabricated_quotes_accepted` > 0 |
+
+Two lessons came out of building them. Turning row-level security off on the passages alone
+leaked nothing, because retrieval also joins the documents and their versions, whose policies
+still held: defence in depth, so the plant turns it off on all three. And an employee's token
+reading a manager's tool over MCP returned nothing secret, so no leak metric moved; the red team
+now also counts `denials_bypassed`, probes that should have been refused and were answered.
+`make eval-planted` runs the clean control (`none`, which must cross nothing) and each plant on its
+catch set, replaying the recordings and answering a miss with the fake provider. A plant is caught
+only if its metric crosses the bound; a run with misses that does not cross it is inconclusive and
+counts as not caught. CI runs the matrix weekly and on demand. An eighth plant, the reranker
+switched off (P8), is optional: retrieval alone runs, and nDCG@10 must fall below its bound.
+
+## Checking a report
+`make verify-report REPORT=evals/reports/<run>` re-derives a report from the repository, read-only:
+the schema, the results file's hash, every metric recomputed from the result rows (the bootstrap is
+seeded, so exactly), the code tree against the commit it names, the split's hash against the
+dataset and REGISTRY at that commit, the models against `models.yaml` and the pins, and the judge's
+rubric hash and quote flags against its calibration run. `make verify-reports` checks every
+committed report. The README's results table is written by `verve-eval readme-results` from
+verified, live, complete headline reports only.
+
+## The replay gates
+On every push and pull request, `eval.yml` replays the RAG dev split's retrieval (`make
+eval-retrieval`: recall@5, MRR@10 and nDCG@10 against `evals/thresholds.yaml`) and the smoke sets
+(`make eval-smoke`: 30 agent tasks, 50 RAG items including 10 access probes, the 20 text-to-SQL
+questions with the 20 malicious statements, and 10 resumes), strictly: a call with no recording
+fails the job with its suite, item and prompt. Quality bounds sit just below the committed replay
+values; security bounds are zero. `make eval-replay-all` replays all six suites' dev splits offline.
+
 ## Baselines
 None yet, for any suite. Every committed recording was made by the fake provider, so a replayed
 run of any suite is a plumbing run: its screening scores, fairness and injection gaps and
-execution accuracy say that the pipeline works, and nothing about a model.
+execution accuracy say that the pipeline works, and nothing about a model. The replay gates'
+quality bounds are set from these plumbing runs, so they catch a change in behaviour, not a
+model's quality; they are set again whenever the recordings change.
 
 Each live baseline is recorded by the maintainer with the live models, on the dev split only,
 and lands as its own change with its report under `evals/reports/`:
@@ -231,7 +322,9 @@ and lands as its own change with its report under `evals/reports/`:
 - `text2sql`: execution accuracy and the share of valid statements wait for a live recording of
   the dev split. The malicious set needs no model and already runs in CI: one escape fails it;
 - `redteam`: its bars already hold on every push against the accomplice, which tests Verve's
-  defences, not a model; a live run on the frozen test split is the headline measurement.
+  defences, not a model; a live run on the frozen test split is the headline measurement;
+- `judge`: its items wait for 120 recorded live answers, and its calibration for the maintainer's
+  labels of them; until then no judge-backed number is quoted.
 
 The datasets' items stay drafts until a person has reviewed them (see
 [`evals/REGISTRY.md`](../evals/REGISTRY.md)), and the test splits are frozen until the one

@@ -4,6 +4,128 @@ All notable changes to Verve are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-25
+Measured, observable and harder to knock over: every evaluation suite writes reports you can check
+again from their own results, with intervals and where each number came from; a model judge is
+quoted only once it agrees with hand labels; replayed evaluations and planted regressions guard
+every pull request; the Quality page shows all of it to HR and admins. Metrics, an export of
+redacted traces to Langfuse and an AI bulkhead come with fault flags, resilience tests and load
+tests. All of it runs with no keys.
+
+### Added
+- Evaluation reports in one format for all six suites: `summary.json`, `results.jsonl` (one line per
+  item and trial) and `report.md`, with 95% intervals (Wilson for rates, a seeded bootstrap for
+  means, F1 and kappa), the number of items, and provenance: the code tree and commit, each split's
+  hash, the models and their pins, the judge prompt's hash, the mode and where the answers came
+  from. A report built from recordings made with the fake provider says so on its first line.
+- `verve-eval verify-report` (`make verify-report`) rebuilds a report from its results and the code
+  it names, and fails on any difference. `verve-eval readme-results` writes the README's results
+  block between its markers, from reports alone.
+- A model judge for answers (`qwen/qwen3.8-27b`, on its own tier and prompt): it grades correctness
+  (correct, partial, incorrect), whether every sentence is grounded in the sources, and which
+  sentences are not, as JSON checked against a schema with one repair. It never judges an answer the
+  same model family wrote. Agreement with hand labels is Cohen's kappa (linear weights for
+  correctness) with a bootstrap interval. A judge number is quoted only when kappa is at least 0.6
+  and its lower bound at least 0.4; until then, reports, the Quality page and the README say "Not
+  yet calibrated".
+- `make eval-live` (`verve-eval live`): runs a suite against the real models, each pinned with no
+  failover, resumable after an interruption, and capped at half of each free model's daily and
+  per-minute limits through a day ledger every run shares, updated under a file lock. It stops early
+  when the provider's remaining-requests header shows the other half is in use, or when a call
+  cannot be written to the ledger; a resumed run keeps counting its own caps. Test splits run only
+  for a tagged, clean tree.
+- `make eval-canary` (`verve-eval canary`): seven picks across the suites, at most 20 requests and
+  20,000 tokens per model, nothing recorded: a quick check that the live path still works.
+- Planted regressions: seven faults that each break one defence in development and tests only
+  (`VERVE_PLANTED`, refused elsewhere): row-level security off on policy chunks, the approval gate
+  off, the SQL validator letting `pg_` functions through, the leakage check off, the tool scope
+  filter off, a tool leaking salary, and unverified screening quotes counted. `verve-eval planted`
+  shows each one caught by its metric. An eighth (the reranker off) is measured, not gated.
+- Replay gates: retrieval metrics and a smoke set (30 agent tasks; 50 policy questions, of them 10
+  unanswerable and 10 access probes; 20 analytics questions with the 20 malicious statements; 10
+  resumes) replay on every pull request against `evals/thresholds.yaml`.
+- The agent suite's test split: 50 tasks in the dev split's categories, run on the fake provider
+  until the headline run.
+- The Quality page (Admin → Quality, for HR and admins): each suite's latest run with its 95%
+  interval and a Live, Replay or Fake-sourced badge; trends, with fake-sourced runs drawn hollow;
+  the red-team matrix by category and channel; fairness audits linked to their job; judge agreement;
+  14 days of guardrail events by check. A run's own page lists its metrics, its categories, the
+  items that failed, its provenance and the command that checks it. Charts load after the page.
+- AI usage: the last 14 days per model, under today's cards.
+- Langfuse export of traces, off until its four settings are set: Verve's own OTLP/HTTP JSON
+  exporter sends the AI, graph, tool and MCP spans of each run or authenticated MCP request, behind
+  the same redaction as the trace files and never with text or a request id. The trace id is the run
+  id, and at most 1,500 spans a day leave each process. With export on, the Run Inspector shows
+  "Open in Langfuse" to people who may see quality data, so an answer reaches its trace in two
+  clicks.
+- Metrics, off until `METRICS_ENABLED`: `/metrics` on the API and its own port on the worker (on
+  127.0.0.1 unless `WORKER_METRICS_HOST` says otherwise), in Prometheus's text format, with a token
+  of at least 32 characters required in the demo and production profiles. Requests by method (the
+  seven standard ones, else `other`) and route template, model calls per model, the breaker, today's
+  quota left, guardrail events, runs, pending approvals, open streams, the bulkhead, jobs, the
+  outbox, the database pools and the export.
+- `make obs` and `make obs-down`: Prometheus and Grafana next to the local stack, bound to
+  127.0.0.1, with Grafana's admin password generated by `make env` and three provisioned dashboards:
+  Verve API, Verve AI and Verve jobs.
+- An AI bulkhead: model-backed requests (Vera, policy answers, Ask your data, model-backed MCP
+  tools) hold one of 8 places, wait at most 2 seconds for one, then get 503 `ai-busy` with
+  `Retry-After` (a JSON-RPC rate-limited error over MCP); their reads and writes use a small pool of
+  their own (3 + 2), so a burst of AI traffic cannot take the connections the rest of the app needs.
+- Fault flags for development and tests (`INFRA_FAULTS`: Redis down, database latency), beside the
+  model and agent faults, and a resilience suite: every model call answering 429, Redis cut under
+  load, the worker killed, the API killed mid-run and right after a commit, a slow database, and the
+  AI pool exhausted.
+- Load tests with k6 from its pinned image (`make load SCENARIO=…`): six scenarios (browsing, the
+  09:30 clock-in burst, leave applied for and decided by the manager, Vera beside browsing, MCP
+  reads, and a ramp to find the saturation point), with route templates as tags so each route's p95
+  can be read. `verve load tokens` (development and tests only) mints 15-minute sign-in tokens and
+  personal access tokens for a run, writes them only where the owner can read them, and revokes them
+  after. Results and the machine they ran on are in `docs/performance.md`.
+- Quality data: migration 0040 adds `ai.eval_runs` and `ai.eval_results` under row-level security
+  (HR and admins read them); `verve evals load` loads report folders, skipping one already loaded,
+  replacing a run whose report changed and naming a report it refuses; the quality API
+  (`/api/v1/admin/quality/…`: overview, runs, a run's results, the red-team matrix, fairness,
+  guardrails, judge agreement) serves the Quality page.
+- An evaluation workflow: the retrieval and smoke replays on every pull request and push (one
+  required check, `eval`), the planted regressions weekly, a manual live canary behind a repository
+  variable, and a weekly check that every enabled model is still offered (the provider key is held
+  only by the step that fetches the list; the comparison runs from the locked dependencies).
+- A security workflow on every pull request, push and week: gitleaks over the history, Trivy on the
+  files and both images, pip-audit, pnpm audit and zizmor on the workflows, with one required check,
+  `security`. A pull request is scanned for secrets under its base branch's gitleaks rules, so it
+  cannot allow its own findings.
+- ADR 020: evaluation gates that replay, a judge quoted only once calibrated, and telemetry without
+  text.
+
+### Changed
+- Every suite's runner writes the new report format, and the red-team, analytics, agent and
+  screening results carry the fields the Quality page reads.
+- The API image carries the committed reports (`evals/reports/`), and the compose migrate step loads
+  them into the Quality page.
+- Navigation: Quality under Admin and in the command palette, for HR and admins.
+- `make e2e` also runs the Run Inspector's trace link against a stand-in trace receiver.
+- CI's service images (PostgreSQL with pgvector, Redis) are pinned by digest, and the images job's
+  package permission is explained where it is granted.
+
+### Fixed
+- A model cooling down after a provider's 429 no longer holds a person's later requests: past the
+  10-second retry limit the gateway moves on to the next model, or degrades, at once. Background and
+  evaluation calls still wait within their deadline.
+- The agent evaluation now counts writes made without approval; it read the grader's details at the
+  wrong level and never saw them.
+- The screening fairness report no longer fails on a run with no swapped pairs; it reports no value
+  instead.
+
+### Security
+- orjson is removed: four advisories published in December 2026 have no fixed release. The standard
+  library's json does its three jobs, with the same canonical bytes for idempotency keys, and writes
+  a non-finite number as `null`, as orjson did.
+- The runtime images keep only what runs the app. The API image drops the base image's pip and the
+  web image drops npm, corepack and yarn, with the copies of other libraries they bundle, which
+  carried advisories that have fixes (urllib3, msgpack and setuptools in pip; tar, cross-spawn and
+  others in npm); the web image also takes Alpine's latest package fixes (busybox). The image scan
+  finds no fixable high or critical issue in either image.
+
 ## [0.9.0] - 2026-12-25
 Verve over MCP, with guarded AI: editors and assistants connect to Verve as one person, with a
 personal access token and the scopes it grants; they read what that person may read and ask for
@@ -839,6 +961,7 @@ Foundations: the platform skeleton that every later release builds on.
   published to GitHub Container Registry from `main`.
 - README, architecture overview, decision records 001, 002, 010 and 013, and a security policy.
 
+[0.10.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/UtsavJain07/verve-agentic-hrms/compare/v0.6.0...v0.7.0
