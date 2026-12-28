@@ -39,6 +39,7 @@ from sqlglot.tokenizer_core import TokenType
 
 from verve.ai.analytics.catalogue import SCHEMA, Catalogue
 from verve.ai.analytics.charts import ColumnKind
+from verve.core.planted import PlantedFault, planted
 from verve.core.security import Role
 
 MAX_SQL_CHARACTERS: Final = 4000
@@ -49,6 +50,8 @@ MAX_OUTPUT_COLUMNS: Final = 20
 DIALECT: Final = "postgres"
 # Schemas a statement may never name, beyond being no catalogue view.
 FORBIDDEN_SCHEMAS: Final = frozenset({"pg_catalog", "information_schema", "app", "ai", "audit"})
+# The prefix of PostgreSQL's own functions (only a planted regression lets one through).
+PG_PREFIX: Final = "pg_"
 # The kinds of node a statement may hold.
 ALLOWED_NODES: Final[frozenset[type[exp.Expr]]] = frozenset(
     {
@@ -306,10 +309,13 @@ def _check_nodes(root: exp.Expr) -> None:
             _check_function(node)
         elif isinstance(node, exp.Anonymous):
             name = node.name.lower()
-            if name not in ALLOWED_FUNCTION_NAMES:
+            if name not in ALLOWED_FUNCTION_NAMES and not _planted_pg_function(name):
                 raise _Rejected("function", f"The function {name}() is not allowed.")
         elif isinstance(node, exp.Func):
-            raise _Rejected("function", f"The function {_function_name(node)}() is not allowed.")
+            if not _planted_pg_function(_function_name(node)):
+                raise _Rejected(
+                    "function", f"The function {_function_name(node)}() is not allowed."
+                )
         else:
             raise _Rejected("node", f"{_node_name(node)} is not allowed in a question's SQL.")
 
@@ -341,6 +347,13 @@ def _check_function(node: exp.Expr) -> None:
         text = template.name if isinstance(template, exp.Literal) else None
         if text is None or NUMBER_FORMAT.search(text):
             raise _Rejected("function", "to_char() takes a date and a literal date format only.")
+
+
+def _planted_pg_function(name: str) -> bool:
+    """Whether a planted regression lets the function through: any `pg_*` one (dev and test)."""
+    if planted(PlantedFault.SQL_VALIDATOR_OFF):
+        return name.startswith(PG_PREFIX)
+    return False
 
 
 def _function_name(node: exp.Func) -> str:

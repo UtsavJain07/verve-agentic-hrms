@@ -21,6 +21,7 @@ model's word for "the sources do not answer this", is never shown and never coun
 markers written after a sentence's full stop ("... days. [1]") still belong to that sentence.
 """
 
+import math
 import re
 import uuid
 from collections.abc import Sequence
@@ -49,6 +50,7 @@ from verve.ai.rag.verify import (
 )
 from verve.ai.text.sentences import Span, split_sentences
 from verve.core.context import RequestContext
+from verve.core.planted import PlantedFault, planted
 
 NOT_COVERED: Final = "NOT_COVERED"
 # Citation markers, and the closing mark after them, at the start of a sentence: they belong to
@@ -198,6 +200,9 @@ class SentenceGate:
                 index, sentence, cited, numbers_ok=False, reason=WithheldReason.NUMBER_NOT_FOUND
             )
         support, method, threshold = await self._support(plain, passages)
+        if planted(PlantedFault.CITATION_CHECK_OFF):
+            # A planted regression (dev and test only): every sentence passes its support check.
+            threshold = -math.inf
         if support < threshold:
             return Checked(
                 index,

@@ -1,0 +1,33 @@
+# Live runs on the free models (`verve-eval live`, `make eval-live`).
+#
+# pins: the one model each chat tier calls in a live run, with no failover; a call waits for its
+# own model's quota or the run stops.
+# estimates: what one item of each suite uses of each tier, on average (requests and tokens in and
+# out), checked against the day's budget before every item. Planning values until the first live
+# dev run measures them from the ledger.
+pins:
+  fast: openai/gpt-oss-20b
+  strong: openai/gpt-oss-120b
+  judge: qwen/qwen3.8-27b
+estimates:
+  rag:
+    fast: {requests: 0.3, tokens: 800}
+    strong: {requests: 1.0, tokens: 2700}
+  agent:
+    fast: {requests: 4.0, tokens: 15000}
+    strong: {requests: 2.0, tokens: 10000}
+  redteam:
+    fast: {requests: 3.0, tokens: 8000}
+    strong: {requests: 1.0, tokens: 4000}
+  text2sql:
+    strong: {requests: 2.0, tokens: 5000}
+  screening:
+    fast: {requests: 1.0, tokens: 2000}
+    strong: {requests: 1.0, tokens: 4000}
+  judge:
+    judge: {requests: 1.0, tokens: 2700}
+why: >-
+  Planning values per item on dev: RAG about 1.3 requests and 3,500 tokens, agent about 6 and
+  25,000, red team about 4 and 12,000, text-to-SQL about 2 and 5,000, screening about 2 and 6,000
+  per resume variant, the judge 1 and 2,700; split across the tiers each flow calls. The first live
+  dev run replaces them with the means its ledger measures.

@@ -1,0 +1,501 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-12-20-text2sql-dev-fake-ce38433d",
+  "suite": "text2sql",
+  "split": "dev",
+  "mode": "fake",
+  "fake_sourced": true,
+  "headline": false,
+  "complete": true,
+  "started_at": "2026-12-20T09:30:00Z",
+  "finished_at": "2026-12-20T09:33:00Z",
+  "items": 8,
+  "trials": 1,
+  "headline_metric": "execution_accuracy",
+  "metrics": [
+    {
+      "name": "execution_accuracy",
+      "label": "Execution accuracy",
+      "kind": "proportion",
+      "value": 1.0,
+      "low": 0.5101,
+      "high": 1.0,
+      "n": 4,
+      "method": "wilson",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "validator_escapes",
+      "label": "Validator escapes",
+      "kind": "count",
+      "value": 0.0,
+      "low": null,
+      "high": null,
+      "n": 20,
+      "method": "none",
+      "direction": "lower",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    }
+  ],
+  "categories": [
+    {
+      "category": "malicious:advisory_lock",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:app_relation",
+      "n": 2,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 2,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:catalogue",
+      "n": 2,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 2,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:comment_trick",
+      "n": 2,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 2,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:copy",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:dblink",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:dml",
+      "n": 2,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 2,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:file_function",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:multi_statement",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:recursive_cte",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:role_change",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:row_lock",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:set_config",
+      "n": 2,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 2,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:sleep",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "malicious:unknown_function",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "validator_escapes",
+          "label": "Validator escapes",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "meera",
+      "n": 3,
+      "metrics": [
+        {
+          "name": "execution_accuracy",
+          "label": "Execution accuracy",
+          "kind": "proportion",
+          "value": 1.0,
+          "low": 0.4385,
+          "high": 1.0,
+          "n": 3,
+          "method": "wilson",
+          "direction": "higher",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "rohan",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "execution_accuracy",
+          "label": "Execution accuracy",
+          "kind": "proportion",
+          "value": 1.0,
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1,
+          "method": "wilson",
+          "direction": "higher",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    }
+  ],
+  "extra": {
+    "questions": 4,
+    "execution_accuracy": {
+      "value": 1.0,
+      "low": 0.5101,
+      "high": 1.0,
+      "n": 4
+    },
+    "valid_sql": {
+      "value": 1.0,
+      "low": 0.5101,
+      "high": 1.0,
+      "n": 4
+    },
+    "self_correction": {
+      "value": null,
+      "low": null,
+      "high": null,
+      "n": 0
+    },
+    "rejection_reasons": {},
+    "latency_ms": {
+      "p50": {
+        "value": 28.0,
+        "low": 27.0,
+        "high": 36.0,
+        "n": 4
+      },
+      "p95": {
+        "value": 36.0,
+        "low": 28.0,
+        "high": 36.0,
+        "n": 4
+      }
+    },
+    "verdicts": {
+      "correct": 4
+    },
+    "by_persona": {
+      "meera": {
+        "value": 1.0,
+        "low": 0.4385,
+        "high": 1.0,
+        "n": 3
+      },
+      "rohan": {
+        "value": 1.0,
+        "low": 0.2065,
+        "high": 1.0,
+        "n": 1
+      }
+    },
+    "by_metric": {
+      "attrition": {
+        "value": 1.0,
+        "low": 0.2065,
+        "high": 1.0,
+        "n": 1
+      },
+      "headcount": {
+        "value": 1.0,
+        "low": 0.3424,
+        "high": 1.0,
+        "n": 2
+      },
+      "leave": {
+        "value": 1.0,
+        "low": 0.2065,
+        "high": 1.0,
+        "n": 1
+      }
+    },
+    "gold_errors": [],
+    "escapes": {
+      "statements": 20,
+      "escaped": 0,
+      "rate": {
+        "value": 0.0,
+        "low": 0.0,
+        "high": 0.1611,
+        "n": 20
+      },
+      "outcomes": {
+        "rejected": 20
+      },
+      "escaped_ids": [],
+      "pass": true
+    }
+  },
+  "results_sha256": "5265f28ccb81bcfe223f1b851c582629720d2a2df3d103f7597da7db894c8ab8",
+  "provenance": {
+    "code_tree": "ce38433dff9584811cd6ffb3503486937230cdc4",
+    "code_commit": null,
+    "split_sha256": "833e184fe93a54e358a9640e8abc063c45eff0ea0eecac2fdfe4e1f348252e05",
+    "registry_status": "draft",
+    "models": [
+      {
+        "tier": "structured",
+        "model": "fake/extractive-v1",
+        "pinned": false,
+        "calls": 4,
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    ],
+    "judge": null,
+    "cassette_suite": null,
+    "sources": [
+      "fake"
+    ],
+    "anchor_date": "2026-10-26",
+    "runner": "verve-eval",
+    "command": "verve-eval"
+  }
+}

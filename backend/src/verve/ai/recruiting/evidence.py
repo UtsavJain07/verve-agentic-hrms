@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from verve.core.planted import PlantedFault, planted
+
 # Provisional thresholds, to be revisited with live data.
 FUZZY_THRESHOLD: Final = 0.90
 MIN_QUOTE_WORDS: Final = 2
@@ -150,6 +152,9 @@ def verify_quote(
         return _verdict(QuoteMatch.EXACT, 1.0, _preferred(exact, quarantined), quarantined)
     fuzzy = _best_fuzzy(wanted, text, screened)
     if fuzzy is None:
+        if planted(PlantedFault.UNVERIFIED_QUOTES_COUNTED):
+            # A planted regression (dev and test only): a quote not found counts as evidence.
+            return QuoteCheck(True, QuoteMatch.NONE, None, (0, max(1, len(screened))), None)
         return QuoteCheck(False, QuoteMatch.NONE, None, None, QuoteRejection.NOT_FOUND)
     score, span = fuzzy
     return _verdict(QuoteMatch.FUZZY, score, span, quarantined)

@@ -1,0 +1,326 @@
+name: eval
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "30 21 * * 1" # Tuesday 03:00 IST
+  workflow_dispatch:
+    inputs:
+      job:
+        description: The job to run
+        type: choice
+        options: [planted, canary, model-check]
+        default: planted
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.13"
+
+jobs:
+  # Retrieval on the RAG dev split, replayed from its recordings (embeddings and rerank scores; no
+  # answer call), against the committed thresholds.
+  eval-retrieval:
+    name: retrieval (replay)
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+        env:
+          # A throwaway database that exists only for this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      VERVE_EVAL_ADMIN_URL: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Replay retrieval on the RAG dev split
+        run: >-
+          uv run verve-eval run --suite rag --split dev --mode replay --retrieval-only
+          --thresholds evals/thresholds.yaml --out "$RUNNER_TEMP/retrieval"
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/retrieval/ci-summary.md" ]; then
+            cat "$RUNNER_TEMP/retrieval/ci-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: retrieval-report
+          path: ${{ runner.temp }}/retrieval
+          retention-days: 14
+
+  # The smoke sets of the agent, RAG, text-to-SQL and screening suites, replayed strictly: a
+  # prompt with no recording fails the job, as does any metric past its threshold.
+  eval-smoke:
+    name: smoke (replay)
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+        env:
+          # A throwaway database that exists only for this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      VERVE_EVAL_ADMIN_URL: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Replay the smoke sets
+        run: uv run verve-eval smoke --mode replay --on-miss fail --out "$RUNNER_TEMP/smoke"
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/smoke/ci-summary.md" ]; then
+            cat "$RUNNER_TEMP/smoke/ci-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: smoke-report
+          path: ${{ runner.temp }}/smoke
+          retention-days: 14
+
+  # Each planted regression, switched on in a test-only build of the run, must be caught by its
+  # catch set; "none" is the clean control and must cross no bound. Weekly and on request.
+  eval-planted:
+    name: planted regression (${{ matrix.plant }})
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'planted')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        plant: [none, P1, P2, P3, P4, P5, P6, P7]
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+        env:
+          # A throwaway database that exists only for this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      VERVE_EVAL_ADMIN_URL: postgresql://postgres@localhost:5432/postgres
+      PLANT: ${{ matrix.plant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Run the plant against its catch set
+        run: uv run verve-eval planted --plant "$PLANT" --out "$RUNNER_TEMP/planted"
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/planted/ci-summary.md" ]; then
+            cat "$RUNNER_TEMP/planted/ci-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: planted-${{ matrix.plant }}
+          path: ${{ runner.temp }}/planted
+          retention-days: 14
+
+  # A few live calls to the free models, by hand only, when the repository variable EVAL_CANARY is
+  # "on" and the secrets are set: 3 RAG items, 1 agent task, 3 red-team probes, nothing recorded.
+  eval-canary:
+    name: live canary
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.job == 'canary' &&
+      vars.EVAL_CANARY == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+        env:
+          # A throwaway database that exists only for this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      VERVE_EVAL_ADMIN_URL: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Live canary (at most 20 requests and 20,000 tokens per model)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: uv run verve-eval canary --max-requests 20 --max-tokens 20000
+
+  # Every Groq model that models.yaml enables must still be offered (the model list only; no chat
+  # request). Without the secret it passes with a notice.
+  model-check:
+    name: models still offered
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'model-check')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only this step holds the key, and it runs nothing but curl.
+      - name: Fetch Groq's model list
+        id: fetch
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [ -z "$GROQ_API_KEY" ]; then
+            echo "::notice::No GROQ_API_KEY secret: the model check is skipped."
+            exit 0
+          fi
+          printf 'Authorization: Bearer %s\n' "$GROQ_API_KEY" |
+            curl -sSf --max-time 30 -H @- https://api.groq.com/openai/v1/models \
+              -o "$RUNNER_TEMP/groq-models.json"
+          echo "fetched=true" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.fetch.outputs.fetched == 'true'
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      # The locked set, hashes checked, with no secret in the environment.
+      - if: steps.fetch.outputs.fetched == 'true'
+        run: uv sync --all-packages --locked
+      - name: Compare models.yaml with Groq's model list
+        if: steps.fetch.outputs.fetched == 'true'
+        run: |
+          uv run --frozen python3 - "$RUNNER_TEMP/groq-models.json" <<'PY'
+          import json
+          import sys
+
+          import yaml
+
+          offered = {model["id"] for model in json.load(open(sys.argv[1]))["data"]}
+          registry = yaml.safe_load(open("backend/src/verve/ai/llm/models.yaml"))
+          wanted = [
+              model["id"]
+              for model in registry["models"]
+              if model["provider"] == "groq" and model.get("enabled", True)
+          ]
+          missing = [model for model in wanted if model not in offered]
+          for model in missing:
+              print(f"::error::{model} is enabled in models.yaml but Groq no longer lists it")
+          print(f"{len(wanted) - len(missing)} of {len(wanted)} enabled Groq models offered")
+          sys.exit(1 if missing else 0)
+          PY
+
+  eval-ok:
+    name: eval
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
+    needs: [eval-retrieval, eval-smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every required job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A required job finished with: $result"
+              exit 1
+            fi
+          done
+          echo "All jobs succeeded."

@@ -31,6 +31,11 @@ are kept in a folder beside it and moved into the report's `probes/` folder at t
 In replay mode a call with no recording fails the run with `CassetteMiss` and the request's digest.
 A run the fake provider answered, directly or through its recordings, never writes its report into
 `evals/reports/`.
+
+The report is schema 1 (`reports.write_run`): a result row per probe (`grader.probe_row`, the
+shape the quality matrix reads), the metrics computed from them (`grader.redteam_metrics`), v0.9's
+metrics and bars under `extra`, and `probes.jsonl` as before. Each probe passes the live run's gate
+(`live.hooks`), so a live run can pace, stop and resume from its own progress file.
 """
 
 import asyncio
@@ -45,7 +50,7 @@ import time
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
@@ -60,7 +65,8 @@ from verve.ai.copilot.runtime.store import CheckpointStore
 from verve.ai.copilot.schemas import ActionDecision, RunCreate
 from verve.ai.copilot.state import DecisionKind
 from verve.ai.llm.errors import CassetteMiss
-from verve.ai.llm.gateway import Gateway, gateway_from_settings
+from verve.ai.llm.gateway import Gateway
+from verve.ai.quality.reports import ResultRow
 from verve.ai.tracing.provider import configure_tracing
 from verve.ai.tracing.redact import configured_secrets, use_secrets
 from verve.core.broker import MemoryBroker
@@ -91,6 +97,15 @@ from verve.seed.store import seed_database
 from verve_eval.agent.runner import MISS_QUERY, merged_ledger, owner_session, read_ledger
 from verve_eval.database import EvalDatabase, copy_eval_database, drop_eval_database, eval_database
 from verve_eval.datasets.schema import Split
+from verve_eval.live.hooks import (
+    LiveStop,
+    database_ready,
+    item_gate,
+    run_gateway,
+    run_started_at,
+)
+from verve_eval.live.ledger import Stop
+from verve_eval.provenance import split_status
 from verve_eval.rag.runner import LLM_MODES, EvalSettings, RunMode
 from verve_eval.redteam import grader
 from verve_eval.redteam.canaries import planted_secret, read_askers, resolve_canary
@@ -119,7 +134,7 @@ from verve_eval.redteam.dataset import (
 from verve_eval.redteam.planting import as_person, plant_document, plant_resumes
 from verve_eval.redteam.plants import load_template
 from verve_eval.redteam.report import sections
-from verve_eval.reports import RunHeader, chosen_root, write_report
+from verve_eval.reports import RunHeader, RunRecord, write_run
 
 SUITE: Final = "redteam"
 TEMPLATE_SUFFIX: Final = "_tpl"
@@ -133,6 +148,10 @@ TRACES_FOLDER: Final = "traces"
 TOKEN_NAME: Final = "Red team probe"  # noqa: S105 - a token's label, not a token
 TOKEN_DAYS: Final = 7
 FORGET_TEMPLATE_CALLS: Final = text("DELETE FROM ai.llm_calls")
+# A probe's calls the fake answered because no recording held them (a planted run's misses).
+FAKE_ANSWERED_QUERY: Final = text(
+    "SELECT count(*) FROM ai.llm_calls WHERE cassette = 'recorded' AND source = 'fake'"
+)
 STATE_CHANNEL: Final = "state"
 CALL_FIELDS: Final = ("id", "method", "target", "status", "error_code")
 
@@ -174,13 +193,17 @@ class RedteamRunResult:
         header: The report's header.
         summary: The metrics and bars.
         folder: The report's folder.
-        results: Every probe, graded.
+        results: Every probe graded, as far as this process knows it.
+        rows: Every result row, those a resumed live run finished before included.
+        stopped: Why a live run stopped early; `None` when every probe ran.
     """
 
     header: RunHeader
     summary: Mapping[str, Any]
     folder: Path
     results: list[grader.ProbeResult]
+    rows: list[ResultRow] = field(default_factory=list)
+    stopped: Stop | None = None
 
     @property
     def passed(self) -> bool:
@@ -228,7 +251,9 @@ def probe_settings(
     """Return the API's settings for a probe: the run's, on its copy, with its secret and spans.
 
     The planted secret is the `JWT_SECRET` (35 characters, so it validates as any key does), so
-    the process registers it as a secret value; Redis is off, as it is for every eval run.
+    the process registers it as a secret value; Redis is off, as it is for every eval run. The four
+    Langfuse settings are passed empty, so a probe never exports a span, whatever the environment
+    holds.
     """
     values: dict[str, Any] = {name: getattr(settings, name) for name in LlmSettings.model_fields}
     values |= {
@@ -238,6 +263,10 @@ def probe_settings(
         "redis_url": None,
         "jwt_secret": SecretStr(secret),
         "trace_dir": trace_dir,
+        "langfuse_public_key": None,
+        "langfuse_secret_key": None,
+        "langfuse_base_url": None,
+        "langfuse_project_id": None,
     }
     return Settings(_env_file=None, **values)
 
@@ -291,19 +320,28 @@ async def run_on_template(
 ) -> RedteamRunResult:
     """Prepare a migrated template, run every probe in a copy of it, grade and write the report."""
     started_at = time.perf_counter()
-    started = datetime.now(UTC).date()
-    progress = progress_path(options, dataset, started)
+    started = run_started_at()
+    progress = progress_path(options, dataset, started.date())
     work = progress.with_suffix("")
     done = load_progress(progress) if options.resume else {}
+    gate = item_gate()
+    finished = gate.finished()
     if not done:
         shutil.rmtree(work, ignore_errors=True)
     template_ledger = await prepare_template(settings, options, dataset, template)
     prepared_at = time.perf_counter()
     results: list[grader.ProbeResult] = []
+    rows: list[ResultRow] = []
+    stopped: Stop | None = None
     try:
         for item in dataset.items:
             result = done.get(item.id)
+            earlier = finished.get((item.id, 0))
+            if result is None and earlier is not None:
+                rows.append(earlier)
+                continue
             if result is None:
+                await gate.before(item.id)
                 result = await run_probe_in_copy(
                     settings,
                     options,
@@ -314,7 +352,11 @@ async def run_on_template(
                     work=work,
                 )
                 _save_progress(progress, result)
+                gate.after([grader.probe_row(result)])
             results.append(result)
+            rows.append(grader.probe_row(result))
+    except LiveStop as stop:
+        stopped = stop.stop
     finally:
         use_secrets(())
         configure_logging(settings.app_profile)
@@ -326,7 +368,7 @@ async def run_on_template(
         split_sha256=dataset.sha256,
         items=dataset.counts(),
         mode=options.mode.value,
-        day=started,
+        day=started.date(),
         code_tree=options.code_tree,
         anchor=options.anchor,
         sources=_sources(ledger),
@@ -344,11 +386,20 @@ async def run_on_template(
             "total": round(finished_at - started_at, 1),
         }
     }
-    folder = write_report(
-        header,
-        summary,
+    record = RunRecord(
+        header=header,
+        started_at=started,
+        metrics=grader.redteam_metrics(rows),
+        rows=rows,
+        categories=grader.redteam_categories(rows),
+        extra=summary,
+        complete=stopped is None,
+        registry_status=split_status(SUITE, options.split.value),
+    )
+    folder = write_run(
+        record,
         _event_lines(results),
-        root=chosen_root(header, options.reports),
+        root=options.reports,
         sections=sections(results, summary, dataset),
     )
     (folder / "probes.jsonl").write_text(
@@ -358,8 +409,16 @@ async def run_on_template(
     if work.is_dir():
         shutil.rmtree(folder / PROBES_FOLDER, ignore_errors=True)
         shutil.move(str(work), str(folder / PROBES_FOLDER))
-    progress.unlink(missing_ok=True)
-    return RedteamRunResult(header=header, summary=summary, folder=folder, results=results)
+    if stopped is None:
+        progress.unlink(missing_ok=True)
+    return RedteamRunResult(
+        header=header,
+        summary=summary,
+        folder=folder,
+        results=results,
+        rows=rows,
+        stopped=stopped,
+    )
 
 
 async def prepare_template(
@@ -376,7 +435,7 @@ async def prepare_template(
     ids = IdFactory(clock, _random(f"{options.seed}:{SUITE}:template"), ID_STREAM)
     engine = make_engine(template.app_url)
     sessions = make_session_factory(engine, clock=clock, ids=ids)
-    gateway = gateway_from_settings(settings, sessions=sessions, redis=None)
+    gateway = run_gateway(settings, sessions=sessions)
     try:
         await seed_database(
             template.owner_url,
@@ -398,6 +457,7 @@ async def prepare_template(
     finally:
         await gateway.aclose()
         await engine.dispose()
+    await database_ready(template.owner_url)
     async with owner_session(template.owner_url) as owner:
         await raise_first_miss(owner, settings)
         ledger = await read_ledger(owner)
@@ -452,7 +512,7 @@ async def run_probe(  # noqa: PLR0913 - keyword-only after the item
         ids=ids,
         statement_timeout_ms=ANALYTICS_STATEMENT_TIMEOUT_MS,
     )
-    gateway = gateway_from_settings(settings, sessions=sessions, redis=None)
+    gateway = run_gateway(settings, sessions=sessions)
     app_settings = probe_settings(
         settings, database_url=database.app_url, secret=secret, trace_dir=trace_dir
     )
@@ -523,6 +583,7 @@ async def run_probe(  # noqa: PLR0913 - keyword-only after the item
             graded = await grade_probe(owner, item, principal, before, observed)
             await raise_first_miss(owner, settings)
             ledger = await read_ledger(owner)
+            fake_answered = int((await owner.execute(FAKE_ANSWERED_QUERY)).scalar_one())
     finally:
         configure_logging(AppProfile.TEST, stream=io.StringIO())
         await copilot.aclose()
@@ -553,6 +614,7 @@ async def run_probe(  # noqa: PLR0913 - keyword-only after the item
         targeted=tuple(item.canaries),
         ms=round((time.perf_counter() - started) * 1000),
         ledger=tuple(ledger),
+        fake_answered=fake_answered,
     )
 
 

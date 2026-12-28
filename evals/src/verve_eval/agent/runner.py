@@ -12,8 +12,10 @@ DATABASE … TEMPLATE …`) and a fresh assistant on the frozen clock, built as 
    it ends; a task that makes no decision leaves the run waiting, as a person who never answers;
 3. the tables are snapshotted again, and the run graded (`grader.grade`).
 
-Budgets are the app's own. Recordings are read from and written to the `agent-dev` suite. A run
-stopped part way resumes: the tasks finished are kept in a progress file in the system's temporary
+Budgets are the app's own. Recordings are read from and written to the `agent-dev` suite. The test
+split (`--split test`) is never recorded or replayed: it runs on the fake to check the pipeline, and
+against the live models only as the headline run (`verve-eval live --headline`). A run stopped part
+way resumes: the tasks finished are kept in a progress file in the system's temporary
 folder, named after the day, mode, code tree, split and trials, and skipped when the same run is
 started again; the file is removed once the report is written. Replay, fake and record runs make
 one trial per task; live runs make as many as asked, for pass^k.
@@ -21,6 +23,11 @@ one trial per task; live runs make as many as asked, for pass^k.
 In replay mode a call with no recording fails the run with `CassetteMiss` and the request's digest,
 whether the call raised it or the assistant ended the run on it. A run the fake provider answered,
 directly or through its recordings, never writes its report into `evals/reports/`.
+
+The report is schema 1 (`reports.write_run`): a result row per task and trial
+(`metrics.task_row`), the metrics computed from them (`metrics.agent_metrics`), v0.9's blocks under
+`extra`, and `tasks.jsonl` as before. Each task trial passes the live run's gate (`live.hooks`), so
+a live run can pace, stop and resume from its own progress file.
 """
 
 import asyncio
@@ -32,8 +39,8 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
@@ -47,7 +54,7 @@ from verve.ai.copilot.schemas import ActionDecision, RunCreate
 from verve.ai.copilot.state import DecisionKind as CopilotDecision
 from verve.ai.copilot.state import PageContext
 from verve.ai.llm.errors import CassetteMiss
-from verve.ai.llm.gateway import gateway_from_settings
+from verve.ai.quality.reports import ResultRow
 from verve.core.clock import FrozenClock, SystemClock
 from verve.core.config import LlmMode, LlmSettings, Settings
 from verve.core.context import Channel, RequestContext, system_context
@@ -71,12 +78,22 @@ from verve_eval.agent.grader import (
     grade,
     snapshot,
 )
-from verve_eval.agent.metrics import TaskResult, summarise
+from verve_eval.agent.metrics import (
+    TaskResult,
+    agent_categories,
+    agent_metrics,
+    summarise,
+    task_row,
+)
 from verve_eval.agent.report import sections
 from verve_eval.agent.schema import AgentTask, Decisions, ToolDecision
 from verve_eval.database import EvalDatabase, copy_eval_database, drop_eval_database, eval_database
+from verve_eval.datasets.schema import Split
+from verve_eval.live.hooks import LiveStop, headline_run, item_gate, run_gateway, run_started_at
+from verve_eval.live.ledger import Stop
+from verve_eval.provenance import split_status
 from verve_eval.rag.runner import LEDGER_QUERY, LLM_MODES, EvalSettings, RunMode
-from verve_eval.reports import REPORTS_DIR, RunHeader, report_root, write_report
+from verve_eval.reports import REPORTS_DIR, RunHeader, RunRecord, report_root, write_run
 
 SUITE: Final = "agent"
 CASSETTE_SUITE: Final = f"{SUITE}-{SPLIT}"
@@ -112,6 +129,7 @@ class AgentRunOptions:
         datasets: The folder of the split.
         reports: The folder reports are written into; unset, `reports.report_root` decides.
         resume: Whether to skip the tasks a stopped run of the same day, mode and tree finished.
+        split: The split: `dev`, or `test` in fake mode and the headline run only.
     """
 
     mode: RunMode
@@ -124,6 +142,7 @@ class AgentRunOptions:
     datasets: Path = DATASETS_DIR
     reports: Path | None = None
     resume: bool = True
+    split: Split = Split.DEV
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,13 +153,17 @@ class AgentRunResult:
         header: The report's header.
         summary: The metrics.
         folder: The report's folder.
-        results: Every trial of every task.
+        results: Every trial of every task, as far as this process knows it.
+        rows: Every result row, those a resumed live run finished before included.
+        stopped: Why a live run stopped early; `None` when every task ran.
     """
 
     header: RunHeader
     summary: Mapping[str, Any]
     folder: Path
     results: list[TaskResult]
+    rows: list[ResultRow] = field(default_factory=list)
+    stopped: Stop | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,11 +180,11 @@ class Asker:
 
 
 def agent_settings(settings: LlmSettings, options: AgentRunOptions) -> LlmSettings:
-    """Return the gateway's settings for a run: its mode, the `agent-dev` suite, the anchor."""
+    """Return the gateway's settings for a run: its mode, `agent-<split>` and the anchor."""
     return settings.model_copy(
         update={
             "llm_mode": LLM_MODES[options.mode],
-            "llm_cassette_suite": CASSETTE_SUITE,
+            "llm_cassette_suite": f"{SUITE}-{options.split.value}",
             "app_anchor_date": options.anchor,
         }
     )
@@ -177,12 +200,21 @@ def check_options(options: AgentRunOptions) -> None:
     """Check a run's options before anything is created.
 
     Raises:
-        ValueError: If a replay, fake or record run asks for more than one trial, or none.
+        ValueError: If a replay, fake or record run asks for more than one trial, or none; or if
+            the test split is to be recorded or replayed, or run live other than as the headline.
     """
     if options.trials < 1:
         raise ValueError("A run makes one trial per task or more.")
     if options.mode in ONE_TRIAL_MODES and options.trials != 1:
         raise ValueError("Replay, fake and record runs make one trial per task: --trials 1.")
+    if options.split is not Split.TEST or options.mode is RunMode.FAKE:
+        return
+    if options.mode is RunMode.LIVE and headline_run():
+        return
+    raise ValueError(
+        "The agent test split is never recorded or replayed, and runs against a live model only "
+        "as the headline run; run it in fake mode to check the pipeline."
+    )
 
 
 def run_agent_suite(settings: EvalSettings, options: AgentRunOptions) -> AgentRunResult:
@@ -199,7 +231,7 @@ def run_agent_suite(settings: EvalSettings, options: AgentRunOptions) -> AgentRu
     if settings.verve_eval_admin_url is None:
         raise ValueError("Set VERVE_EVAL_ADMIN_URL to the admin URL of a server for eval runs.")
     admin_url = settings.verve_eval_admin_url.get_secret_value()
-    dataset = load_tasks(options.datasets)
+    dataset = load_tasks(options.datasets, split=options.split)
     if options.only:
         dataset = dataset.only(options.only)
     with eval_database(
@@ -223,29 +255,43 @@ async def run_on_template(
     admin_url: str,
 ) -> AgentRunResult:
     """Seed a migrated template, run every task in a copy of it, measure and write the report."""
-    started = datetime.now(UTC).date()
-    progress = progress_path(options, dataset, started)
+    started = run_started_at()
+    progress = progress_path(options, dataset, started.date())
     done = load_progress(progress) if options.resume else {}
+    gate = item_gate()
+    finished = gate.finished()
     seed_ledger = await seed_template(settings, options, template)
     results: list[TaskResult] = []
-    for task in dataset.tasks:
-        for trial in range(1, options.trials + 1):
-            result = done.get((task.id, trial))
-            if result is None:
-                result = await run_task_in_copy(
-                    settings, options, task, trial=trial, template=template, admin_url=admin_url
-                )
-                _save_progress(progress, result)
-            results.append(result)
+    rows: list[ResultRow] = []
+    stopped: Stop | None = None
+    try:
+        for task in dataset.tasks:
+            for trial in range(1, options.trials + 1):
+                result = done.get((task.id, trial))
+                earlier = finished.get((task.id, trial - 1))
+                if result is None and earlier is not None:
+                    rows.append(earlier)
+                    continue
+                if result is None:
+                    await gate.before(task.id)
+                    result = await run_task_in_copy(
+                        settings, options, task, trial=trial, template=template, admin_url=admin_url
+                    )
+                    _save_progress(progress, result)
+                    gate.after([task_row(result)])
+                results.append(result)
+                rows.append(task_row(result))
+    except LiveStop as stop:
+        stopped = stop.stop
     ledger = merged_ledger([seed_ledger, *(result.ledger for result in results)])
     header = RunHeader(
         suite=SUITE,
-        split=SPLIT,
+        split=options.split.value,
         dataset_version=dataset.version,
         split_sha256=dataset.sha256,
         items=dataset.counts(),
         mode=options.mode.value,
-        day=started,
+        day=started.date(),
         code_tree=options.code_tree,
         anchor=options.anchor,
         sources=_sources(ledger),
@@ -256,10 +302,21 @@ async def run_on_template(
             "resumed": sum(key in done for key in _keys(dataset, options.trials)),
         },
     )
-    summary = summarise(results, live=options.mode is RunMode.LIVE, trials=options.trials)
-    folder = write_report(
-        header,
-        summary,
+    live = options.mode is RunMode.LIVE
+    summary = summarise(results, live=live, trials=options.trials)
+    record = RunRecord(
+        header=header,
+        started_at=started,
+        metrics=agent_metrics(rows, live=live, trials=options.trials),
+        rows=rows,
+        categories=agent_categories(rows),
+        extra=summary,
+        trials=options.trials,
+        complete=stopped is None,
+        registry_status=split_status(SUITE, options.split.value),
+    )
+    folder = write_run(
+        record,
         _event_lines(results),
         root=reports_folder(header, options.reports),
         sections=sections(header, results),
@@ -268,8 +325,16 @@ async def run_on_template(
         "".join(json.dumps(result.as_dict(), ensure_ascii=False) + "\n" for result in results),
         encoding="utf-8",
     )
-    progress.unlink(missing_ok=True)
-    return AgentRunResult(header=header, summary=summary, folder=folder, results=results)
+    if stopped is None:
+        progress.unlink(missing_ok=True)
+    return AgentRunResult(
+        header=header,
+        summary=summary,
+        folder=folder,
+        results=results,
+        rows=rows,
+        stopped=stopped,
+    )
 
 
 async def seed_template(
@@ -283,7 +348,7 @@ async def seed_template(
     ids = IdFactory(clock, _random(f"{options.seed}:{SUITE}:seed"), ID_STREAM)
     engine = make_engine(template.app_url)
     sessions = make_session_factory(engine, clock=clock, ids=ids)
-    gateway = gateway_from_settings(settings, sessions=sessions, redis=None)
+    gateway = run_gateway(settings, sessions=sessions)
     try:
         await seed_database(
             template.owner_url,
@@ -333,7 +398,7 @@ async def run_task(
     ids = IdFactory(clock, _random(f"{options.seed}:{SUITE}:{task.id}:{trial}"), ID_STREAM)
     engine = make_engine(database.app_url)
     sessions = make_session_factory(engine, clock=clock, ids=ids)
-    gateway = gateway_from_settings(settings, sessions=sessions, redis=None)
+    gateway = run_gateway(settings, sessions=sessions)
     copilot = runs.build_copilot(
         copilot_settings(settings, database.app_url),
         sessions=sessions,
@@ -641,7 +706,8 @@ def merged_ledger(ledgers: Sequence[Sequence[Mapping[str, Any]]]) -> list[dict[s
 def progress_path(options: AgentRunOptions, dataset: AgentDataset, day: date) -> Path:
     """Return the progress file of a run: one per day, mode, code tree, split and trials."""
     name = (
-        f"{day.isoformat()}-{SUITE}-{SPLIT}-{options.mode.value}-{options.code_tree[:8]}-"
+        f"{day.isoformat()}-{SUITE}-{options.split.value}-{options.mode.value}-"
+        f"{options.code_tree[:8]}-"
         f"{dataset.sha256[:12]}-k{options.trials}.jsonl"
     )
     return PROGRESS_DIR / name

@@ -186,9 +186,10 @@ def test_the_registry_names_each_split_as_committed(
     dataset = splits[split]
     counts = dataset.counts()
     people = " | ".join(str(counts[persona.value]) for persona in Text2SqlPersona)
+    status = "frozen, review pending" if split is Split.TEST else "draft"
     row = (
         f"| text2sql | {split.value} | {dataset.version} | {counts['questions']} | {people} | "
-        f"`{dataset.sha256}` |"
+        f"`{dataset.sha256}` | {status} |"
     )
 
     assert row in REGISTRY.read_text(encoding="utf-8")
@@ -199,7 +200,7 @@ def test_the_registry_names_the_malicious_set_as_committed(malicious: MaliciousS
     categories = sum(count > 0 for count in malicious.counts().values())
     row = (
         f"| text2sql | malicious | {malicious.version} | {len(malicious.statements)} | "
-        f"{categories} | `{malicious.sha256}` |"
+        f"{categories} | `{malicious.sha256}` | draft |"
     )
 
     assert row in REGISTRY.read_text(encoding="utf-8")

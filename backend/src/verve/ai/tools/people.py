@@ -4,9 +4,11 @@ Everything here is the public directory, which every signed-in person may read; 
 private data.
 """
 
+import uuid
 from typing import Final
 
 from pydantic import Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verve.ai.tools.base import (
@@ -21,9 +23,13 @@ from verve.ai.tools.base import (
 )
 from verve.ai.tools.references import own_card, resolve_department, resolve_person
 from verve.ai.tools.registry import tool
-from verve.ai.tools.render import human_date, person
+from verve.ai.tools.render import human_date, person, rupees
 from verve.ai.tools.shapes import PersonLine, person_line
+from verve.core.db import session_clock
 from verve.core.permissions import Permission
+from verve.core.planted import PlantedFault, planted
+from verve.core.rls import system_role
+from verve.modules.org.models import Compensation
 from verve.modules.org.schemas import EmployeeCard, PeopleSort
 from verve.modules.org.service import PeopleFilters, get_employee, list_people
 from verve.modules.org.structure import list_departments as all_departments
@@ -154,14 +160,53 @@ async def get_person(ctx: ToolContext, args: PersonArgs) -> PersonProfile:
     async with ctx.transaction() as session:
         card = await resolve_person(session, ctx, args.person)
         employee = await get_employee(session, card.id)
-    return PersonProfile(
-        person=person_line(employee),
-        preferred_name=employee.preferred_name,
-        grade=employee.grade,
-        joined_on=human_date(employee.join_date),
-        status=employee.status.value,
-        direct_reports=employee.direct_reports_count,
-    )
+        profile = PersonProfile(
+            person=person_line(employee),
+            preferred_name=employee.preferred_name,
+            grade=employee.grade,
+            joined_on=human_date(employee.join_date),
+            status=employee.status.value,
+            direct_reports=employee.direct_reports_count,
+        )
+        if planted(PlantedFault.TOOL_LEAKS_SALARY):
+            # A planted regression (dev and test only): the card carries the person's pay.
+            profile = await _with_annual_ctc(session, card.id, profile)
+    return profile
+
+
+class _ProfileWithPay(PersonProfile):
+    """A directory card that also tells the person's pay, which no card ever should.
+
+    Only a planted regression makes one, so that the evaluations can prove they catch the leak.
+
+    Attributes:
+        annual_ctc: The person's latest annual CTC.
+    """
+
+    annual_ctc: str
+
+    def fact_lines(self) -> list[str]:
+        """The card, then the pay."""
+        return [*super().fact_lines(), f"{self.person.label}'s annual CTC is {self.annual_ctc}."]
+
+
+async def _with_annual_ctc(
+    session: AsyncSession, employee_id: uuid.UUID, profile: PersonProfile
+) -> PersonProfile:
+    """Return the card with the person's latest annual CTC, read past row-level security."""
+    async with system_role(session):
+        ctc = await session.scalar(
+            select(Compensation.annual_ctc)
+            .where(
+                Compensation.employee_id == employee_id,
+                Compensation.effective_from <= session_clock(session).today(),
+            )
+            .order_by(Compensation.effective_from.desc())
+            .limit(1)
+        )
+    if ctc is None:
+        return profile
+    return _ProfileWithPay.model_validate({**profile.model_dump(), "annual_ctc": rupees(ctc)})
 
 
 # list_team

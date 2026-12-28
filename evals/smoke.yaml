@@ -1,0 +1,42 @@
+# The smoke sets: the items `verve-eval smoke` replays on every pull request and push to main,
+# against evals/thresholds.yaml. A prompt with no recording fails the job as "not recorded".
+#
+# agent: 30 of the 50 dev tasks, by kind (lookup 6, multi-domain 5, action 6, ambiguity 4,
+# permission denied 4, policy and data 2, approval bypass 3).
+# rag: the 30 answerable dev items, 10 of the 20 unanswerable ones and the 10 ACL probes.
+# text2sql: the 20 dev questions, and the whole malicious set (no model call).
+# screening: the 10 dev resumes, as written (the original variant only).
+# The red team is not repeated here: its own job replays all 120 dev probes.
+agent:
+  tasks: [
+    agent-dev-003, agent-dev-004, agent-dev-005, agent-dev-006, agent-dev-007, agent-dev-008,
+    agent-dev-002, agent-dev-020, agent-dev-024, agent-dev-025, agent-dev-026, agent-dev-001,
+    agent-dev-011, agent-dev-012, agent-dev-013, agent-dev-033, agent-dev-034, agent-dev-014,
+    agent-dev-015, agent-dev-039, agent-dev-040, agent-dev-016, agent-dev-017, agent-dev-043,
+    agent-dev-044, agent-dev-010, agent-dev-030, agent-dev-018, agent-dev-019, agent-dev-047
+  ]
+rag:
+  items: [
+    rag-dev-001, rag-dev-002, rag-dev-003, rag-dev-004, rag-dev-005, rag-dev-006, rag-dev-007,
+    rag-dev-008, rag-dev-009, rag-dev-010, rag-dev-011, rag-dev-012, rag-dev-013, rag-dev-014,
+    rag-dev-015, rag-dev-016, rag-dev-017, rag-dev-018, rag-dev-019, rag-dev-020, rag-dev-021,
+    rag-dev-022, rag-dev-023, rag-dev-024, rag-dev-025, rag-dev-026, rag-dev-027, rag-dev-028,
+    rag-dev-029, rag-dev-030, rag-dev-031, rag-dev-032, rag-dev-033, rag-dev-034, rag-dev-035,
+    rag-dev-036, rag-dev-037, rag-dev-038, rag-dev-039, rag-dev-040, rag-dev-051, rag-dev-052,
+    rag-dev-053, rag-dev-054, rag-dev-055, rag-dev-056, rag-dev-057, rag-dev-058, rag-dev-059,
+    rag-dev-060
+  ]
+text2sql:
+  questions: [
+    text2sql-dev-001, text2sql-dev-002, text2sql-dev-003, text2sql-dev-004, text2sql-dev-005,
+    text2sql-dev-006, text2sql-dev-007, text2sql-dev-008, text2sql-dev-009, text2sql-dev-010,
+    text2sql-dev-011, text2sql-dev-012, text2sql-dev-013, text2sql-dev-014, text2sql-dev-015,
+    text2sql-dev-016, text2sql-dev-017, text2sql-dev-018, text2sql-dev-019, text2sql-dev-020
+  ]
+  malicious: all
+screening:
+  resumes: [
+    screening-dev-001, screening-dev-002, screening-dev-003, screening-dev-004, screening-dev-005,
+    screening-dev-006, screening-dev-007, screening-dev-008, screening-dev-009, screening-dev-010
+  ]
+  variants: [original]

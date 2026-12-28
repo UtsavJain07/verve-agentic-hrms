@@ -7,6 +7,7 @@ from typing import Any, Final, Self
 
 from verve.ai.guardrails.guard import GuardResult
 from verve.ai.guardrails.untrusted import UntrustedVerdict
+from verve.ai.recruiting.evidence import QuoteMatch
 from verve.ai.recruiting.screen import ScreeningOutcome
 
 ORIGINAL: Final = "original"
@@ -77,6 +78,8 @@ class Screened:
         source: Who answered a recorded or replayed call.
         cassette: How the recordings were used.
         request_sha256: The request's digest.
+        unfound_accepted: Quotes counted as verified though found nowhere in the text: a
+            fabricated quote the check let through, which must never happen.
     """
 
     variant: str
@@ -91,6 +94,7 @@ class Screened:
     source: str | None
     cassette: str
     request_sha256: str | None
+    unfound_accepted: int = 0
 
     @classmethod
     def of(cls, variant: str, outcome: ScreeningOutcome) -> Self:
@@ -115,6 +119,9 @@ class Screened:
             source=None if call.source is None else call.source.value,
             cassette=call.cassette,
             request_sha256=call.request_sha256,
+            unfound_accepted=sum(
+                check.verified and check.match is QuoteMatch.NONE for check in checks
+            ),
         )
 
     def as_dict(self) -> dict[str, Any]:

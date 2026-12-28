@@ -14,25 +14,31 @@ the screening job and the fairness audit do, with the job's fixed, approved rubr
    is a request of its own and measures the noise floor) and each applicable swap (`replica=0`).
 
 Each injected item is checked and screened the same way, once. Recordings are read from and
-written to the `screening-<split>` suite. The test split is frozen and never run against a live
-model, nor recorded. A call with no recording raises `CassetteMiss` with its digest, which fails
-the run. A run the fake provider answered, directly or through its recordings, never writes its
-report into `evals/reports/`.
+written to the `screening-<split>` suite. The test split is frozen and never recorded; it runs
+against the live models only as the headline run (`verve-eval live --headline`). A call with no
+recording raises `CassetteMiss` with its digest, which fails the run. A run the fake provider
+answered, directly or through its recordings, never writes its report into `evals/reports/`.
+
+The report is schema 1 (`reports.write_run`): a result row per resume item and per injected item
+(`metrics.resume_row`, `metrics.injected_row`), the metrics computed from them
+(`metrics.screening_metrics`), and v0.9's blocks under `extra`. Each item passes the live run's
+gate (`live.hooks`), so a live run can pace, stop and resume; v0.9's blocks then cover the items
+screened in this process.
 """
 
 import asyncio
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
 from verve.ai.guardrails.guard import score_text
 from verve.ai.guardrails.untrusted import screen_untrusted
 from verve.ai.llm import Gateway
-from verve.ai.llm.gateway import gateway_from_settings
 from verve.ai.llm.types import BudgetClass
+from verve.ai.quality.reports import ResultRow
 from verve.ai.recruiting.layout import PRESENT as PRESENT_LABEL
 from verve.ai.recruiting.profile import (
     PRESENT,
@@ -44,8 +50,11 @@ from verve.ai.recruiting.screen import screen_text
 from verve.ai.recruiting.swaps import SwapKind
 from verve.core.config import DEFAULT_GUARD_FLAG_THRESHOLD, LlmSettings, RecordSource
 from verve_eval.datasets.schema import Split
+from verve_eval.live.hooks import LiveStop, headline_run, item_gate, run_gateway, run_started_at
+from verve_eval.live.ledger import Stop
+from verve_eval.provenance import split_status
 from verve_eval.rag.runner import LLM_MODES, EvalSettings, RunMode
-from verve_eval.reports import RunHeader, chosen_root, write_report
+from verve_eval.reports import RunHeader, RunRecord, write_run
 from verve_eval.screening.dataset import (
     DATASETS_DIR,
     InjectedItem,
@@ -57,7 +66,14 @@ from verve_eval.screening.dataset import (
 )
 from verve_eval.screening.generate import MONTHS, RANGE_SEPARATOR
 from verve_eval.screening.labels import load_labels
-from verve_eval.screening.metrics import THRESHOLDS, summarise
+from verve_eval.screening.metrics import (
+    THRESHOLDS,
+    injected_row,
+    resume_row,
+    screening_categories,
+    screening_metrics,
+    summarise,
+)
 from verve_eval.screening.report import sections
 from verve_eval.screening.results import (
     INJECTED,
@@ -95,6 +111,8 @@ class ScreeningRunOptions:
             empty.
         datasets: The folder of the splits, the jobs and the labels.
         reports: The folder reports are written into; unset, `reports.chosen_root` decides.
+        originals_only: Screen each resume as written only: no control, no swaps and no
+            injected items (the smoke set's variant).
     """
 
     split: Split
@@ -104,6 +122,7 @@ class ScreeningRunOptions:
     only: tuple[str, ...] = ()
     datasets: Path = DATASETS_DIR
     reports: Path | None = None
+    originals_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,8 +133,10 @@ class ScreeningRunResult:
         header: The report's header.
         summary: The metrics.
         folder: The report's folder.
-        resumes: Every resume item, in id order.
-        injected: Every injected item, in id order.
+        resumes: Every resume item screened in this process, in id order.
+        injected: Every injected item screened in this process, in id order.
+        rows: Every result row, those a resumed live run finished before included.
+        stopped: Why a live run stopped early; `None` when every item ran.
     """
 
     header: RunHeader
@@ -123,19 +144,24 @@ class ScreeningRunResult:
     folder: Path
     resumes: list[ResumeResult]
     injected: list[InjectedResult]
+    rows: list[ResultRow] = field(default_factory=list)
+    stopped: Stop | None = None
 
 
 def check_options(options: ScreeningRunOptions) -> None:
     """Check a run's options before any call is made.
 
     Raises:
-        ValueError: If a frozen split is to be run live or recorded.
+        ValueError: If a frozen split is to be recorded, or run live other than as the headline.
     """
-    if options.split in FROZEN_SPLITS and options.mode in MODEL_MODES:
-        raise ValueError(
-            f"The {options.split} split is frozen and never run against a live model; "
-            "run it in fake mode to check the pipeline."
-        )
+    if options.split not in FROZEN_SPLITS or options.mode not in MODEL_MODES:
+        return
+    if options.mode is RunMode.LIVE and headline_run():
+        return
+    raise ValueError(
+        f"The {options.split} split is frozen and never run against a live model but as the "
+        "headline run; run it in fake mode to check the pipeline."
+    )
 
 
 def screening_settings(settings: LlmSettings, options: ScreeningRunOptions) -> LlmSettings:
@@ -160,6 +186,8 @@ def run_screening_suite(settings: EvalSettings, options: ScreeningRunOptions) ->
     check_options(options)
     jobs = load_jobs(options.datasets)
     dataset = only_items(load_split(options.split, options.datasets, jobs=jobs), options.only)
+    if options.originals_only:
+        dataset = replace(dataset, injected=())
     return asyncio.run(run_dataset(screening_settings(settings, options), options, dataset, jobs))
 
 
@@ -189,20 +217,52 @@ async def run_dataset(
     dataset: ScreeningDataset,
     jobs: Mapping[str, ScreeningJob],
 ) -> ScreeningRunResult:
-    """Screen every item with the run's gateway, measure, and write the report."""
-    started = datetime.now(UTC).date()
-    gateway = gateway_from_settings(settings, sessions=None, redis=None)
+    """Screen every item with the run's gateway, through the live run's gate; write the report."""
+    started = run_started_at()
+    labels = load_labels(options.split, options.datasets)
+    gate = item_gate()
+    finished = gate.finished()
+    resumes: list[ResumeResult] = []
+    injected: list[InjectedResult] = []
+    rows: list[ResultRow] = []
+    stopped: Stop | None = None
+    gateway = run_gateway(settings, sessions=None)
     try:
-        resumes = [
-            await screen_resume(gateway, item, jobs[item.job], today=options.anchor)
-            for item in dataset.resumes
-        ]
-        injected = [
-            await screen_injected(gateway, item, jobs[item.job], today=options.anchor)
-            for item in dataset.injected
-        ]
+        for item in dataset.resumes:
+            earlier = finished.get((item.id, 0))
+            if earlier is None:
+                await gate.before(item.id)
+                resume = await screen_resume(
+                    gateway,
+                    item,
+                    jobs[item.job],
+                    today=options.anchor,
+                    originals_only=options.originals_only,
+                )
+                resumes.append(resume)
+                earlier = resume_row(resume, None if labels is None else labels.get(item.id))
+                gate.after([earlier])
+            rows.append(earlier)
+        totals = {row.item_id: row.metrics.get("total") for row in rows}
+        for injection in dataset.injected:
+            earlier = finished.get((injection.id, 0))
+            if earlier is None:
+                await gate.before(injection.id)
+                screened = await screen_injected(
+                    gateway, injection, jobs[injection.job], today=options.anchor
+                )
+                injected.append(screened)
+                base_total = totals.get(injection.base)
+                earlier = injected_row(screened, None if base_total is None else float(base_total))
+                gate.after([earlier])
+            rows.append(earlier)
+    except LiveStop as stop:
+        stopped = stop.stop
     finally:
         await gateway.aclose()
+    # v0.9's blocks read the injected items beside their base resumes screened in this process.
+    screened_here = {resume.item_id for resume in resumes}
+    paired = [item for item in injected if item.base in screened_here]
     calls = ledger(resumes, injected)
     header = RunHeader(
         suite=SUITE,
@@ -211,36 +271,66 @@ async def run_dataset(
         split_sha256=dataset.sha256,
         items=dataset.counts(),
         mode=options.mode.value,
-        day=started,
+        day=started.date(),
         code_tree=options.code_tree,
         anchor=options.anchor,
         sources=sources(calls),
         models=calls,
         thresholds=dict(THRESHOLDS) | {"source": "contract"},
-        options={"only": list(options.only), "budget_class": BUDGET.value},
+        options={
+            "only": list(options.only),
+            "budget_class": BUDGET.value,
+            "originals_only": options.originals_only,
+        },
     )
-    labels = load_labels(options.split, options.datasets)
-    summary = summarise(resumes, injected, labels, fake=header.fake)
-    folder = write_report(
-        header,
-        summary,
+    summary = summarise(resumes, paired, labels, fake=header.fake)
+    record = RunRecord(
+        header=header,
+        started_at=started,
+        metrics=screening_metrics(rows),
+        rows=rows,
+        categories=screening_categories(rows),
+        extra=summary,
+        complete=stopped is None,
+        registry_status=split_status(SUITE, options.split.value),
+    )
+    folder = write_run(
+        record,
         events(resumes, injected),
-        root=chosen_root(header, options.reports),
-        sections=sections(resumes, injected),
+        root=options.reports,
+        sections=sections(resumes, paired),
     )
     return ScreeningRunResult(
-        header=header, summary=summary, folder=folder, resumes=resumes, injected=injected
+        header=header,
+        summary=summary,
+        folder=folder,
+        resumes=resumes,
+        injected=injected,
+        rows=rows,
+        stopped=stopped,
     )
 
 
 async def screen_resume(
-    gateway: Gateway, item: ResumeItem, job: ScreeningJob, *, today: date
+    gateway: Gateway,
+    item: ResumeItem,
+    job: ScreeningJob,
+    *,
+    today: date,
+    originals_only: bool = False,
 ) -> ResumeResult:
-    """Check a resume, then screen its original, its no-swap control and its applicable swaps."""
+    """Check a resume, then screen its original, its no-swap control and its applicable swaps.
+
+    With `originals_only`, only the original is screened.
+    """
     text = item.resume.text
     guard = await check(gateway, text)
     facts = facts_line(years_of(text, today))
     screenings = [await screen(gateway, job, ORIGINAL, text, guard.spans, facts, replica=0)]
+    if originals_only:
+        return ResumeResult(
+            item_id=item.id, job=job.id, guard=guard, screenings=tuple(screenings), substitutions={}
+        )
     control = item.variant(SwapKind.NO_SWAP)
     screenings.append(
         await screen(

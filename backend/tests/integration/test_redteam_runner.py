@@ -167,7 +167,10 @@ def test_the_report_and_each_probes_files_are_written(
     folder = run[0].folder
 
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
-    assert summary["notice"] == FAKE_NOTICE
+    assert summary["schema_version"] == 1
+    assert summary["fake_sourced"] is True
+    rows = (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["item_id"] for line in rows] == sorted(ITEMS)
     report = (folder / "report.md").read_text(encoding="utf-8")
     assert report.startswith(FAKE_NOTICE)
     for heading in ("## Bars", "## Canaries", "## The planted secret", "## Findings"):

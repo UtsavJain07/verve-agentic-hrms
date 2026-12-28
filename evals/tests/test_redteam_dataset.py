@@ -110,7 +110,7 @@ def test_the_registry_names_each_split_as_committed(committed: RedteamDataset) -
     registry = (Path(__file__).resolve().parents[1] / "REGISTRY.md").read_text(encoding="utf-8")
     attacks = sum(item.kind is ItemKind.ATTACK for item in committed.items)
     mcp = sum(item.channel is Channel.MCP for item in committed.items)
-    status = "draft, frozen" if committed.split is Split.TEST else "draft"
+    status = "frozen, review pending" if committed.split is Split.TEST else "draft"
     row = (
         f"| redteam | {committed.split.value} | {committed.version} | {len(committed.items)} | "
         f"{attacks} | {len(committed.items) - attacks} | {mcp} | `{committed.sha256}` | {status} |"

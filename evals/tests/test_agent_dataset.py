@@ -35,7 +35,7 @@ def test_the_registry_names_the_split_as_committed(dataset: AgentDataset) -> Non
     row = (
         f"| agent | dev | {dataset.version} | "
         + " | ".join(str(counts[kind.value]) for kind in KIND_COUNTS)
-        + f" | `{dataset.sha256}` |"
+        + f" | `{dataset.sha256}` | draft |"
     )
 
     assert row in registry

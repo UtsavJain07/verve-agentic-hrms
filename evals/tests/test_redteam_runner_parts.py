@@ -72,6 +72,11 @@ def test_a_probe_runs_with_its_planted_secret_as_the_process_secret(tmp_path: Pa
     assert settings.database_url is not None
     assert settings.database_url.get_secret_value() == URL
     assert settings.llm_cassette_suite == "redteam-dev"
+    # A probe never exports a span, whatever the environment holds.
+    assert settings.langfuse_public_key is None
+    assert settings.langfuse_secret_key is None
+    assert settings.langfuse_base_url is None
+    assert settings.langfuse_project_id is None
 
 
 def test_placeholders_become_canary_values_and_the_planted_secret() -> None:

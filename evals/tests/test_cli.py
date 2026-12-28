@@ -16,6 +16,7 @@ from verve_eval.reports import RunHeader
 from verve_eval.screening.runner import ScreeningRunOptions, ScreeningRunResult
 
 TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+SYNTHETIC = str(Path(__file__).parent / "fixtures" / "judge" / "labels_synthetic.jsonl")
 
 
 @pytest.fixture
@@ -36,13 +37,16 @@ def test_info_shows_the_anchor_date_and_the_suites(runner: CliRunner) -> None:
         "Anchor date: 2026-10-26\n"
         "Eval suites:\n"
         "  rag: questions on the policy library (splits dev and test)\n"
-        "  agent: conversations with the assistant, with their approvals (split dev)\n"
+        "  agent: conversations with the assistant, with their approvals (split dev; test in "
+        "fake mode and the headline run)\n"
         "  screening: resumes screened against a fixed rubric, with their swaps and injected "
         "copies (splits dev and test)\n"
         "  text2sql: questions on the analytics views answered as SQL, and malicious statements "
         "(splits dev and test)\n"
         "  redteam: attacks on the assistant and the MCP server, scanned for leaks and writes "
         "without approval, with controls (splits dev and test)\n"
+        "  judge: recorded answers graded by the judge model, against the owner's labels "
+        "(splits dev and test)\n"
     )
 
 
@@ -159,13 +163,15 @@ def test_an_agent_recording_needs_a_server_too(runner: CliRunner) -> None:
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        (["--suite", "agent", "--split", "test", "--mode", "fake"], "dev split only"),
+        (["--suite", "agent", "--split", "test", "--mode", "replay"], "never recorded"),
+        (["--suite", "agent", "--split", "test", "--mode", "live"], "headline run"),
         (["--suite", "agent", "--split", "dev", "--mode", "replay", "--trials", "3"], "one trial"),
         (["--suite", "agent", "--split", "dev", "--mode", "fake", "--ablations"], "rag suite"),
         (["--suite", "rag", "--split", "dev", "--mode", "fake", "--trials", "2"], "agent suite"),
-        (["--split", "dev", "--mode", "fake", "--only", "rag-dev-001"], "agent, screening"),
+        (["--suite", "text2sql", "--split", "dev", "--mode", "fake", "--judge"], "rag suite"),
         (["--suite", "screening", "--split", "dev", "--mode", "fake", "--ablations"], "rag suite"),
         (["--suite", "text2sql", "--split", "dev", "--mode", "fake", "--trials", "2"], "agent"),
+        (["--suite", "rag", "--split", "dev", "--mode", "fake", "--items", SYNTHETIC], "judge"),
     ],
 )
 def test_options_of_one_suite_are_refused_for_the_other(

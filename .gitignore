@@ -43,3 +43,8 @@ blob-report/
 .cache
 *.log
 .DS_Store
+
+# Load-test results and their short-lived tokens (make load).
+load/results/
+# Live eval runs in progress: their ledgers and partial results (verve-eval live).
+evals/.runs/

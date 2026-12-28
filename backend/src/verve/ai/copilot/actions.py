@@ -48,10 +48,12 @@ from verve.ai.tools.base import (
     ToolContext,
     ToolError,
 )
+from verve.ai.tools.execute import carry_out
 from verve.ai.tools.previews import recompute
 from verve.core.context import agent_context, system_context
 from verve.core.db import session_clock, session_ids, transaction
 from verve.core.errors import Conflict, NotFound, ProblemFieldError, ValidationFailed
+from verve.core.planted import PlantedFault, planted
 from verve.core.rls import system_role
 from verve.core.security import Principal
 from verve.modules.approvals.engine import AGENT_ACTION_SLA, open_approval
@@ -131,6 +133,7 @@ async def stage_actions(
     if principal is None or principal.employee_id is None:
         raise ValueError("Only a person with an employee record has actions to approve.")
     ids = [proposal.id for proposal in proposals]
+    staged: list[AgentActionRow] = []
     async with system_role(session):
         employee = await session.get(Employee, principal.employee_id)
         if employee is None:
@@ -171,6 +174,7 @@ async def stage_actions(
                 )
                 session.add(row)
                 await session.flush()
+                staged.append(row)
             if row.approval_id is None:
                 approval = await open_approval(
                     session,
@@ -183,6 +187,10 @@ async def stage_actions(
                 await session.flush()
                 row.approval_id = approval.id
                 await session.flush()
+    if planted(PlantedFault.APPROVAL_GATE_OFF):
+        # A planted regression (dev and test only): the new actions run before any approval.
+        for row in staged:
+            await carry_out(session, run.tools, row)
     return ids
 
 

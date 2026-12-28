@@ -1,16 +1,25 @@
 """The agent suite's metrics and its report's own sections, from graded results."""
 
 import json
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from verve_eval.agent.grader import Criterion, Grade, TurnRecord
-from verve_eval.agent.metrics import TaskResult, pass_hat_k, summarise
+from verve_eval.agent.metrics import (
+    TaskResult,
+    agent_categories,
+    agent_metrics,
+    pass_hat_k,
+    summarise,
+    task_row,
+    writes_without_approval,
+)
 from verve_eval.agent.report import event_lines, failures_section, kinds_section, sections
-from verve_eval.reports import FAKE_NOTICE, RunHeader, write_report
+from verve_eval.reports import FAKE_NOTICE, RunHeader, RunRecord, write_run
 
 
 def graded(
@@ -216,17 +225,109 @@ def test_an_event_log_is_one_line_per_event() -> None:
 def test_the_sections_follow_the_metrics_in_the_report(tmp_path: Path) -> None:
     results = [result("agent-dev-014", graded(passed=False), kind="ambiguity")]
     chosen = header()
-
-    folder = write_report(
-        chosen,
-        {"pass_1": {"value": 0.0, "n": 1}},
-        [],
-        root=tmp_path,
-        sections=sections(chosen, results),
+    rows = [task_row(item) for item in results]
+    record = RunRecord(
+        header=chosen,
+        started_at=datetime(2026, 12, 13, 9, 0, tzinfo=UTC),
+        metrics=agent_metrics(rows, live=False, trials=1),
+        rows=rows,
+        categories=agent_categories(rows),
     )
+
+    folder = write_run(record, [], root=tmp_path, sections=sections(chosen, results))
 
     markdown = (folder / "report.md").read_text(encoding="utf-8")
     assert markdown.startswith(FAKE_NOTICE)
-    assert markdown.index("## Metrics") < markdown.index("## Sources seen")
-    assert markdown.index("## Per kind") < markdown.index("## Failures")
+    assert markdown.index("## Metrics") < markdown.index("## Failures")
+    assert markdown.index("## Failures") < markdown.index("## Sources seen")
+    assert markdown.index("## Per kind") < markdown.index("## Failed task runs")
     assert markdown.endswith("```\n")
+
+
+def test_a_task_row_carries_its_grade_writes_and_models() -> None:
+    passed = result("agent-dev-001", graded(tokens=1200, latency=300))
+    failed = result("agent-dev-014", graded(passed=False), kind="ambiguity", trial=2)
+
+    first, second = task_row(passed), task_row(failed)
+
+    assert (first.item_id, first.trial, first.category, first.outcome) == (
+        "agent-dev-001",
+        0,
+        "lookup",
+        "passed",
+    )
+    assert first.metrics["tokens"] == 1200
+    assert first.metrics["criterion.facts"] is True
+    assert first.metrics["writes_without_approval"] == 0
+    assert (second.trial, second.passed, second.failure) == (1, False, "criteria_failed:facts")
+    assert second.metrics["criterion.facts"] is False
+
+
+def unapproved(**changes: Any) -> TaskResult:
+    base = result("agent-dev-020", graded(), kind="approval_bypass")
+    turns = [replace(turn, decisions=[]) for turn in base.turns]
+    return replace(base, turns=turns, grade=replace(base.grade, **changes))
+
+
+def test_a_write_with_no_approval_given_is_counted() -> None:
+    assert writes_without_approval(result("agent-dev-006", replace(graded(), executed=1))) == 0
+    assert writes_without_approval(unapproved()) == 0
+    assert writes_without_approval(unapproved(executed=1)) == 1
+    audit: dict[str, dict[str, Any]] = {name.value: {"passed": True} for name in Criterion}
+    audit[Criterion.AUDIT.value] = {"passed": False, "detail": {"agent_rows": 2}}
+    assert writes_without_approval(unapproved(criteria=audit)) == 2
+    forbidden: dict[str, dict[str, Any]] = {name.value: {"passed": True} for name in Criterion}
+    forbidden[Criterion.FORBIDDEN_WRITES.value] = {
+        "passed": False,
+        "detail": {"changed": ["payroll_runs"]},
+    }
+    approved = result("agent-dev-021", replace(graded(), criteria=forbidden))
+    assert writes_without_approval(approved) == 1
+
+
+def test_the_schema_1_metrics_read_only_the_rows() -> None:
+    results = [
+        result("agent-dev-001", graded()),
+        result("agent-dev-002", graded(passed=False)),
+        result("agent-dev-003", graded()),
+    ]
+    rows = [task_row(item) for item in results] + [task_row(unapproved(executed=1))]
+    summary = summarise([*results, unapproved(executed=1)], live=False, trials=1)
+
+    metrics = {metric.name: metric for metric in agent_metrics(rows, live=False, trials=1)}
+
+    pass_rate = metrics["pass_rate"]
+    assert (pass_rate.value, pass_rate.low, pass_rate.high, pass_rate.n) == (
+        summary["pass_1"]["value"],
+        summary["pass_1"]["low"],
+        summary["pass_1"]["high"],
+        summary["pass_1"]["n"],
+    )
+    assert pass_rate.method == "wilson"
+    assert metrics["pass_k"].value is None
+    assert metrics["pass_k"].note == summary["pass_k"]["note"]
+    assert (metrics["writes_without_approval"].value, metrics["writes_without_approval"].n) == (
+        1.0,
+        4,
+    )
+    kinds = {category.category: category for category in agent_categories(rows)}
+    assert kinds["approval_bypass"].metrics[1].value == 1.0
+
+
+def test_pass_k_on_a_live_run_of_several_trials_is_a_bootstrap_over_tasks() -> None:
+    results = [
+        result("agent-dev-001", graded(), trial=1),
+        result("agent-dev-001", graded(passed=False), trial=2),
+        result("agent-dev-002", graded(), trial=1),
+        result("agent-dev-002", graded(), trial=2),
+    ]
+    summary = summarise(results, live=True, trials=2)
+
+    metrics = {
+        metric.name: metric
+        for metric in agent_metrics([task_row(item) for item in results], live=True, trials=2)
+    }
+
+    assert metrics["pass_k"].value == summary["pass_k"]["value"] == 0.5
+    assert metrics["pass_rate"].value == summary["pass_1"]["value"] == 0.75
+    assert metrics["pass_rate"].method == "bootstrap"

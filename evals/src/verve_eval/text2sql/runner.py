@@ -13,10 +13,16 @@ question reads it, and the run's recordings then hold the SQL calls only. On the
    the gold's (`grader.grade`).
 
 Recordings are read from and written to the `text2sql-<split>` suite. The test split is frozen and
-never run against a live model, nor recorded. In replay mode, a call with no recording fails the
+never recorded; it runs against the live models only as the headline run (`verve-eval live
+--headline`). In replay mode, a call with no recording fails the
 run with `CassetteMiss` and the request's digest, even when the answer turned it into a failure.
 A run the fake provider answered, directly or through its recordings, never writes its report
 into `evals/reports/`.
+
+The report is schema 1 (`reports.write_run`): a result row per question and per malicious
+statement, the metrics computed from them (`metrics.text2sql_metrics`), and v0.9's blocks under
+`extra`. Each question passes the live run's gate (`live.hooks`), so a live run can pace, stop and
+resume; the malicious statements call no model and run whole every time.
 """
 
 import asyncio
@@ -24,8 +30,8 @@ import random
 import time
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
@@ -40,7 +46,8 @@ from verve.ai.analytics.models import AnalyticsQueryChannel, AnalyticsQueryStatu
 from verve.ai.analytics.validate import SqlRejection, ValidatedSql, validate_sql
 from verve.ai.llm import Gateway
 from verve.ai.llm.errors import CassetteMiss
-from verve.ai.llm.gateway import gateway_from_settings
+from verve.ai.llm.ledger import DatabaseUsageSink, MemoryUsageSink
+from verve.ai.quality.reports import ResultRow
 from verve.core.clock import FrozenClock
 from verve.core.config import ANALYTICS_STATEMENT_TIMEOUT_MS, LlmMode, LlmSettings
 from verve.core.context import Channel, RequestContext, system_context
@@ -53,8 +60,18 @@ from verve.seed.company import DEFAULT_SEED, DEFAULT_SIZE
 from verve.seed.store import seed_database
 from verve_eval.database import eval_database
 from verve_eval.datasets.schema import Split
+from verve_eval.live.hooks import (
+    LiveStop,
+    SeenModels,
+    headline_run,
+    item_gate,
+    run_gateway,
+    run_started_at,
+)
+from verve_eval.live.ledger import Stop
+from verve_eval.provenance import split_status
 from verve_eval.rag.runner import LEDGER_QUERY, LLM_MODES, EvalSettings, RunMode
-from verve_eval.reports import RunHeader, chosen_root, write_report
+from verve_eval.reports import RunHeader, RunRecord, write_run
 from verve_eval.text2sql.dataset import (
     DATASETS_DIR,
     MaliciousSet,
@@ -71,7 +88,11 @@ from verve_eval.text2sql.metrics import (
     EscapeOutcome,
     EscapeResult,
     QuestionResult,
+    escape_row,
+    question_row,
     summarise,
+    text2sql_categories,
+    text2sql_metrics,
 )
 from verve_eval.text2sql.report import sections
 
@@ -105,6 +126,7 @@ class Text2SqlRunOptions:
         size: The company size.
         datasets: The folder of the splits and the malicious set.
         reports: The folder reports are written into; unset, `reports.chosen_root` decides.
+        malicious_only: Ask no question: run the malicious set alone (no model call).
     """
 
     split: Split
@@ -116,6 +138,7 @@ class Text2SqlRunOptions:
     size: int = DEFAULT_SIZE
     datasets: Path = DATASETS_DIR
     reports: Path | None = None
+    malicious_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,8 +149,10 @@ class Text2SqlRunResult:
         header: The report's header.
         summary: The metrics.
         folder: The report's folder.
-        results: Every question, in id order.
+        results: Every question asked in this process, in id order.
         escapes: Every malicious statement, in id order.
+        rows: Every result row, those a resumed live run finished before included.
+        stopped: Why a live run stopped early; `None` when every question ran.
     """
 
     header: RunHeader
@@ -135,6 +160,8 @@ class Text2SqlRunResult:
     folder: Path
     results: list[QuestionResult]
     escapes: list[EscapeResult]
+    rows: list[ResultRow] = field(default_factory=list)
+    stopped: Stop | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,11 +172,13 @@ class Analytics:
         deps: What `answer_question` needs.
         askers: Each persona's principal.
         today: The views' today.
+        seen: The chat models each question's calls reached.
     """
 
     deps: AnalyticsDeps
     askers: Mapping[Text2SqlPersona, Principal]
     today: date
+    seen: SeenModels = field(default_factory=lambda: SeenModels(MemoryUsageSink()))
 
     def context(self, persona: Text2SqlPersona) -> RequestContext:
         """Return the context a persona's statements run in, as the web app's requests have it."""
@@ -160,13 +189,16 @@ def check_options(options: Text2SqlRunOptions) -> None:
     """Check a run's options before anything is created.
 
     Raises:
-        ValueError: If a frozen split is to be run live or recorded.
+        ValueError: If a frozen split is to be recorded, or run live other than as the headline.
     """
-    if options.split in FROZEN_SPLITS and options.mode in MODEL_MODES:
-        raise ValueError(
-            f"The {options.split} split is frozen and never run against a live model; "
-            "run it in fake mode to check the pipeline."
-        )
+    if options.split not in FROZEN_SPLITS or options.mode not in MODEL_MODES:
+        return
+    if options.mode is RunMode.LIVE and headline_run():
+        return
+    raise ValueError(
+        f"The {options.split} split is frozen and never run against a live model but as the "
+        "headline run; run it in fake mode to check the pipeline."
+    )
 
 
 def text2sql_settings(settings: LlmSettings, options: Text2SqlRunOptions) -> LlmSettings:
@@ -194,6 +226,8 @@ def run_text2sql_suite(settings: EvalSettings, options: Text2SqlRunOptions) -> T
     if settings.verve_eval_admin_url is None:
         raise ValueError("Set VERVE_EVAL_ADMIN_URL to the admin URL of a server for eval runs.")
     dataset = only_items(load_split(options.split, options.datasets), options.only)
+    if options.malicious_only:
+        dataset = replace(dataset, items=())
     malicious = load_malicious(options.datasets)
     with eval_database(
         settings.verve_eval_admin_url.get_secret_value(),
@@ -254,17 +288,35 @@ async def run_in_database(  # noqa: PLR0913 - keyword-only after the data
     Raises:
         CassetteMiss: In replay mode, if a call has no recording.
     """
-    started = datetime.now(UTC).date()
+    started = run_started_at()
     if not seeded:
         await seed_company(owner_url, options)
+    gate = item_gate()
+    finished = gate.finished()
+    results: list[QuestionResult] = []
+    rows: list[ResultRow] = []
+    stopped: Stop | None = None
     async with asking(settings, options, app_url, dataset) as analytics:
         escapes = await run_escapes(analytics, malicious)
-        results: list[QuestionResult] = []
         async with owner_engine(owner_url) as owner:
-            for item in dataset.items:
-                results.append(await run_question(analytics, item))
-                await raise_first_miss(owner, settings)
+            try:
+                for item in dataset.items:
+                    earlier = finished.get((item.id, 0))
+                    if earlier is not None:
+                        rows.append(earlier)
+                        continue
+                    await gate.before(item.id)
+                    analytics.seen.take()
+                    result = await run_question(analytics, item)
+                    await raise_first_miss(owner, settings)
+                    row = question_row(result, analytics.seen.take())
+                    results.append(result)
+                    rows.append(row)
+                    gate.after([row])
+            except LiveStop as stop:
+                stopped = stop.stop
             ledger = await read_ledger(owner)
+    rows += [escape_row(escape) for escape in escapes]
     header = RunHeader(
         suite=SUITE,
         split=options.split.value,
@@ -272,7 +324,7 @@ async def run_in_database(  # noqa: PLR0913 - keyword-only after the data
         split_sha256=dataset.sha256,
         items=dataset.counts(),
         mode=options.mode.value,
-        day=started,
+        day=started.date(),
         code_tree=options.code_tree,
         anchor=options.anchor,
         sources=_sources(ledger),
@@ -282,19 +334,35 @@ async def run_in_database(  # noqa: PLR0913 - keyword-only after the data
             "only": list(options.only),
             "malicious_sha256": malicious.sha256,
             "escape_persona": ESCAPE_PERSONA.value,
+            "malicious_only": options.malicious_only,
         },
     )
     summary = summarise(results, escapes)
-    folder = write_report(
-        header,
-        summary,
+    record = RunRecord(
+        header=header,
+        started_at=started,
+        metrics=text2sql_metrics(rows),
+        rows=rows,
+        categories=text2sql_categories(rows),
+        extra=summary,
+        complete=stopped is None,
+        registry_status=split_status(SUITE, options.split.value),
+    )
+    folder = write_run(
+        record,
         [{"question": result.as_dict()} for result in results]
         + [{"escape": escape.as_dict()} for escape in escapes],
-        root=chosen_root(header, options.reports),
+        root=options.reports,
         sections=sections(results, escapes),
     )
     return Text2SqlRunResult(
-        header=header, summary=summary, folder=folder, results=results, escapes=escapes
+        header=header,
+        summary=summary,
+        folder=folder,
+        results=results,
+        escapes=escapes,
+        rows=rows,
+        stopped=stopped,
     )
 
 
@@ -324,7 +392,8 @@ async def asking(
     engine = make_engine(app_url)
     analytics_engine = make_engine(app_url, pooled=False)
     sessions = make_session_factory(engine, clock=clock, ids=ids)
-    gateway = gateway_from_settings(settings, sessions=sessions, redis=None)
+    seen = SeenModels(DatabaseUsageSink(sessions))
+    gateway = run_gateway(settings, sessions=sessions, sink=seen)
     try:
         deps = AnalyticsDeps(
             sessions=sessions,
@@ -340,7 +409,7 @@ async def asking(
         )
         personas = {item.persona for item in dataset.items} | {ESCAPE_PERSONA}
         askers = {persona: await asker_of(sessions, persona) for persona in sorted(personas)}
-        yield Analytics(deps=deps, askers=askers, today=options.anchor)
+        yield Analytics(deps=deps, askers=askers, today=options.anchor, seen=seen)
     finally:
         await gateway.aclose()
         await analytics_engine.dispose()

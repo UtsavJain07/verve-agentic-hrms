@@ -80,7 +80,7 @@ def kinds_section(results: Sequence[TaskResult]) -> str:
 def failures_section(results: Sequence[TaskResult]) -> str:
     """Return every failed task run: the criteria it failed, then its events."""
     failed = [result for result in results if not result.grade.passed]
-    lines = ["## Failures", ""]
+    lines = ["## Failed task runs", ""]
     if not failed:
         lines.append("None.")
         return "\n".join(lines)

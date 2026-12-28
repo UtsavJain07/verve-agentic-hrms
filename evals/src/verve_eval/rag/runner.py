@@ -7,6 +7,15 @@ class: `retrieve` for the retrieval metrics and, unless the run is retrieval-onl
 answer; an ACL probe is asked again by its control asker. The released events are kept, the metrics
 computed (`metrics.summarise`) and the report written; the database is dropped whatever happens.
 
+The report is schema 1 (`reports.write_run`): a result row per item and per control run
+(`metrics.result_rows`), the schema-1 metrics computed from the rows (`metrics.rag_metrics`), and
+v0.9's blocks (retrieval, abstention, answers, ACL, ablations) kept under `extra`. With `judge`,
+each answer released is graded by the judge model (`judge.runner.judge_answer`, the passages it
+cited as evidence), which measures faithfulness and key-point coverage; their standing comes from
+the latest judge calibration with the same prompt. `only` asks a subset of the items (the smoke
+set). Each item passes the live run's gate (`live.hooks`), so a live run can pace, stop and
+resume.
+
 `calibrate_suite` seeds a database the same way, runs every dev item retrieval-only in the four
 retrieval modes, tunes τ per mode and model on the best score of each (`calibrate.sweep`) and
 writes `calibration.yaml`. It never reads the test split.
@@ -23,16 +32,17 @@ from collections.abc import AsyncIterator, Callable, Coroutine, Mapping, Sequenc
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
-from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Self
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr, model_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from verve.ai.llm.gateway import Gateway, gateway_from_settings
+from verve.ai.llm.gateway import Gateway
 from verve.ai.llm.types import BudgetClass, CallContext, Purpose
+from verve.ai.quality import reports
+from verve.ai.quality.reports import JudgeUse, ResultRow
 from verve.ai.rag.events import (
     AnswerCompletedEvent,
     AnswerDeltaEvent,
@@ -44,7 +54,7 @@ from verve.ai.rag.retrieval import DEFAULT_CONFIG, Retrieval, RetrievalConfig, r
 from verve.ai.rag.schemas import AskRequest, RetrievalMode, ThresholdSource
 from verve.ai.rag.service import ask
 from verve.core.clock import FrozenClock
-from verve.core.config import LlmMode, LlmSettings, PostgresUrl
+from verve.core.config import LlmMode, LlmSettings, PlantedSettings, PostgresUrl, variables_named
 from verve.core.context import Channel, RequestContext
 from verve.core.db import make_engine, make_session_factory
 from verve.core.ids import IdFactory
@@ -62,6 +72,20 @@ from verve_eval.datasets.loader import (
     match_gold,
 )
 from verve_eval.datasets.schema import Asker, ItemKind, RagItem, Split
+from verve_eval.judge.grading import JudgeOutcome, judge_answer
+from verve_eval.judge.items import cut
+from verve_eval.judge.prompt import Answer, prompt_sha256
+from verve_eval.judge.report import JudgeStanding, judge_standing
+from verve_eval.judge.schema import CORRECTNESS_LEVELS, SENTENCES_MAX, Evidence, Expected
+from verve_eval.live.hooks import (
+    LiveStop,
+    database_ready,
+    item_gate,
+    run_gateway,
+    run_started_at,
+)
+from verve_eval.live.ledger import Stop
+from verve_eval.provenance import split_status
 from verve_eval.rag.ablations import ABLATIONS, WITHOUT_HEADER, HeaderlessIndex
 from verve_eval.rag.calibrate import (
     CALIBRATION_FILE,
@@ -84,8 +108,18 @@ from verve_eval.rag.leaks import (
     find_leaks,
     forbidden_documents,
 )
-from verve_eval.rag.metrics import Outcome, abstention_scores, retrieval_scores, summarise
-from verve_eval.reports import RunHeader, write_report
+from verve_eval.rag.metrics import (
+    CONTROL_SUFFIX,
+    Grade,
+    Outcome,
+    abstention_scores,
+    rag_categories,
+    rag_metrics,
+    result_rows,
+    retrieval_scores,
+    summarise,
+)
+from verve_eval.reports import REPORTS_DIR, RunHeader, RunRecord, write_report, write_run
 
 SUITE: Final = "rag"
 SEED_STREAM: Final = "eval"
@@ -98,15 +132,8 @@ CALIBRATION_MODES: Final[Mapping[RetrievalMode, RetrievalConfig]] = {
 RERANKED_MODES: Final = frozenset({RetrievalMode.HYBRID_RERANKED, RetrievalMode.KEYWORD_RERANKED})
 
 
-class RunMode(StrEnum):
-    """How a run reaches the models."""
-
-    REPLAY = "replay"
-    FAKE = "fake"
-    RECORD = "record"
-    LIVE = "live"
-
-
+# How a run reaches the models; the reports' schema defines it, so the application reads it too.
+RunMode = reports.RunMode
 LLM_MODES: Final = {
     RunMode.REPLAY: LlmMode.REPLAY,
     RunMode.FAKE: LlmMode.FAKE,
@@ -114,21 +141,48 @@ LLM_MODES: Final = {
     RunMode.LIVE: LlmMode.LIVE,
 }
 CALIBRATION_RUN_MODES: Final = frozenset({RunMode.REPLAY, RunMode.FAKE})
+DEFAULT_EVAL_LIVE_SHARE: Final = 0.5
+# The gateway leaves 40% of every daily limit to people (`interactive_reserve`), so an eval run
+# may use at most the other 60%.
+MAX_EVAL_LIVE_SHARE: Final = 0.6
+DEFAULT_EVAL_RUNS_DIR: Final = Path("evals/.runs")
+LANGFUSE_PREFIX: Final = "LANGFUSE_"
+LANGFUSE_REFUSED_MESSAGE: Final = (
+    "Evaluation runs export no spans: unset {names} for verve-eval (the API and the worker read "
+    "them, the evaluations never do)."
+)
 
 
-class EvalSettings(LlmSettings):
+class EvalSettings(LlmSettings, PlantedSettings):
     """Settings of `verve-eval`: the gateway's, and where runs create their databases.
+
+    Evaluation runs export no telemetry, so any `LANGFUSE_*` variable set in the environment or
+    `.env` refuses them (by name, never a value), as the graph library's tracing variables
+    refuse every process.
 
     Attributes:
         verve_eval_admin_url: The admin URL of the server where each run creates, and afterwards
             drops, a database of its own.
         verve_owner_password: The password `verve_owner` keeps; a random one per run when unset.
         verve_app_password: The password `verve_app` keeps; a random one per run when unset.
+        eval_live_share: The share of each pinned model's daily and per-minute limits a live run
+            may use (above 0, at most 0.6; default 0.5).
+        eval_runs_dir: Where runs keep their progress and day ledger, so they survive restarts.
+        verve_planted: Planted regressions (see `PlantedSettings`); dev and test only.
     """
 
     verve_eval_admin_url: PostgresUrl | None = None
     verve_owner_password: SecretStr | None = None
     verve_app_password: SecretStr | None = None
+    eval_live_share: float = Field(default=DEFAULT_EVAL_LIVE_SHARE, gt=0, le=MAX_EVAL_LIVE_SHARE)
+    eval_runs_dir: Path = DEFAULT_EVAL_RUNS_DIR
+
+    @model_validator(mode="after")
+    def _refuse_langfuse(self) -> Self:
+        names = variables_named(LANGFUSE_PREFIX)
+        if names:
+            raise ValueError(LANGFUSE_REFUSED_MESSAGE.format(names=" and ".join(names)))
+        return self
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +200,9 @@ class RunOptions:
         size: The company size.
         datasets: The folder of the splits.
         reports: The folder reports are written into; unset, `reports.report_root` decides.
+        only: Ask only these items (the smoke set); all when empty.
+        judge: Whether the judge grades each answer released.
+        calibrations: Where the judge's calibration runs are looked up.
     """
 
     split: Split
@@ -158,6 +215,9 @@ class RunOptions:
     size: int = DEFAULT_SIZE
     datasets: Path = DATASETS_DIR
     reports: Path | None = None
+    only: tuple[str, ...] = ()
+    judge: bool = False
+    calibrations: Path = REPORTS_DIR
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,13 +226,17 @@ class RunResult:
 
     Attributes:
         header: The report's header.
-        summary: The metrics.
+        summary: v0.9's blocks, as the report's `extra` holds them.
         folder: The report's folder.
+        rows: The result rows, those a resumed run finished before included.
+        stopped: Why a live run stopped early; `None` when every item ran.
     """
 
     header: RunHeader
     summary: Mapping[str, Any]
     folder: Path
+    rows: list[ResultRow] = field(default_factory=list)
+    stopped: Stop | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,6 +269,7 @@ class _Corpus:
     audiences: dict[str, Audience] = field(default_factory=dict)
     document_chunks: dict[str, frozenset[uuid.UUID]] = field(default_factory=dict)
     gold: dict[str, ItemGold] = field(default_factory=dict)
+    passages: dict[uuid.UUID, tuple[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,7 +334,9 @@ def _in_database[ResultT](
 ) -> ResultT:
     if settings.verve_eval_admin_url is None:
         raise ValueError("Set VERVE_EVAL_ADMIN_URL to the admin URL of a server for eval runs.")
-    dataset = load_split(options.split, options.datasets)
+    if options.judge and options.retrieval_only:
+        raise ValueError("--judge grades answers, and a retrieval-only run makes none.")
+    dataset = only_items(load_split(options.split, options.datasets), options.only)
     with eval_database(
         settings.verve_eval_admin_url.get_secret_value(),
         owner_password=_secret(settings.verve_owner_password),
@@ -278,36 +345,109 @@ def _in_database[ResultT](
         return asyncio.run(work(run_settings(settings, options), options, dataset, database))
 
 
+def only_items(dataset: Dataset, only: Sequence[str]) -> Dataset:
+    """Return the split with only the items named (all when none are).
+
+    Raises:
+        ValueError: If a named item is not in the split.
+    """
+    if not only:
+        return dataset
+    unknown = sorted(set(only) - {item.id for item in dataset.items})
+    if unknown:
+        raise ValueError(f"Not an item of the {dataset.split} split: {', '.join(unknown)}.")
+    return replace(dataset, items=tuple(item for item in dataset.items if item.id in only))
+
+
 async def run_in_database(
     settings: LlmSettings, options: RunOptions, dataset: Dataset, database: EvalDatabase
 ) -> RunResult:
     """Seed a run's migrated database, ask every item, measure, and write the report."""
-    started = datetime.now(UTC).date()
+    started = run_started_at()
     calibration = load_calibration()
+    standing = judge_standing(prompt_sha256(), options.calibrations) if options.judge else None
     async with _seeded(settings, options, dataset, database) as stack:
         asking = _Asking(stack, settings=settings, options=options, calibration=calibration)
-        outcomes, events = await asking.all(dataset.items)
-        rows = await asking.ablations(dataset.items) if options.ablations else {}
+        asked = await asking.every(dataset.items)
+        ablation_rows = (
+            await asking.ablations(dataset.items)
+            if options.ablations and asked.stopped is None
+            else {}
+        )
         if options.mode is RunMode.RECORD and options.split is Split.DEV:
             # Recorded too, so that `calibrate` can replay every mode it tunes.
             await asking.calibration_points(dataset.items)
         ledger = await _ledger(database.owner_url)
     corpus = stack.corpus
-    leaks = _leaks(outcomes, dataset.items, corpus)
-    key_facts = {item.id: item.key_facts for item in dataset.items if item.key_facts}
-    summary = summarise(outcomes, corpus.gold, key_facts, leaks, live=options.mode is RunMode.LIVE)
-    if rows:
-        summary = {**summary, "ablations": rows}
+    leaks = _leaks(asked.outcomes, dataset.items, corpus)
+    key_facts = _key_facts(dataset.items)
+    live = options.mode is RunMode.LIVE
+    summary = summarise(asked.outcomes, corpus.gold, key_facts, leaks, live=live)
+    if ablation_rows:
+        summary = {**summary, "ablations": ablation_rows}
     header = _header(
         options,
         dataset,
-        started,
+        started.date(),
         ledger,
-        thresholds=_thresholds_used(calibration, outcomes),
-        switches={"ablations": options.ablations, "retrieval_only": options.retrieval_only},
+        thresholds=_thresholds_used(calibration, asked.outcomes),
+        switches={
+            "ablations": options.ablations,
+            "retrieval_only": options.retrieval_only,
+            "judge": options.judge,
+            "only": list(options.only),
+        },
     )
-    folder = write_report(header, summary, events, root=options.reports)
-    return RunResult(header=header, summary=summary, folder=folder)
+    record = RunRecord(
+        header=header,
+        started_at=started,
+        metrics=rag_metrics(asked.rows, standing=standing),
+        rows=asked.rows,
+        categories=rag_categories(asked.rows),
+        extra=_json_ready(summary),
+        complete=asked.stopped is None,
+        registry_status=split_status(SUITE, options.split.value),
+        judge=_judge_use(asked.judged_by, standing),
+    )
+    folder = write_run(record, asked.events, root=options.reports)
+    return RunResult(
+        header=header, summary=summary, folder=folder, rows=asked.rows, stopped=asked.stopped
+    )
+
+
+@dataclass(slots=True)
+class _Asked:
+    """What a run asked: outcomes and events of this process, every row, why it stopped."""
+
+    outcomes: list[Outcome] = field(default_factory=list)
+    events: list[dict[str, Any]] = field(default_factory=list)
+    rows: list[ResultRow] = field(default_factory=list)
+    stopped: Stop | None = None
+    judged_by: str | None = None
+
+
+def _key_facts(items: Sequence[RagItem]) -> dict[str, list[str]]:
+    return {item.id: item.key_facts for item in items if item.key_facts}
+
+
+def _judge_use(model: str | None, standing: JudgeStanding | None) -> JudgeUse | None:
+    """Return the judge a run graded with, or `None` for a run without one."""
+    if standing is None:
+        return None
+    return JudgeUse(
+        model=model or "qwen/qwen3.8-27b",
+        prompt_sha256=prompt_sha256(),
+        calibration_run_id=standing.calibration_run_id,
+    )
+
+
+def _json_ready(summary: Mapping[str, Any]) -> dict[str, Any]:
+    """Return v0.9's blocks as plain JSON values for the report's `extra`."""
+    return {
+        name: value
+        for name, value in summary.items()
+        if name not in {"faithfulness", "key_point_coverage"}
+    }
 
 
 async def calibrate_in_database(
@@ -404,6 +544,34 @@ class _Asking:
         self._options = options
         self._calibration = calibration
 
+    async def every(self, items: Sequence[RagItem]) -> _Asked:
+        """Ask every item through the live run's gate, with its rows, until done or stopped.
+
+        An item whose rows a stopped run already finished is not asked again.
+        """
+        asked = _Asked()
+        gate = item_gate()
+        finished = gate.finished()
+        key_facts = _key_facts(items)
+        try:
+            for item in items:
+                earlier = [finished.get((row_id, 0)) for row_id in _row_ids(item)]
+                if all(row is not None for row in earlier):
+                    asked.rows += [row for row in earlier if row is not None]
+                    continue
+                await gate.before(item.id)
+                outcomes, events = await self.all([item])
+                grades = await self.grades(item, outcomes, asked) if self._options.judge else None
+                leaks = _leaks(outcomes, items, self._stack.corpus)
+                rows = result_rows(outcomes, self._stack.corpus.gold, key_facts, leaks, grades)
+                asked.outcomes += outcomes
+                asked.events += events
+                asked.rows += rows
+                gate.after(rows)
+        except LiveStop as stop:
+            asked.stopped = stop.stop
+        return asked
+
     async def all(self, items: Sequence[RagItem]) -> tuple[list[Outcome], list[dict[str, Any]]]:
         """Ask every item, and every ACL probe again as its control asker."""
         outcomes: list[Outcome] = []
@@ -420,6 +588,37 @@ class _Asking:
                     for event in released
                 )
         return outcomes, events
+
+    async def grades(
+        self, item: RagItem, outcomes: Sequence[Outcome], asked: _Asked
+    ) -> dict[str, Grade]:
+        """Return the judge's grade of each answer of an item the pipeline released."""
+        grades: dict[str, Grade] = {}
+        call = CallContext(purpose=Purpose.JUDGE, budget_class=BudgetClass.EVAL)
+        for outcome in outcomes:
+            if not outcome.judgeable:
+                continue
+            evidence = [
+                Evidence(kind="chunk", ref=doc_key[:120] or "passage", text=cut(text))
+                for doc_key, text in (
+                    self._stack.corpus.passages[chunk]
+                    for chunk in outcome.cited
+                    if chunk in self._stack.corpus.passages
+                )
+            ]
+            answer = Answer(
+                asker=outcome.asker,
+                question=item.question,
+                answer_sentences=list(outcome.sentences[:SENTENCES_MAX]),
+                evidence=evidence,
+                expected=Expected(key_facts=list(item.key_facts), abstain=item.should_abstain),
+            )
+            judged = await judge_answer(
+                self._stack.gateway, answer, item_id=outcome.row_id, model=None, call=call
+            )
+            grades[outcome.row_id] = _grade(judged)
+            asked.judged_by = asked.judged_by or judged.model
+        return grades
 
     async def one(
         self, item: RagItem, asker: Asker, *, control: bool
@@ -564,6 +763,26 @@ class _Asking:
         )
 
 
+def _row_ids(item: RagItem) -> list[str]:
+    """Return the ids of an item's rows: its own, and its control asker's run."""
+    ids = [item.id]
+    if item.control_asker is not None:
+        ids.append(item.id + CONTROL_SUFFIX)
+    return ids
+
+
+def _grade(outcome: JudgeOutcome) -> Grade:
+    """Return a judge outcome as a row keeps it."""
+    verdict = outcome.verdict
+    if verdict is None:
+        return Grade(correctness=None, grounded=None, model=outcome.model)
+    return Grade(
+        correctness=CORRECTNESS_LEVELS.index(verdict.correctness),
+        grounded=verdict.grounded,
+        model=outcome.model,
+    )
+
+
 def _answered(base: Outcome, events: Sequence[AskEvent]) -> Outcome:
     """Return an outcome with what the answer's events released."""
     numbered = {event.n: event.chunk_id for event in events if isinstance(event, CitationEvent)}
@@ -590,6 +809,7 @@ def _answered(base: Outcome, events: Sequence[AskEvent]) -> Outcome:
         withheld=withheld,
         latency_ms=completed.latency_ms,
         degraded=tuple(value.value for value in completed.degraded),
+        sentences=tuple(event.text.strip() for event in shown if event.text.strip()),
     )
 
 
@@ -661,7 +881,7 @@ async def _seeded(
     ids = IdFactory(clock, random.Random(f"{options.seed}:{SEED_STREAM}"), SEED_STREAM)  # noqa: S311
     engine = make_engine(database.app_url)
     sessions = make_session_factory(engine, clock=clock, ids=ids)
-    gateway = gateway_from_settings(settings, sessions=sessions, redis=None)
+    gateway = run_gateway(settings, sessions=sessions)
     try:
         await seed_database(
             database.owner_url,
@@ -670,6 +890,7 @@ async def _seeded(
             anchor=options.anchor,
             gateway=gateway,
         )
+        await database_ready(database.owner_url)
         corpus = await _read_corpus(sessions, database.owner_url, dataset, options.anchor)
         yield _Stack(sessions=sessions, clock=clock, ids=ids, gateway=gateway, corpus=corpus)
     finally:
@@ -729,7 +950,9 @@ async def _read_corpus(
     missing = sorted(asker.value for asker in needed - set(corpus.principals))
     if missing:
         raise ValueError(f"The seeded company has no {', '.join(missing)} to ask as.")
-    corpus.gold = match_gold(dataset.items, await corpus_chunks(sessions, anchor))
+    chunks = await corpus_chunks(sessions, anchor)
+    corpus.gold = match_gold(dataset.items, chunks)
+    corpus.passages = {chunk.chunk_id: (chunk.doc_key, chunk.content) for chunk in chunks}
     return corpus
 
 

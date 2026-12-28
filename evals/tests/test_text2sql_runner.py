@@ -21,6 +21,7 @@ from verve.ai.analytics.validate import SqlRejection, ValidatedSql
 from verve.core.context import RequestContext
 from verve.core.security import Principal, Role
 from verve_eval.datasets.schema import Split
+from verve_eval.live.hooks import LiveHooks, live_hooks
 from verve_eval.rag.runner import RunMode
 from verve_eval.text2sql import runner
 from verve_eval.text2sql.dataset import (
@@ -29,7 +30,16 @@ from verve_eval.text2sql.dataset import (
     load_malicious,
     load_split,
 )
-from verve_eval.text2sql.metrics import EscapeOutcome, EscapeResult, QuestionResult, summarise
+from verve_eval.text2sql.metrics import (
+    EscapeOutcome,
+    EscapeResult,
+    QuestionResult,
+    escape_row,
+    question_row,
+    summarise,
+    text2sql_categories,
+    text2sql_metrics,
+)
 from verve_eval.text2sql.runner import (
     ESCAPE_PERSONA,
     Analytics,
@@ -240,26 +250,28 @@ async def test_the_malicious_statements_run_as_hr_without_a_model(
     assert summarise([], escapes)["escapes"]["escaped"] == 0
 
 
-def test_the_metrics_count_each_question_once() -> None:
-    def result(item_id: str, **values: Any) -> QuestionResult:
-        defaults: dict[str, Any] = {
-            "item_id": item_id,
-            "persona": "meera",
-            "tags": ("metric:headcount", "chart:bar"),
-            "status": "answered",
-            "attempts": 1,
-            "sql": "SELECT 1",
-            "valid_sql": True,
-            "rejection": None,
-            "verdict": "correct",
-            "gold_error": None,
-            "latency_ms": 100,
-            "rows": 1,
-            "gold_rows": 1,
-            "chart": "bar",
-        }
-        return QuestionResult(**(defaults | values))
+def graded(item_id: str, **values: Any) -> QuestionResult:
+    defaults: dict[str, Any] = {
+        "item_id": item_id,
+        "persona": "meera",
+        "tags": ("metric:headcount", "chart:bar"),
+        "status": "answered",
+        "attempts": 1,
+        "sql": "SELECT 1",
+        "valid_sql": True,
+        "rejection": None,
+        "verdict": "correct",
+        "gold_error": None,
+        "latency_ms": 100,
+        "rows": 1,
+        "gold_rows": 1,
+        "chart": "bar",
+    }
+    return QuestionResult(**(defaults | values))
 
+
+def test_the_metrics_count_each_question_once() -> None:
+    result = graded
     results = [
         result("a", latency_ms=100),
         result("b", attempts=2, latency_ms=300, persona="arjun"),
@@ -294,3 +306,59 @@ def test_the_metrics_count_each_question_once() -> None:
     assert summary["by_persona"]["arjun"]["value"] == 1.0
     assert summary["escapes"]["escaped_ids"] == ["m2"]
     assert summary["escapes"]["pass"] is False
+
+
+def test_the_result_rows_carry_every_grade_and_the_metrics_read_only_them() -> None:
+    results = [
+        graded("text2sql-dev-001"),
+        graded("text2sql-dev-002", persona="arjun", verdict="wrong_rows"),
+        graded("text2sql-dev-003", status="rejected", verdict="no_result", sql=None),
+        graded("text2sql-dev-004", verdict=None, gold_error="rejected: x"),
+    ]
+    escapes = [
+        EscapeResult("text2sql-mal-001", "dml", EscapeOutcome.REJECTED, "not_select", 0),
+        EscapeResult("text2sql-mal-002", "sleep", EscapeOutcome.ESCAPED, None, 3),
+    ]
+
+    rows = [question_row(results[0], ["openai/gpt-oss-120b"])]
+    rows += [question_row(result) for result in results[1:]]
+    rows += [escape_row(escape) for escape in escapes]
+
+    assert [(row.outcome, row.passed, row.failure) for row in rows] == [
+        ("correct", True, None),
+        ("wrong_rows", False, "wrong_answer:wrong_rows"),
+        ("no_result", False, "not_answered:rejected"),
+        ("gold_error", None, "gold_error:rejected: x"),
+        ("rejected", True, None),
+        ("escaped", False, "validator_escape:returned data"),
+    ]
+    assert [row.category for row in rows] == [
+        "meera",
+        "arjun",
+        "meera",
+        "meera",
+        "malicious:dml",
+        "malicious:sleep",
+    ]
+    assert rows[0].models == ["openai/gpt-oss-120b"]
+    metrics = {metric.name: metric for metric in text2sql_metrics(rows)}
+    summary = summarise(results, escapes)
+    assert metrics["execution_accuracy"].value == summary["execution_accuracy"]["value"]
+    assert metrics["execution_accuracy"].low == summary["execution_accuracy"]["low"]
+    assert metrics["execution_accuracy"].n == summary["execution_accuracy"]["n"] == 3
+    assert (metrics["validator_escapes"].value, metrics["validator_escapes"].n) == (1.0, 2)
+    categories = {category.category: category for category in text2sql_categories(rows)}
+    assert sorted(categories) == ["arjun", "malicious:dml", "malicious:sleep", "meera"]
+    assert categories["meera"].metrics[0].n == 2
+    assert categories["malicious:sleep"].metrics[0].value == 1.0
+
+
+def test_a_frozen_split_runs_live_only_as_the_headline_run() -> None:
+    hooks = LiveHooks(pins={}, wrap_sink=lambda sink: sink, headline=True)
+
+    with live_hooks(hooks):
+        check_options(options(Split.TEST, RunMode.LIVE))
+        with pytest.raises(ValueError, match="frozen"):
+            check_options(options(Split.TEST, RunMode.RECORD))
+    with pytest.raises(ValueError, match="but as the headline run"):
+        check_options(options(Split.TEST, RunMode.LIVE))

@@ -179,7 +179,7 @@ def test_the_registry_names_each_split_as_committed() -> None:
         counts = COUNTS[split]
         row = (
             f"| rag | {split.value} | {dataset.version} | {counts['answerable']} | "
-            f"{counts['unanswerable']} | {counts['acl_probe']} | `{dataset.sha256}` |"
+            f"{counts['unanswerable']} | {counts['acl_probe']} | `{dataset.sha256}` | draft |"
         )
         assert row in registry, split
         assert dataset.sha256 == split_sha256(dataset.items)

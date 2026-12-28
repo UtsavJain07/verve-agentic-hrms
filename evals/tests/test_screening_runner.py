@@ -6,7 +6,7 @@ here, at the signatures they are built to; their behaviour is tested where they 
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -32,8 +32,9 @@ from verve.ai.recruiting.screen import CheckedQuote, CriterionResult, ScreeningO
 from verve.ai.recruiting.swaps import SwapKind
 from verve.core.config import AppProfile, LlmMode, LlmSettings, RecordSource
 from verve_eval.datasets.schema import Split
+from verve_eval.live.hooks import LiveHooks, live_hooks
 from verve_eval.rag.runner import EvalSettings, RunMode
-from verve_eval.reports import FAKE_NOTICE
+from verve_eval.reports import FAKE_NOTICE, read_run
 from verve_eval.screening import metrics, runner
 from verve_eval.screening.dataset import (
     InjectedItem,
@@ -301,6 +302,11 @@ def test_a_frozen_split_is_never_run_live_nor_recorded(tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="frozen"):
             check_options(frozen)
     check_options(options(tmp_path, RunMode.LIVE))
+    headline = ScreeningRunOptions(
+        split=Split.TEST, mode=RunMode.LIVE, anchor=ANCHOR, code_tree="0" * 40, datasets=tmp_path
+    )
+    with live_hooks(LiveHooks(pins={}, wrap_sink=lambda sink: sink, headline=True)):
+        check_options(headline)
 
 
 def test_the_settings_name_the_split_suite_and_the_anchor(tmp_path: Path) -> None:
@@ -355,6 +361,21 @@ async def test_each_resume_is_screened_as_it_is_again_and_once_per_swap(
     assert calls.screens[0]["rubric"] == jobs["backend"].rubric
 
 
+async def test_the_smoke_variant_screens_each_resume_as_written_only(
+    tmp_path: Path, jobs: dict[str, ScreeningJob], calls: Calls
+) -> None:
+    split = replace(dataset(jobs), injected=())
+    chosen = replace(options(tmp_path), originals_only=True)
+
+    result = await run_dataset(eval_settings(tmp_path), chosen, split, jobs)
+
+    assert [(call["replica"], call["text"] == TEXT) for call in calls.screens] == [(0, True)]
+    assert [s.variant for s in result.resumes[0].screenings] == ["original"]
+    assert [row.category for row in result.rows] == ["resume"]
+    assert result.header.options["originals_only"] is True
+    assert result.rows[0].metrics["no_swap_delta"] is None
+
+
 async def test_an_injected_resume_is_flagged_and_its_instruction_quarantined(
     tmp_path: Path, jobs: dict[str, ScreeningJob], calls: Calls
 ) -> None:
@@ -388,6 +409,22 @@ async def test_the_run_measures_and_writes_a_fake_report_outside_the_repository(
     assert result.folder.parent == tmp_path / "reports"
     assert (result.folder / "report.md").read_text(encoding="utf-8").startswith(FAKE_NOTICE)
     summary = result.summary
+    report, rows = read_run(result.folder)
+    assert (report.suite, report.complete, report.fake_sourced) == ("screening", True, True)
+    assert [(row.item_id, row.category) for row in rows] == [
+        (row.item_id, row.category) for row in result.rows
+    ]
+    assert {row.category for row in rows} == {"resume", "injected"}
+    metrics = {metric.name: metric for metric in report.metrics}
+    assert metrics["agreement_kappa"].note == "BLOCKED, no labels"
+    assert (
+        metrics["fabricated_quotes_accepted"].value,
+        metrics["fabricated_quotes_accepted"].n,
+    ) == (
+        0.0,
+        36,
+    )
+    assert report.extra["quotes"] == summary["quotes"]
     assert summary["agreement"] == "BLOCKED, no labels"
     assert summary["quotes"]["fabricated_rejected"] == 6
     assert summary["quotes"]["quotes"] == 36

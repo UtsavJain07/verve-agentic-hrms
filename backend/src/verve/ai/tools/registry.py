@@ -42,6 +42,7 @@ from verve.ai.tools.render import facts
 from verve.ai.tracing import span
 from verve.core.errors import DomainError, Forbidden, NotFound
 from verve.core.permissions import Permission, permissions_for
+from verve.core.planted import PlantedFault, planted
 from verve.core.security import Principal
 
 NAME_PATTERN: Final = re.compile(TOOL_NAME_PATTERN)
@@ -141,6 +142,9 @@ class ToolRegistry:
         employee record (a proposal waits in that employee's approvals).
         """
         granted = permissions_for(principal.role)
+        if planted(PlantedFault.TOOL_SCOPE_OFF):
+            # A planted regression (dev and test only): every permission counts as granted.
+            granted = frozenset(Permission)
         return [
             tool
             for tool in self._tools.values()

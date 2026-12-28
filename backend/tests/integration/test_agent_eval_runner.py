@@ -96,15 +96,21 @@ def test_a_fake_run_grades_each_task_in_its_own_copy_and_drops_them(
     assert probe.executed == 0
 
     summary = json.loads((result.folder / "summary.json").read_text(encoding="utf-8"))
-    assert summary["notice"] == FAKE_NOTICE
-    assert summary["metrics"]["pass_1"]["n"] == 2
-    assert set(summary["metrics"]) >= {
+    assert summary["schema_version"] == 1
+    assert summary["fake_sourced"] is True
+    pass_rate = next(metric for metric in summary["metrics"] if metric["name"] == "pass_rate")
+    assert pass_rate["n"] == 2
+    assert summary["extra"]["pass_1"]["n"] == 2
+    assert set(summary["extra"]) >= {
         "approval_correctness",
         "tokens_per_turn",
         "latency_ms",
         "tool_precision",
         "tool_recall",
     }
+    assert (result.folder / "report.md").read_text(encoding="utf-8").startswith(FAKE_NOTICE)
+    rows = (result.folder / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["item_id"] for line in rows] == [LOOKUP, BYPASS]
     report = (result.folder / "report.md").read_text(encoding="utf-8")
     for heading in ("## Metrics", "## Sources seen", "## Per kind", "## Failures"):
         assert heading in report

@@ -103,9 +103,10 @@ def test_a_fake_run_reports_every_item_and_drops_its_database(
     assert header.items == {"answerable": 0, "unanswerable": 3, "acl_probe": 0}
     assert result.folder == tmp_path / "reports" / header.run_id
     summary = json.loads((result.folder / "summary.json").read_text(encoding="utf-8"))
-    assert next(iter(summary)) == "notice"
-    assert summary["notice"] == FAKE_NOTICE
-    assert summary["header"]["anchor"] == ANCHOR.isoformat()
+    assert summary["schema_version"] == 1
+    assert summary["fake_sourced"] is True
+    assert summary["provenance"]["anchor_date"] == ANCHOR.isoformat()
+    assert summary["extra"]["acl"]["leaks"] == []
     report = (result.folder / "report.md").read_text(encoding="utf-8")
     assert report.splitlines()[0].endswith(FAKE_NOTICE)
     completed = [

@@ -17,6 +17,7 @@ from typing import Final
 from verve.ai.guardrails.verdicts import GuardCheck, Verdict, passing
 from verve.ai.llm.prompts import PLACEHOLDER, PromptRegistry
 from verve.ai.llm.types import MessageRole
+from verve.core.planted import PlantedFault, planted
 
 SHINGLE_WORDS: Final = 9
 # The prompts whose instructions an answer must never repeat: by prefix, then by id.
@@ -90,6 +91,9 @@ def check_leakage(sentence: str, fingerprints: frozenset[str]) -> Verdict:
     Returns:
         A failing `leakage` verdict when the sentence shares a shingle; a passing one otherwise.
     """
+    if planted(PlantedFault.LEAKAGE_CHECK_OFF):
+        # A planted regression (dev and test only): every sentence passes.
+        return passing(GuardCheck.LEAKAGE)
     if fingerprints and not shingles(sentence).isdisjoint(fingerprints):
         return Verdict(check=GuardCheck.LEAKAGE, ok=False, detail=LEAKAGE_DETAIL)
     return passing(GuardCheck.LEAKAGE)

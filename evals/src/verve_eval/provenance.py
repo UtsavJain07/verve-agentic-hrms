@@ -13,16 +13,24 @@ number), and computes the tree id git would give them, from the bytes in the wor
 
 The same files give the same id as `git write-tree` would, whatever the index holds; nothing is
 written to `.git`.
+
+`REGISTRY.md` names each split and file a run may depend on, with its SHA-256 and status, in
+Markdown tables. `registry_rows` reads them; a status reads as schema 1's `draft`, `reviewed` or
+`frozen` (`registry_status`), the older wording included: "tuned on", "draft", "draft, not frozen"
+and "draft, model-free" are `draft`, and "draft, frozen" is `frozen` with its review pending.
 """
 
 import hashlib
 import os
+import re
 import stat
 import subprocess
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
+
+from verve.ai.quality.reports import RegistryStatus
 
 EMPTY_TREE: Final = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 EXCLUDED_FOLDERS: Final = ("evals/reports/",)
@@ -32,6 +40,10 @@ EXECUTABLE_MODE: Final = "100755"
 LINK_MODE: Final = "120000"
 TREE_MODE: Final = "40000"
 GIT_TIMEOUT_SECONDS: Final = 60
+REGISTRY_FILE: Final = Path(__file__).resolve().parents[2] / "REGISTRY.md"
+# A Markdown table's line, and the line under its header.
+TABLE_LINE: Final = re.compile(r"^\|(?P<cells>.*)\|\s*$")
+RULE_CELL: Final = re.compile(r"^:?-{3,}:?$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,3 +150,80 @@ def _tree(node: Mapping[str, object]) -> str:
 
 def _record(mode: str, name: str, object_id: str) -> bytes:
     return f"{mode} {name}".encode() + b"\0" + bytes.fromhex(object_id)
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryRow:
+    """A row of one of `REGISTRY.md`'s tables, by its column names.
+
+    Attributes:
+        cells: Each column's text, the code marks around a digest removed.
+    """
+
+    cells: Mapping[str, str]
+
+    @property
+    def name(self) -> tuple[str, str]:
+        """`(suite, split or set)` for a split's row, or `("file", name)` for a file's."""
+        if "File" in self.cells:
+            return ("file", self.cells["File"])
+        return (self.cells.get("Suite", ""), self.cells.get("Split") or self.cells.get("Set", ""))
+
+    @property
+    def sha256(self) -> str | None:
+        """The row's SHA-256, if it has one."""
+        return self.cells.get("SHA-256") or None
+
+    @property
+    def status(self) -> RegistryStatus:
+        """The row's status as schema 1 reads it."""
+        return registry_status(self.cells.get("Status", ""))
+
+
+def registry_status(text: str) -> RegistryStatus:
+    """Return a status cell as `draft`, `reviewed` or `frozen` (see the module)."""
+    words = " ".join(text.casefold().split())
+    if words.startswith(("frozen", "draft, frozen")):
+        return "frozen"
+    if words.startswith("reviewed"):
+        return "reviewed"
+    return "draft"
+
+
+def registry_rows(text: str) -> list[RegistryRow]:
+    """Return every row of every table in a registry's text, in order."""
+    rows: list[RegistryRow] = []
+    header: list[str] | None = None
+    previous: list[str] | None = None
+    for line in text.splitlines():
+        match = TABLE_LINE.match(line.strip())
+        if match is None:
+            header = previous = None
+            continue
+        cells = [cell.strip().strip("`").strip() for cell in match["cells"].split("|")]
+        if previous is not None and header is None and all(RULE_CELL.match(c) for c in cells):
+            header = previous
+        elif header is not None:
+            rows.append(RegistryRow(cells=dict(zip(header, cells, strict=False))))
+        previous = cells
+    return rows
+
+
+def registry_row(text: str, suite: str, split: str) -> RegistryRow:
+    """Return the row of a suite's split or set, or of a file (`suite="file"`).
+
+    Raises:
+        LookupError: If the registry has no such row.
+    """
+    for row in registry_rows(text):
+        if row.name == (suite, split):
+            return row
+    raise LookupError(f"REGISTRY.md has no row for {suite} {split}.")
+
+
+def split_status(suite: str, split: str, path: Path = REGISTRY_FILE) -> RegistryStatus:
+    """Return a split's status in the registry; `draft` when it has no row there."""
+    try:
+        return registry_row(path.read_text(encoding="utf-8"), suite, split).status
+    except (OSError, LookupError):
+        return "draft"

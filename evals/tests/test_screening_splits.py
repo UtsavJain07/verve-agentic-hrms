@@ -7,6 +7,7 @@ from typing import Final
 import pytest
 
 from verve_eval.datasets.schema import Split
+from verve_eval.provenance import registry_row
 from verve_eval.screening.dataset import (
     SPLIT_SIZES,
     ScreeningDataset,
@@ -53,8 +54,15 @@ def test_the_registry_names_the_split_as_committed(split: ScreeningDataset) -> N
         f"| screening | {split.split.value} | {split.version} | {counts['resumes']} | "
         f"{counts['injected']} | {counts['swaps']} | `{split.sha256}` |"
     )
+    status = "frozen, review pending" if split.split is Split.TEST else "draft"
 
     assert row in REGISTRY.read_text(encoding="utf-8")
+    assert (
+        registry_row(REGISTRY.read_text(encoding="utf-8"), "screening", split.split.value).cells[
+            "Status"
+        ]
+        == status
+    )
 
 
 def test_contacts_are_synthetic(split: ScreeningDataset) -> None:

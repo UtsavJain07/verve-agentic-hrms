@@ -43,6 +43,7 @@ from verve.ai.tracing import span
 from verve.core.clock import Ticker
 from verve.core.context import RequestContext
 from verve.core.db import transaction
+from verve.core.planted import PlantedFault, planted
 from verve.modules.knowledge.versions import effective_version_ids
 
 # The gateway's refusals that a stage degrades on. Every other error (a missing recording, a
@@ -292,6 +293,17 @@ async def retrieve(  # noqa: PLR0913 - keyword-only, as the callers and the abla
     return found
 
 
+def planted_config(config: RetrievalConfig) -> RetrievalConfig:
+    """Return the configuration as a planted regression changes it (dev and test only).
+
+    With `reranker_off` planted, the fused ranking is kept and never reranked; otherwise the
+    configuration is returned unchanged.
+    """
+    if planted(PlantedFault.RERANKER_OFF):
+        return replace(config, use_rerank=False)
+    return config
+
+
 async def _retrieve(  # noqa: PLR0913 - the arguments of `retrieve`, passed on
     sessions: async_sessionmaker[AsyncSession],
     context: RequestContext,
@@ -303,6 +315,7 @@ async def _retrieve(  # noqa: PLR0913 - the arguments of `retrieve`, passed on
     config: RetrievalConfig,
     document_id: uuid.UUID | None,
 ) -> Retrieval:
+    config = planted_config(config)
     timer = _Timer(gateway.ticker)
     started = timer.ticker.monotonic()
     async with transaction(sessions, context) as session:
