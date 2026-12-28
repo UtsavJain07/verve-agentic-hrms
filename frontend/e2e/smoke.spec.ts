@@ -159,6 +159,30 @@ test.describe("insight pages", () => {
   });
 });
 
+test.describe("Quality", () => {
+  test("opens for HR, and a link to an unknown run says so", async ({ page }) => {
+    await chooseDemoPerson(page, "rohan");
+    await expect(page.locator('nav[aria-label="Main"] a[href="/app/admin/quality"]').first()).toBeAttached();
+    await page.goto("/app/admin/quality");
+    await expect(page.getByRole("heading", { level: 1, name: "Quality" })).toBeVisible();
+    // Streaming can briefly keep a hidden copy in the page, so these look only at what is shown.
+    await expect(page.getByTestId("quality-overview").filter({ visible: true })).toBeVisible();
+
+    await page.goto(`/app/admin/quality/runs/${UNKNOWN_RUN}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Evaluation run" })).toBeVisible();
+    await expect(page.getByTestId("eval-run-missing").filter({ visible: true })).toBeVisible();
+  });
+
+  test("an employee gets a polite refusal on Quality and no link to it", async ({ page }) => {
+    await chooseDemoPerson(page, "priya");
+    await expect(page.locator('a[href="/app/admin/quality"]')).toHaveCount(0);
+    await page.goto("/app/admin/quality");
+    await expect(page.getByRole("heading", { name: "This page is not part of your role" })).toBeVisible();
+    await expect(page.getByText("Quality is for the people who look after the AI features.").filter({ visible: true })).toBeVisible();
+    await expect(page.getByTestId("quality-overview")).toHaveCount(0);
+  });
+});
+
 test.describe("AI connections", () => {
   for (const persona of ["priya", "arjun", "meera", "rohan", "kabir"] as const) {
     test(`${persona} finds it in the account menu and the page opens`, async ({ page }) => {

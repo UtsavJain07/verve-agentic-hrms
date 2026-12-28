@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { act, render, screen, within } from "@testing-library/react";
-import { ChartColumn } from "lucide-react";
+import { ChartColumn, Target } from "lucide-react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewerProvider } from "@/components/session/viewer-provider";
@@ -70,7 +70,7 @@ const TIME_LINKS = ["Attendance", "Leave", "Approvals"];
 const HIRING_LINKS = ["Recruiting", "Interviews", "Onboarding"];
 const KNOWLEDGE_LINKS = ["Policies", "Ask policies"];
 const KNOWLEDGE_LINKS_FOR_MANAGERS = [...KNOWLEDGE_LINKS, "Search playground"];
-const ADMIN_LINKS = ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"];
+const ADMIN_LINKS = ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage", "Quality"];
 
 const DOCUMENT_ID = "0193a7c2-0000-7000-8000-000000000007";
 const RUN_ID = "0193a7c2-0000-7000-8000-000000000008";
@@ -118,7 +118,7 @@ describe("visibleTo", () => {
     const labels = (role: Role) => visibleTo(viewer(role), ADMIN_NAV).map((link) => link.label);
     expect(labels("employee")).toEqual([]);
     expect(labels("manager")).toEqual([]);
-    expect(labels("hr")).toEqual(["Audit log", "AI usage"]);
+    expect(labels("hr")).toEqual(["Audit log", "AI usage", "Quality"]);
     expect(labels("admin")).toEqual(ADMIN_LINKS);
   });
 
@@ -140,6 +140,12 @@ describe("visibleTo", () => {
     expect(analytics).toEqual({ href: "/app/analytics", label: "Analytics", icon: ChartColumn, requires: "analytics.query" });
     // Every other workspace link stays everyone's.
     expect(WORKSPACE_NAV.filter((link) => link.requires !== undefined)).toEqual([analytics]);
+  });
+
+  it("links Quality to its page with the target icon, beside AI usage, for the holders of ai.quality.read", () => {
+    const quality = ADMIN_NAV.find((link) => link.label === "Quality");
+    expect(quality).toEqual({ href: "/app/admin/quality", label: "Quality", icon: Target, requires: "ai.quality.read" });
+    expect(ADMIN_NAV.map((link) => link.label).slice(-2)).toEqual(["AI usage", "Quality"]);
   });
 
   it("draws Vera with the agent mark instead of an icon, and every other link with an icon", () => {
@@ -187,7 +193,7 @@ describe("the sidebar", () => {
   it.each([
     ["employee", []],
     ["manager", []],
-    ["hr", ["Audit log", "AI usage"]],
+    ["hr", ["Audit log", "AI usage", "Quality"]],
     ["admin", ADMIN_LINKS],
   ] as const)("shows a %s the admin links %j", async (role, expected) => {
     await renderSidebar(role);
@@ -360,10 +366,10 @@ describe("the account menu on phones", () => {
     expect(labels.filter((label) => KNOWLEDGE_LINKS_FOR_MANAGERS.includes(label))).toEqual(expected);
   });
 
-  it("offers HR the AI usage among the admin pages", async () => {
+  it("offers HR the AI usage and Quality among the admin pages", async () => {
     await renderMenu("hr");
     const labels = screen.getAllByRole("link", { hidden: true }).map((link) => link.textContent ?? "");
-    expect(labels.filter((label) => ADMIN_LINKS.includes(label))).toEqual(["Audit log", "AI usage"]);
+    expect(labels.filter((label) => ADMIN_LINKS.includes(label))).toEqual(["Audit log", "AI usage", "Quality"]);
   });
 
   it.each(["manager", "hr", "admin"] as const)("offers a %s the analytics page", async (role) => {

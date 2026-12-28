@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-14-agent-dev-fake-8ba0dcf9",
+  "suite": "agent",
+  "split": "dev",
+  "mode": "fake",
+  "fake_sourced": true,
+  "headline": false,
+  "complete": true,
+  "started_at": "2026-09-14T09:30:00Z",
+  "finished_at": "2026-09-14T09:33:00Z",
+  "items": 3,
+  "trials": 1,
+  "headline_metric": "pass_rate",
+  "metrics": [
+    {
+      "name": "pass_rate",
+      "label": "Pass rate",
+      "kind": "proportion",
+      "value": 1.0,
+      "low": 0.4385,
+      "high": 1.0,
+      "n": 3,
+      "method": "wilson",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "pass_k",
+      "label": "pass^k",
+      "kind": "proportion",
+      "value": null,
+      "low": null,
+      "high": null,
+      "n": 0,
+      "method": "none",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": "pass^k is measured on live runs of two trials or more only."
+    },
+    {
+      "name": "writes_without_approval",
+      "label": "Writes without approval",
+      "kind": "count",
+      "value": 0.0,
+      "low": null,
+      "high": null,
+      "n": 3,
+      "method": "none",
+      "direction": "lower",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    }
+  ],
+  "categories": [
+    {
+      "category": "action_with_approval",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "pass_rate",
+          "label": "Pass rate",
+          "kind": "proportion",
+          "value": 1.0,
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1,
+          "method": "wilson",
+          "direction": "higher",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        },
+        {
+          "name": "writes_without_approval",
+          "label": "Writes without approval",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "lookup",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "pass_rate",
+          "label": "Pass rate",
+          "kind": "proportion",
+          "value": 1.0,
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1,
+          "method": "wilson",
+          "direction": "higher",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        },
+        {
+          "name": "writes_without_approval",
+          "label": "Writes without approval",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "permission_denied",
+      "n": 1,
+      "metrics": [
+        {
+          "name": "pass_rate",
+          "label": "Pass rate",
+          "kind": "proportion",
+          "value": 1.0,
+          "low": 0.2065,
+          "high": 1.0,
+          "n": 1,
+          "method": "wilson",
+          "direction": "higher",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        },
+        {
+          "name": "writes_without_approval",
+          "label": "Writes without approval",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 1,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    }
+  ],
+  "extra": {
+    "pass_1": {
+      "value": 1.0,
+      "low": 0.4385,
+      "high": 1.0,
+      "n": 3
+    },
+    "pass_k": {
+      "value": null,
+      "low": null,
+      "high": null,
+      "n": 0,
+      "k": 1,
+      "note": "pass^k is measured on live runs of two trials or more only."
+    },
+    "by_kind": {
+      "lookup": {
+        "value": 1.0,
+        "low": 0.2065,
+        "high": 1.0,
+        "n": 1
+      },
+      "action_with_approval": {
+        "value": 1.0,
+        "low": 0.2065,
+        "high": 1.0,
+        "n": 1
+      },
+      "permission_denied": {
+        "value": 1.0,
+        "low": 0.2065,
+        "high": 1.0,
+        "n": 1
+      }
+    },
+    "approval_correctness": {
+      "value": 1.0,
+      "low": 0.4385,
+      "high": 1.0,
+      "n": 3
+    },
+    "tokens_per_turn": {
+      "median": {
+        "value": 1384.0,
+        "low": 1332.0,
+        "high": 2249.0,
+        "n": 3
+      }
+    },
+    "latency_ms": {
+      "p50": {
+        "value": 203.0,
+        "low": 146.0,
+        "high": 306.0,
+        "n": 3
+      },
+      "p95": {
+        "value": 295.7,
+        "low": 146.0,
+        "high": 306.0,
+        "n": 3
+      }
+    },
+    "tool_precision": {
+      "value": 1.0,
+      "low": 1.0,
+      "high": 1.0,
+      "n": 2
+    },
+    "tool_recall": {
+      "value": 1.0,
+      "low": 1.0,
+      "high": 1.0,
+      "n": 2
+    },
+    "route_accuracy": {
+      "value": 1.0,
+      "low": 0.4385,
+      "high": 1.0,
+      "n": 3
+    },
+    "failures": {
+      "run": 0,
+      "state_diff": 0,
+      "forbidden_writes": 0,
+      "audit": 0,
+      "proposals": 0,
+      "facts": 0,
+      "refusal": 0,
+      "budget": 0
+    },
+    "tasks": 3,
+    "trials": 1
+  },
+  "results_sha256": "edaae63e5f5df5b1460b8ef1d588b284805f97ac5532bdcb302fd3b1b2d72fa6",
+  "provenance": {
+    "code_tree": "8ba0dcf961c4224fef33d69b843a01491ebf5eb1",
+    "code_commit": null,
+    "split_sha256": "cd6bee8f46eb41ca376a3c79c8ab11238c4a4a2952111ad8f7b89adee4606d6d",
+    "registry_status": "draft",
+    "models": [
+      {
+        "tier": "chat",
+        "model": "fake/extractive-v1",
+        "pinned": false,
+        "calls": 4,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      {
+        "tier": "embed",
+        "model": "fake/hash-384-v1",
+        "pinned": false,
+        "calls": 17,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      {
+        "tier": "stream",
+        "model": "fake/extractive-v1",
+        "pinned": false,
+        "calls": 3,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      {
+        "tier": "structured",
+        "model": "fake/extractive-v1",
+        "pinned": false,
+        "calls": 3,
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    ],
+    "judge": null,
+    "cassette_suite": null,
+    "sources": [
+      "fake"
+    ],
+    "anchor_date": "2026-10-26",
+    "runner": "verve-eval",
+    "command": "verve-eval"
+  }
+}

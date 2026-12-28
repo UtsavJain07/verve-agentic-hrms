@@ -1,4 +1,4 @@
-"""The AI usage card's read model: today's calls from the ledger, and the gateway's state.
+"""The AI usage card's read model: today's calls from the ledger, the gateway's state, the history.
 
 `usage_today` counts the day's `ai.llm_calls` rows per model and adds what only the running
 process knows: each model's limits as it last saw them, the minute windows left and the
@@ -6,9 +6,14 @@ breakers. A call counts against a model's quota when the model answered it (`req
 tokens, the classes, the latencies); a call answered from a recording is counted apart
 (`replayed`), and calls of the fake models count on those models' own entries, which have no
 limits, so neither touches a real model's numbers.
+
+`usage_history` gives each model's calls per UTC day over the last days, with its daily limits,
+for the usage history chart: the same counts as the card's, per `quota_day`, the window ending on
+the gateway's UTC day. A model is listed when it has calls in the window, or calls that left it.
 """
 
-from datetime import date
+from collections import defaultdict
+from datetime import date, timedelta
 from typing import Any, Final
 
 from pydantic import BaseModel, Field
@@ -121,6 +126,60 @@ class AiUsage(BaseModel):
     cost_equivalent_usd: float | None
 
 
+class UsagePoint(BaseModel):
+    """One model's calls on one UTC day.
+
+    Attributes:
+        day: The UTC day, the day of the providers' daily limits.
+        requests: The calls it answered, which count against its quota.
+        input_tokens: The tokens those calls sent.
+        output_tokens: The tokens those calls received.
+        rate_limited: The calls that ended rate-limited on it.
+        failovers: The calls that left it for another model of their tier.
+        errors: The calls that failed on it.
+        replayed: The calls answered from its recordings, which count against nothing.
+    """
+
+    day: date
+    requests: int
+    input_tokens: int
+    output_tokens: int
+    rate_limited: int
+    failovers: int
+    errors: int
+    replayed: int
+
+
+class ModelHistory(BaseModel):
+    """One model's calls per day, with its daily limits.
+
+    Attributes:
+        model: The model's id.
+        provider: Its provider.
+        rpd: Its requests a day in force; `None` without such a limit.
+        tpd: Its tokens a day in force; `None` without such a limit.
+        points: One point per day with calls, oldest first.
+    """
+
+    model: str
+    provider: str
+    rpd: int | None
+    tpd: int | None
+    points: list[UsagePoint]
+
+
+class AiUsageHistory(BaseModel):
+    """The AI usage history: each model's calls per UTC day over the last days.
+
+    Attributes:
+        days: The days counted, up to today.
+        models: The models with calls in those days, in the registry's order, then any other.
+    """
+
+    days: int
+    models: list[ModelHistory]
+
+
 async def usage_today(session: AsyncSession, status: GatewayStatus, *, day: date) -> AiUsage:
     """Return the AI usage card for `day`.
 
@@ -158,6 +217,72 @@ async def usage_today(session: AsyncSession, status: GatewayStatus, *, day: date
             interactive_reserve=status.interactive_reserve,
         ),
         cost_equivalent_usd=await _cost(session, day),
+    )
+
+
+async def usage_history(
+    session: AsyncSession, status: GatewayStatus, *, days: int
+) -> AiUsageHistory:
+    """Return each model's calls per UTC day over the last `days` days.
+
+    Args:
+        session: A session whose context may read the ledger (HR, an admin or the system).
+        status: The gateway's state in this process: its models and their limits.
+        days: How many UTC days to count, today included.
+
+    Returns:
+        The history: the models in the registry's order, then the others by name, each with
+        a point per day it has calls on, oldest first.
+    """
+    first_day = status.day - timedelta(days=days - 1)
+    in_window = LlmCallRow.quota_day.between(first_day, status.day)
+    counted = await session.execute(
+        select(
+            LlmCallRow.model,
+            LlmCallRow.quota_day,
+            func.min(LlmCallRow.provider).label("provider"),
+            func.count().filter(ANSWERED).label("requests"),
+            func.coalesce(func.sum(LlmCallRow.tokens_in).filter(ANSWERED), 0).label("input_tokens"),
+            func.coalesce(func.sum(LlmCallRow.tokens_out).filter(ANSWERED), 0).label(
+                "output_tokens"
+            ),
+            func.count()
+            .filter(LlmCallRow.error_class == ErrorClass.RATE_LIMITED)
+            .label("rate_limited"),
+            func.count().filter(LlmCallRow.status == CallStatus.ERROR).label("errors"),
+            func.count().filter(LlmCallRow.cassette == CassetteUse.HIT).label("replayed"),
+        )
+        .where(in_window, LlmCallRow.model.is_not(None))
+        .group_by(LlmCallRow.model, LlmCallRow.quota_day)
+    )
+    days_of: defaultdict[str, dict[date, dict[str, Any]]] = defaultdict(dict)
+    providers: dict[str, str] = {}
+    for row in counted.mappings():
+        days_of[row["model"]][row["quota_day"]] = dict(row)
+        providers.setdefault(row["model"], row["provider"])
+    left = await session.execute(
+        select(LlmCallRow.failover_from, LlmCallRow.quota_day, func.count())
+        .where(in_window, LlmCallRow.failover_from.is_not(None))
+        .group_by(LlmCallRow.failover_from, LlmCallRow.quota_day)
+    )
+    failovers: dict[tuple[str, date], int] = {}
+    for model, day, count in left:
+        if model is not None:
+            failovers[model, day] = count
+            days_of[model].setdefault(day, {})
+    known = {entry.model: entry for entry in status.models}
+    listed = [entry.model for entry in status.models if entry.model in days_of]
+    listed += sorted(days_of.keys() - known.keys())
+    return AiUsageHistory(
+        days=days,
+        models=[
+            _model_history(
+                known.get(model) or _unknown(model, providers.get(model)),
+                days_of[model],
+                failovers,
+            )
+            for model in listed
+        ],
     )
 
 
@@ -267,6 +392,32 @@ def _model_usage(
         replayed=counts.get("replayed", 0),
         minute=minute,
         breaker=entry.breaker,
+    )
+
+
+def _model_history(
+    entry: ModelStatus,
+    days_of: dict[date, dict[str, Any]],
+    failovers: dict[tuple[str, date], int],
+) -> ModelHistory:
+    return ModelHistory(
+        model=entry.model,
+        provider=entry.provider,
+        rpd=entry.limits.get("rpd"),
+        tpd=entry.limits.get("tpd"),
+        points=[
+            UsagePoint(
+                day=day,
+                requests=counts.get("requests", 0),
+                input_tokens=counts.get("input_tokens", 0),
+                output_tokens=counts.get("output_tokens", 0),
+                rate_limited=counts.get("rate_limited", 0),
+                failovers=failovers.get((entry.model, day), 0),
+                errors=counts.get("errors", 0),
+                replayed=counts.get("replayed", 0),
+            )
+            for day, counts in sorted(days_of.items())
+        ],
     )
 
 

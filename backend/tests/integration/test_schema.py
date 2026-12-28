@@ -22,6 +22,7 @@ from verve.ai.copilot.models import (
 from verve.ai.guardrails.events import GuardrailEventRow
 from verve.ai.llm.embedding_cache import EmbeddingCacheRow
 from verve.ai.llm.ledger import LlmCallRow
+from verve.ai.quality.models import EvalResultRow, EvalRunRow
 from verve.ai.rag.models import RagAnswerRow
 from verve.core.db import libpq_url, make_engine, violated_constraint
 from verve.core.idempotency import IdempotencyRecord
@@ -182,6 +183,8 @@ MODELS: Final = (
     AnalyticsQueryRow,
     AnalyticsPinRow,
     GuardrailEventRow,
+    EvalRunRow,
+    EvalResultRow,
     PersonalAccessToken,
     McpCallRow,
     McpActionRow,

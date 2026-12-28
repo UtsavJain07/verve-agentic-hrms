@@ -1,0 +1,81 @@
+/*
+ * The trends chart: each suite's line draws in from the left, its interval
+ * bars and points fade in after it. A fake-sourced point is hollow: a ring in
+ * the series colour around the surface colour. With reduced motion all of it
+ * fades in over 150 ms instead.
+ */
+
+.line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: draw var(--transition-duration-hero) var(--ease-soft) both;
+  animation-delay: calc(var(--stagger, 0) * 120ms);
+}
+
+.interval {
+  stroke: var(--series);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.7;
+  animation: fade var(--transition-duration-ui) ease-out both;
+  animation-delay: calc(500ms + var(--stagger, 0) * 120ms);
+}
+
+.point {
+  fill: var(--series);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+  animation: fade var(--transition-duration-ui) ease-out both;
+  animation-delay: calc(600ms + var(--stagger, 0) * 120ms);
+}
+
+.hollow {
+  fill: var(--surface-1);
+  stroke: var(--series);
+  stroke-width: 2;
+}
+
+/* A wider, invisible ring around each point, so its tooltip is easy to reach. */
+.target {
+  fill: transparent;
+}
+
+.target:hover + .point,
+.point:hover {
+  stroke-width: 3;
+}
+
+.swatch {
+  fill: var(--text-muted);
+}
+
+.swatchHollow {
+  fill: transparent;
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line,
+  .interval,
+  .point {
+    animation: fade 150ms ease-out both;
+  }
+}

@@ -45,6 +45,7 @@ CLIENT_COMPONENTS = {
     "AgentActionSubject",
     "AiInfo",
     "AiUsage",
+    "AiUsageHistory",
     "AllowedMove",
     "AnalyticsAnswer",
     "AnalyticsCatalogue",
@@ -129,6 +130,7 @@ CLIENT_COMPONENTS = {
     "CareerJobDetail",
     "CareersPage",
     "CatalogueColumn",
+    "CategoryView",
     "Channel",
     "ChartSpec",
     "ChartType",
@@ -195,17 +197,22 @@ CLIENT_COMPONENTS = {
     "EmployeeUpdate",
     "EmploymentType",
     "EntryType",
+    "EvalResult",
+    "EvalRunDetail",
+    "EvalRunSummary",
     "EvidenceQuote",
     "ExitRequest",
     "FairnessAudit",
     "FairnessAuditRequest",
     "FairnessAuditStatus",
     "FairnessAuditSummary",
+    "FairnessAuditView",
     "FairnessFloor",
     "FairnessKindSummary",
     "FairnessSource",
     "FairnessSummary",
     "FairnessThresholds",
+    "FairnessView",
     "FairnessWorstPair",
     "FeedbackRating",
     "FeedbackReason",
@@ -220,8 +227,10 @@ CLIENT_COMPONENTS = {
     "GuardCheck",
     "GuardFlaggedEvent",
     "GuardrailChannel",
+    "GuardrailDayCount",
     "GuardrailEvent",
     "GuardrailSource",
+    "GuardrailSummary",
     "Half",
     "Highlight",
     "HirePreview",
@@ -245,6 +254,8 @@ CLIENT_COMPONENTS = {
     "JobsCheckResult",
     "JoiningDay",
     "JsonValue",
+    "JudgeCard",
+    "JudgeUseView",
     "KeyResult",
     "KeyResultCreate",
     "KeyResultUpdate",
@@ -267,6 +278,7 @@ CLIENT_COMPONENTS = {
     "LoginRequest",
     "ManagerRef",
     "ManagerReviewSubmit",
+    "MatrixCell",
     "McpActionStatus",
     "McpActionSubject",
     "McpCall",
@@ -278,9 +290,12 @@ CLIENT_COMPONENTS = {
     "Me",
     "Message",
     "MetaResponse",
+    "MetricView",
     "MigrationCheckResult",
     "MinuteWindow",
+    "ModelHistory",
     "ModelUsage",
+    "ModelUseView",
     "MoveRequest",
     "NeuronUsage",
     "NineBox",
@@ -317,6 +332,8 @@ CLIENT_COMPONENTS = {
     "Page_DocumentCard_",
     "Page_Email_",
     "Page_EmployeeCard_",
+    "Page_EvalResult_",
+    "Page_EvalRunSummary_",
     "Page_Goal_",
     "Page_GuardrailEvent_",
     "Page_Interview_",
@@ -361,8 +378,10 @@ CLIENT_COMPONENTS = {
     "PrivateSelfUpdate",
     "Problem",
     "ProblemFieldError",
+    "ProvenanceView",
     "PublishRequest",
     "Purpose",
+    "QualityOverview",
     "QuoteMatch",
     "QuoteRejection",
     "ReactionCount",
@@ -373,6 +392,8 @@ CLIENT_COMPONENTS = {
     "ReadyStatus",
     "Recommendation",
     "RecordSource",
+    "RedteamMatrix",
+    "RedteamWrites",
     "RefreshRequest",
     "Regularisation",
     "RegularisationCreate",
@@ -426,6 +447,7 @@ CLIENT_COMPONENTS = {
     "RunFeedback",
     "RunFeedbackIn",
     "RunInterruptedEvent",
+    "RunMode",
     "RunOutcome",
     "RunPayslipRow",
     "RunQueuedEvent",
@@ -468,6 +490,8 @@ CLIENT_COMPONENTS = {
     "Substitution",
     "Suggestion",
     "Suggestions",
+    "SuiteCard",
+    "SwapDelta",
     "SwapKind",
     "TaskAction",
     "TaskComplete",
@@ -493,6 +517,8 @@ CLIENT_COMPONENTS = {
     "ToolReturnedEvent",
     "Topic",
     "Transfer",
+    "TrendPoint",
+    "UsagePoint",
     "UserRef",
     "Verdict",
     "VersionContent",
@@ -505,9 +531,18 @@ CLIENT_COMPONENTS = {
 # (method, path) -> operation id: the web client's function names.
 CLIENT_OPERATIONS = {
     ("get", "/admin/ai-usage"): "get_ai_usage",
+    ("get", "/admin/ai-usage/history"): "get_ai_usage_history",
     ("get", "/admin/emails"): "list_admin_emails",
     ("get", "/admin/guardrail-events"): "list_guardrail_events",
     ("get", "/admin/jobs"): "list_admin_jobs",
+    ("get", "/admin/quality/fairness"): "get_fairness_view",
+    ("get", "/admin/quality/guardrails"): "get_guardrail_summary",
+    ("get", "/admin/quality/judge"): "get_judge_agreement",
+    ("get", "/admin/quality/overview"): "get_quality_overview",
+    ("get", "/admin/quality/redteam"): "get_redteam_matrix",
+    ("get", "/admin/quality/runs"): "list_eval_runs",
+    ("get", "/admin/quality/runs/{run_id}"): "get_eval_run",
+    ("get", "/admin/quality/runs/{run_id}/results"): "list_eval_results",
     ("post", "/admin/jobs/{job_id}/retry"): "retry_admin_job",
     ("get", "/admin/users"): "list_admin_users",
     ("patch", "/admin/users/{user_id}"): "update_admin_user",
@@ -974,7 +1009,7 @@ def test_migrate_upgrades_the_owners_database(
 
     assert result.exit_code == 0, result.output
     assert run_migrations.calls == [((url,), {})]
-    assert "The database is at the latest migration, 0039." in plain(result.stdout)
+    assert "The database is at the latest migration, 0040." in plain(result.stdout)
 
 
 def test_migrate_needs_the_owner_url(runner: CliRunner) -> None:
@@ -1509,3 +1544,23 @@ def test_piped_input_keeps_inner_spaces_and_drops_the_line_end(
 
     ((args, _),) = set_user_password.calls
     assert args[2] == password
+
+
+def test_evals_load_names_a_refused_report_and_writes_nothing(
+    runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = tmp_path / "2026-12-25-rag-dev-replay-0123abcd" / "summary.json"
+
+    async def refuse(*_args: object, **_kwargs: object) -> object:
+        raise cli.ReportRefused(refused, "items is too large")
+
+    monkeypatch.setattr(cli, "_load_reports", refuse)
+
+    result = runner.invoke(
+        cli.app, ["evals", "load", str(tmp_path)], env={"DATABASE_URL_DIRECT": postgres_url()}
+    )
+
+    assert result.exit_code == 1
+    assert plain(result.stderr).strip() == f"Refused {refused}: items is too large"
+    assert "Traceback" not in result.output
+    assert "Loaded" not in result.output

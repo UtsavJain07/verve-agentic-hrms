@@ -28,6 +28,15 @@ const MANAGER: Viewer = {
   employee: null,
 };
 
+/** HR sees the AI usage and its quality. */
+const HR: Viewer = {
+  userId: "user-3",
+  email: "hr@example.com",
+  role: "hr",
+  permissions: ["directory.read", "leave.apply", "audit.read", "ai.quality.read"],
+  employee: null,
+};
+
 beforeAll(() => {
   // cmdk scrolls the highlighted item into view, which jsdom cannot do.
   Element.prototype.scrollIntoView = vi.fn();
@@ -124,5 +133,24 @@ describe("the command palette's analytics", () => {
     expect(optionLabels(palette, "Go to")).toContain("Departments");
     expect(optionLabels(palette, "Go to")).not.toContain("Analytics");
     expect(optionLabels(palette, "Actions")).not.toContain("Ask your data");
+  });
+});
+
+describe("the command palette's admin pages", () => {
+  it("takes HR to Quality, listed right after AI usage", async () => {
+    const palette = await renderOpenPalette(HR);
+    const pages = within(within(palette).getByRole("group", { name: "Go to" }))
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(pages.slice(pages.indexOf("AI usage"), pages.indexOf("AI usage") + 2)).toEqual(["AI usage", "Quality"]);
+    await act(async () => {
+      fireEvent.click(within(palette).getByRole("option", { name: "Quality" }));
+    });
+    expect(router.push).toHaveBeenCalledWith("/app/admin/quality");
+  });
+
+  it("offers Quality to no one without ai.quality.read", async () => {
+    const palette = await renderOpenPalette(MANAGER);
+    expect(within(palette).queryByRole("option", { name: "Quality" })).toBeNull();
   });
 });

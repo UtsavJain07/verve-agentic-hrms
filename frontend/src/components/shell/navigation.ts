@@ -120,7 +120,7 @@ export const KNOWLEDGE_NAV: readonly NavLink[] = [
 ];
 
 /**
- * Pages for some roles only: the audit log and the AI usage for HR and
+ * Pages for some roles only: the audit log, the AI usage and its quality for HR and
  * admins, user management, the email outbox and the background jobs for
  * admins. Hiding a link is a courtesy, not the protection: the API refuses
  * these requests from anyone else, and the pages say so.
@@ -131,6 +131,7 @@ export const ADMIN_NAV: readonly NavLink[] = [
   { href: "/app/admin/emails", label: "Email outbox", icon: Mail, requires: "admin.emails" },
   { href: "/app/admin/jobs", label: "Background jobs", icon: ListChecks, requires: "admin.jobs" },
   { href: "/app/admin/ai-usage", label: "AI usage", icon: Gauge, requires: "ai.quality.read" },
+  { href: "/app/admin/quality", label: "Quality", icon: Target, requires: "ai.quality.read" },
 ];
 
 export const SYSTEM_NAV: readonly NavLink[] = [{ href: "/status", label: "System status", icon: Activity }];

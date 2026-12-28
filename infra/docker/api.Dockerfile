@@ -35,11 +35,16 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     APP_COMMIT=${APP_COMMIT}
-RUN groupadd --system --gid 10001 verve \
+# The app runs from its own environment, so the base image's pip is never used; it goes, with the
+# copies of other libraries it bundles, which image scans report.
+RUN python -m pip uninstall --yes --quiet pip \
+    && groupadd --system --gid 10001 verve \
     && useradd --system --uid 10001 --gid verve --home-dir /app --no-create-home verve
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=build /app/backend /app/backend
+# The committed evaluation reports, which the migrate step loads into the Quality pages.
+COPY evals/reports /app/evals/reports
 COPY LICENSE /app/LICENSE
 USER 10001:10001
 EXPOSE 8000

@@ -673,6 +673,9 @@ READS: Final = {
     "ai.analytics_queries": {"nobody": NONE, "priya": THEIR_ROWS, "arjun": THEIR_ROWS}
     | PEOPLE_ADMINS_SEE_ALL,
     "ai.guardrail_events": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
+    # Evaluation runs and their results: HR and admins read them (`ai.quality.read`).
+    "ai.eval_runs": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
+    "ai.eval_results": dict.fromkeys(WHO, NONE) | PEOPLE_ADMINS_SEE_ALL,
     "app.personal_access_tokens": {"nobody": NONE, "system": ALL}
     | dict.fromkeys(PERSONAS, THEIR_ROWS),
     "ai.mcp_calls": {"nobody": NONE, "system": ALL} | dict.fromkeys(PERSONAS, THEIR_ROWS),

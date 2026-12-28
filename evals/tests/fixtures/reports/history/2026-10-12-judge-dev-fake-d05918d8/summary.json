@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-10-12-judge-dev-fake-d05918d8",
+  "suite": "judge",
+  "split": "dev",
+  "mode": "fake",
+  "fake_sourced": true,
+  "headline": false,
+  "complete": true,
+  "started_at": "2026-10-12T09:30:00Z",
+  "finished_at": "2026-10-12T09:33:00Z",
+  "items": 8,
+  "trials": 1,
+  "headline_metric": "kappa_correctness",
+  "metrics": [
+    {
+      "name": "kappa_correctness",
+      "label": "Judge agreement, correctness",
+      "kind": "kappa",
+      "value": 1.0,
+      "low": null,
+      "high": null,
+      "n": 6,
+      "method": "none",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": "judge-dev tunes the rubric: never quotable"
+    },
+    {
+      "name": "kappa_grounded",
+      "label": "Judge agreement, grounded",
+      "kind": "kappa",
+      "value": 0.0,
+      "low": null,
+      "high": null,
+      "n": 6,
+      "method": "none",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": "judge-dev tunes the rubric: never quotable"
+    },
+    {
+      "name": "judge_failed",
+      "label": "Judge calls failed",
+      "kind": "count",
+      "value": 0.0,
+      "low": null,
+      "high": null,
+      "n": 8,
+      "method": "none",
+      "direction": "lower",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "skipped_same_family",
+      "label": "Skipped: same model family",
+      "kind": "count",
+      "value": 1.0,
+      "low": null,
+      "high": null,
+      "n": 8,
+      "method": "none",
+      "direction": "lower",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    }
+  ],
+  "categories": [
+    {
+      "category": "agent",
+      "n": 3,
+      "metrics": [
+        {
+          "name": "judge_failed",
+          "label": "Judge calls failed",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 3,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        },
+        {
+          "name": "skipped_same_family",
+          "label": "Skipped: same model family",
+          "kind": "count",
+          "value": 1.0,
+          "low": null,
+          "high": null,
+          "n": 3,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "e2e",
+      "n": 3,
+      "metrics": [
+        {
+          "name": "judge_failed",
+          "label": "Judge calls failed",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 3,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        },
+        {
+          "name": "skipped_same_family",
+          "label": "Skipped: same model family",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 3,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "rag",
+      "n": 2,
+      "metrics": [
+        {
+          "name": "judge_failed",
+          "label": "Judge calls failed",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 2,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        },
+        {
+          "name": "skipped_same_family",
+          "label": "Skipped: same model family",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 2,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    }
+  ],
+  "extra": {
+    "role": "tuning",
+    "calibration": false,
+    "labelled_and_judged": 6,
+    "prompt_sha256": "fdef9ecb636f92dd08a635a20e27f5f40444199e90d83ce80c22650b92814c60",
+    "judge_model": "fake/extractive-v1",
+    "confusion": {
+      "correctness": {
+        "levels": [
+          "incorrect",
+          "partial",
+          "correct"
+        ],
+        "rows": "owner",
+        "columns": "judge",
+        "counts": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            4
+          ]
+        ]
+      },
+      "grounded": {
+        "both_grounded": 4,
+        "judge_only_grounded": 2,
+        "owner_only_grounded": 0,
+        "neither_grounded": 0
+      }
+    },
+    "sentence_f1": 0.0,
+    "quotable": {
+      "correctness": false,
+      "grounded": false
+    }
+  },
+  "results_sha256": "4878521ea274b051b0e533ad22e66ef1f19bcced6155f780d8e1ffc3c8d47d8e",
+  "provenance": {
+    "code_tree": "d05918d8e258d230af437beac997c3838efe6a88",
+    "code_commit": null,
+    "split_sha256": "77bd12f1f14d6e2635400fb2f96f8328fbb6897ee411ccaa2a465a98c77a2d0f",
+    "registry_status": "draft",
+    "models": [
+      {
+        "tier": "judge",
+        "model": "fake/extractive-v1",
+        "pinned": false,
+        "calls": 7,
+        "input_tokens": 3692,
+        "output_tokens": 203
+      }
+    ],
+    "judge": {
+      "model": "fake/extractive-v1",
+      "prompt_sha256": "fdef9ecb636f92dd08a635a20e27f5f40444199e90d83ce80c22650b92814c60",
+      "calibration_run_id": null
+    },
+    "cassette_suite": null,
+    "sources": [
+      "fake"
+    ],
+    "anchor_date": "2026-10-26",
+    "runner": "verve-eval",
+    "command": "verve-eval"
+  }
+}

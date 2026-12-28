@@ -258,6 +258,16 @@ REQUIRED: dict[str, Permission | None] = {
     "list_mcp_activity": P.MCP_TOKEN_MANAGE,
     # Guardrail events: HR and admins.
     "list_guardrail_events": P.AI_QUALITY_READ,
+    # The quality pages and the AI usage history: HR and admins.
+    "get_quality_overview": P.AI_QUALITY_READ,
+    "list_eval_runs": P.AI_QUALITY_READ,
+    "get_eval_run": P.AI_QUALITY_READ,
+    "list_eval_results": P.AI_QUALITY_READ,
+    "get_redteam_matrix": P.AI_QUALITY_READ,
+    "get_fairness_view": P.AI_QUALITY_READ,
+    "get_guardrail_summary": P.AI_QUALITY_READ,
+    "get_judge_agreement": P.AI_QUALITY_READ,
+    "get_ai_usage_history": P.AI_QUALITY_READ,
 }
 # A stream that ends almost at once, so a test that opens one does not wait ten minutes.
 SHORT_STREAM: Final = timedelta(milliseconds=50)

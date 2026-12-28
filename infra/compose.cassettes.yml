@@ -12,6 +12,12 @@ x-cassettes: &cassettes
     - ../evals/cassettes:/app/evals/cassettes:${VERVE_CASSETTE_MOUNT:-ro}
 
 services:
-  migrate: *cassettes
+  migrate:
+    <<: *cassettes
+    volumes:
+      - ../evals/cassettes:/app/evals/cassettes:${VERVE_CASSETTE_MOUNT:-ro}
+      # Older evaluation runs, which the migrate step loads after evals/reports so the Quality page has
+      # trends to draw (they stay out of the image).
+      - ../evals/tests/fixtures/reports/history:/app/evals/history:ro
   api: *cassettes
   worker: *cassettes

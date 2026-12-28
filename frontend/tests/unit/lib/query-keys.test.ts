@@ -90,3 +90,35 @@ describe("Analytics' query keys", () => {
     expect(new Set(keys.map((key) => JSON.stringify(key))).size).toBe(keys.length);
   });
 });
+
+describe("Quality's query keys", () => {
+  const { quality } = queryKeys;
+
+  it("sits under quality, so refreshing quality refreshes every card, run, result and view", () => {
+    expectWithin(
+      quality.all,
+      quality.overview(),
+      quality.runs({}),
+      quality.run("r1"),
+      quality.results("r1", {}),
+      quality.redteam(),
+      quality.fairness(),
+      quality.guardrails(14),
+      quality.judge(),
+    );
+  });
+
+  it("tells runs, filters, ids and days apart, and names the latest red-team run", () => {
+    expect(quality.runs({ suite: "rag" })).not.toEqual(quality.runs({ suite: "agent" }));
+    expect(quality.run("r1")).not.toEqual(quality.run("r2"));
+    expect(quality.results("r1", { passed: false })).not.toEqual(quality.results("r1", {}));
+    expect(quality.guardrails(7)).not.toEqual(quality.guardrails(14));
+    expect(quality.redteam()).toEqual(["quality", "redteam", "latest"]);
+    expectWithin(["quality", "runs"], quality.runs({}), quality.run("r1"), quality.results("r1", {}));
+  });
+
+  it("keeps the AI usage history apart from today's usage", () => {
+    expect(queryKeys.ai.usage).toEqual(["ai", "usage"]);
+    expect(queryKeys.ai.usageHistory(14)).toEqual(["ai", "usageHistory", 14]);
+  });
+});

@@ -36,6 +36,7 @@ import { ReplayControls, useReplay } from "./replay-controls";
 import { GuardCountBadge, OutcomeBadge, RunStatusBadge } from "./run-badges";
 import { StepList } from "./step-detail";
 import { PauseNotes, Timeline } from "./timeline";
+import { TraceLink } from "./trace-link";
 import { useRunEvents, type EventsState } from "./use-run-events";
 
 /**
@@ -153,6 +154,7 @@ function RunHeader({ run, flags }: { run: CopilotRunDetail; flags: readonly Guar
           <MessageSquareText aria-hidden className="size-4" />
           Open the conversation
         </Link>
+        <TraceLink traceUrl={run.trace_url} />
         {run.sandbox_of && (
           <p className="text-md text-fg-muted">
             A replay of{" "}

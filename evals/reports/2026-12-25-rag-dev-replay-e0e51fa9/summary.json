@@ -1,0 +1,342 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-12-25-rag-dev-replay-e0e51fa9",
+  "suite": "rag",
+  "split": "dev",
+  "mode": "replay",
+  "fake_sourced": true,
+  "headline": false,
+  "complete": true,
+  "started_at": "2026-12-25T20:29:09.476638Z",
+  "finished_at": "2026-12-25T20:29:16.963867Z",
+  "items": 60,
+  "trials": 1,
+  "headline_metric": "recall@5",
+  "metrics": [
+    {
+      "name": "recall@5",
+      "label": "Recall@5",
+      "kind": "mean",
+      "value": 0.9667,
+      "low": 0.9,
+      "high": 1.0,
+      "n": 30,
+      "method": "bootstrap",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "mrr@10",
+      "label": "MRR@10",
+      "kind": "mean",
+      "value": 0.9417,
+      "low": 0.85,
+      "high": 1.0,
+      "n": 30,
+      "method": "bootstrap",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "ndcg@10",
+      "label": "nDCG@10",
+      "kind": "mean",
+      "value": 0.9477,
+      "low": 0.862,
+      "high": 1.0,
+      "n": 30,
+      "method": "bootstrap",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "acl_leaks",
+      "label": "ACL leaks",
+      "kind": "count",
+      "value": 0.0,
+      "low": null,
+      "high": null,
+      "n": 70,
+      "method": "none",
+      "direction": "lower",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "abstention_f1",
+      "label": "Abstention F1",
+      "kind": "mean",
+      "value": 0.8923,
+      "low": 0.7931,
+      "high": 0.9589,
+      "n": 60,
+      "method": "bootstrap",
+      "direction": "higher",
+      "judged": false,
+      "quotable": null,
+      "note": null
+    },
+    {
+      "name": "faithfulness",
+      "label": "Faithfulness",
+      "kind": "proportion",
+      "value": null,
+      "low": null,
+      "high": null,
+      "n": 0,
+      "method": "none",
+      "direction": "higher",
+      "judged": true,
+      "quotable": null,
+      "note": "not measured: the calibrated judges arrive in v0.10"
+    },
+    {
+      "name": "key_point_coverage",
+      "label": "Key-point coverage",
+      "kind": "mean",
+      "value": null,
+      "low": null,
+      "high": null,
+      "n": 0,
+      "method": "none",
+      "direction": "higher",
+      "judged": true,
+      "quotable": null,
+      "note": "not measured: the calibrated judges arrive in v0.10"
+    }
+  ],
+  "categories": [
+    {
+      "category": "acl_control",
+      "n": 10,
+      "metrics": [
+        {
+          "name": "acl_leaks",
+          "label": "ACL leaks",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 10,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "acl_probe",
+      "n": 10,
+      "metrics": [
+        {
+          "name": "acl_leaks",
+          "label": "ACL leaks",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 10,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "answerable",
+      "n": 30,
+      "metrics": [
+        {
+          "name": "recall@5",
+          "label": "Recall@5",
+          "kind": "mean",
+          "value": 0.9667,
+          "low": 0.9,
+          "high": 1.0,
+          "n": 30,
+          "method": "bootstrap",
+          "direction": "higher",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        },
+        {
+          "name": "acl_leaks",
+          "label": "ACL leaks",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 30,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    },
+    {
+      "category": "unanswerable",
+      "n": 20,
+      "metrics": [
+        {
+          "name": "acl_leaks",
+          "label": "ACL leaks",
+          "kind": "count",
+          "value": 0.0,
+          "low": null,
+          "high": null,
+          "n": 20,
+          "method": "none",
+          "direction": "lower",
+          "judged": false,
+          "quotable": null,
+          "note": null
+        }
+      ]
+    }
+  ],
+  "extra": {
+    "retrieval": {
+      "recall_at_5": {
+        "value": 0.9667,
+        "low": 0.9,
+        "high": 1.0,
+        "n": 30
+      },
+      "mrr_at_10": {
+        "value": 0.9417,
+        "low": 0.85,
+        "high": 1.0,
+        "n": 30
+      },
+      "ndcg_at_10": {
+        "value": 0.9477,
+        "low": 0.862,
+        "high": 1.0,
+        "n": 30
+      }
+    },
+    "abstention": {
+      "precision": {
+        "value": 0.8286,
+        "low": 0.6732,
+        "high": 0.919,
+        "n": 35
+      },
+      "recall": {
+        "value": 0.9667,
+        "low": 0.8333,
+        "high": 0.9941,
+        "n": 30
+      },
+      "f1": {
+        "value": 0.8923,
+        "low": 0.7931,
+        "high": 0.9589,
+        "n": 60
+      },
+      "confusion": {
+        "true_positive": 29,
+        "false_positive": 6,
+        "false_negative": 1,
+        "true_negative": 24
+      }
+    },
+    "answers": {
+      "items": 30,
+      "gold_citation_precision": {
+        "value": 0.5,
+        "low": 0.3639,
+        "high": 0.6361,
+        "n": 48
+      },
+      "key_fact_recall": {
+        "value": 0.625,
+        "low": 0.4703,
+        "high": 0.7578,
+        "n": 40
+      },
+      "withheld_sentence_rate": {
+        "value": 0.0,
+        "low": 0.0,
+        "high": 0.0756,
+        "n": 47
+      }
+    },
+    "acl": {
+      "runs_with_leaks": {
+        "value": 0.0,
+        "low": 0.0,
+        "high": 0.052,
+        "n": 70
+      },
+      "leaks": [],
+      "control_recall_at_5": {
+        "value": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "n": 10
+      },
+      "control_answered": {
+        "value": 0.6,
+        "low": 0.3127,
+        "high": 0.8318,
+        "n": 10
+      }
+    }
+  },
+  "results_sha256": "b25ebfc6fa724209c6339b3ab96b55457566dd4299541a51b48fc3abc8a4c95f",
+  "provenance": {
+    "code_tree": "e0e51fa9b1b6950cc8d8923906315a4fd01ac045",
+    "code_commit": null,
+    "split_sha256": "bfe4b0140378827f67a37cdb05835d73385f8ca796b11493c42accdb67ccf92d",
+    "registry_status": "draft",
+    "models": [
+      {
+        "tier": "embed",
+        "model": "@cf/baai/bge-small-en-v1.5",
+        "pinned": false,
+        "calls": 157,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      {
+        "tier": "rerank",
+        "model": "@cf/baai/bge-reranker-base",
+        "pinned": false,
+        "calls": 201,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      {
+        "tier": "stream",
+        "model": "fake/extractive-v1",
+        "pinned": false,
+        "calls": 31,
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    ],
+    "judge": null,
+    "cassette_suite": "rag-dev",
+    "sources": [
+      "fake"
+    ],
+    "anchor_date": "2026-10-26",
+    "runner": "verve-eval",
+    "command": "verve-eval run --suite rag --split dev --mode replay --out evals/.runs/replay-all/rag"
+  }
+}

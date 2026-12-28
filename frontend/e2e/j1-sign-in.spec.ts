@@ -21,9 +21,9 @@ const WITH_ANALYTICS = [...WORKSPACE_LINKS, "Analytics"];
 const ROLES: ReadonlyArray<{ persona: Persona; role: string; workspaceLinks: string[]; adminLinks: string[] }> = [
   { persona: "priya", role: "Employee", workspaceLinks: WORKSPACE_LINKS, adminLinks: [] },
   { persona: "arjun", role: "Manager", workspaceLinks: WITH_ANALYTICS, adminLinks: [] },
-  { persona: "meera", role: "HR", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "AI usage"] },
-  { persona: "rohan", role: "HR", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "AI usage"] },
-  { persona: "kabir", role: "Admin", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage"] },
+  { persona: "meera", role: "HR", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "AI usage", "Quality"] },
+  { persona: "rohan", role: "HR", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "AI usage", "Quality"] },
+  { persona: "kabir", role: "Admin", workspaceLinks: WITH_ANALYTICS, adminLinks: ["Audit log", "Users and roles", "Email outbox", "Background jobs", "AI usage", "Quality"] },
 ];
 
 async function expectCommandCenterFor(page: Page, name: string) {

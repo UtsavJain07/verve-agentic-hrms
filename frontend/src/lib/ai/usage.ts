@@ -2,6 +2,7 @@ import { api } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
 import { unwrap } from "@/lib/api/request";
 import type { components } from "@/lib/api/schema";
+import { formatDate } from "@/lib/charts/format";
 
 import type { LlmMode } from "./meta";
 
@@ -179,4 +180,142 @@ export function formatUsd(value: number): string {
     return "$0.00";
   }
   return `$${value < 1 ? value.toPrecision(2) : value.toFixed(2)}`;
+}
+
+/*
+ * The last days of model calls, for the history under today's cards: each
+ * model's requests, tokens, rate limits, failovers and errors per UTC day,
+ * with its daily limits. Replayed calls are counted apart there too.
+ */
+
+export type AiUsageHistory = Schemas["AiUsageHistory"];
+export type ModelHistory = Schemas["ModelHistory"];
+export type UsagePoint = Schemas["UsagePoint"];
+
+/** How many days the history shows. */
+export const HISTORY_DAYS = 14;
+
+/** The history of the last `days` days. Throws a ProblemError when it is refused or cannot be read. */
+export function fetchAiUsageHistory(days: number, signal?: AbortSignal): Promise<AiUsageHistory> {
+  return unwrap(api.GET("/admin/ai-usage/history", { params: { query: { days } }, signal }));
+}
+
+/** The history's query: past days change little, so it is read once and kept for five minutes. */
+export function historyOptions(days: number = HISTORY_DAYS) {
+  return {
+    queryKey: queryKeys.ai.usageHistory(days),
+    queryFn: ({ signal }: { signal: AbortSignal }) => fetchAiUsageHistory(days, signal),
+    staleTime: 5 * 60_000,
+  };
+}
+
+const DAY_MS = 86_400_000;
+
+function dayValue(day: string): number {
+  return Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
+}
+
+/**
+ * The `days` days the history covers, oldest first, so a quiet day still has
+ * its place. They end on the latest day any model has calls: the API counts
+ * days by its own clock, which replay freezes, so the browser's date is no
+ * guide. Empty without a call at all.
+ */
+export function historyDays(models: readonly ModelHistory[], days: number = HISTORY_DAYS): string[] {
+  const times = models.flatMap((model) => model.points.map((point) => dayValue(point.day))).filter((time) => !Number.isNaN(time));
+  if (times.length === 0) {
+    return [];
+  }
+  const last = Math.max(...times);
+  const first = Math.min(Math.min(...times), last - (Math.max(1, days) - 1) * DAY_MS);
+  return Array.from({ length: Math.round((last - first) / DAY_MS) + 1 }, (_, index) => new Date(first + index * DAY_MS).toISOString().slice(0, 10));
+}
+
+/** A day with no call at all. */
+export function emptyPoint(day: string): UsagePoint {
+  return { day, requests: 0, input_tokens: 0, output_tokens: 0, rate_limited: 0, failovers: 0, errors: 0, replayed: 0 };
+}
+
+/** The model's points on each of `days`, a quiet day as zeros. */
+export function pointsOn(model: ModelHistory, days: readonly string[]): UsagePoint[] {
+  const byDay = new Map(model.points.map((point) => [point.day.slice(0, 10), point]));
+  return days.map((day) => byDay.get(day) ?? emptyPoint(day));
+}
+
+/** The calls that met trouble on a day: rate limited (429) or moved to another model. */
+export function troubleCount(point: UsagePoint): number {
+  return point.rate_limited + point.failovers;
+}
+
+/** Whether the model made or replayed any call in the days shown. */
+export function hasCalls(model: ModelHistory): boolean {
+  return model.points.some((point) => point.requests + point.replayed + point.rate_limited + point.failovers + point.errors > 0);
+}
+
+/** Models with a daily request limit first (the chat models), then the rest, each group by name. */
+export function orderModels(models: readonly ModelHistory[]): ModelHistory[] {
+  return [...models].sort((a, b) => Number(b.rpd !== null) - Number(a.rpd !== null) || a.model.localeCompare(b.model));
+}
+
+export interface HistoryTotals {
+  requests: number;
+  replayed: number;
+  trouble: number;
+  tokens: number;
+}
+
+/** A model's totals over the days shown. */
+export function historyTotals(points: readonly UsagePoint[]): HistoryTotals {
+  return points.reduce<HistoryTotals>(
+    (sum, point) => ({
+      requests: sum.requests + point.requests,
+      replayed: sum.replayed + point.replayed,
+      trouble: sum.trouble + troubleCount(point),
+      tokens: sum.tokens + point.input_tokens + point.output_tokens,
+    }),
+    { requests: 0, replayed: 0, trouble: 0, tokens: 0 },
+  );
+}
+
+/** The daily limit is drawn inside the chart while the busiest day reaches at least a quarter of it; far above, it is named under the chart instead. */
+export const LIMIT_IN_VIEW = 4;
+
+/** Whether the daily request limit `rpd` is drawn as a line, given the busiest day's counted requests. */
+export function limitInView(rpd: number | null, busiest: number): rpd is number {
+  return rpd !== null && rpd > 0 && busiest > 0 && rpd <= busiest * LIMIT_IN_VIEW;
+}
+
+/** "Daily limit 1,000 requests: the busiest day used 31%." and its variants, for under a model's chart. */
+export function limitNote(rpd: number | null, busiest: number): string {
+  if (rpd === null || rpd <= 0) {
+    return "No daily request limit.";
+  }
+  const limit = `Daily limit ${formatCount(rpd)} requests`;
+  if (busiest <= 0) {
+    return `${limit}: no call counted against it in these days.`;
+  }
+  return `${limit}: the busiest day used ${percentOf(busiest, rpd)}.`;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${formatCount(count)} ${count === 1 ? one : many}`;
+}
+
+/** "26 Oct 2026: 40 requests counted, 3 replayed, 1 rate limited or moved, no errors", a day's tooltip. */
+export function dayTitle(point: UsagePoint): string {
+  const errors = point.errors === 0 ? "no errors" : plural(point.errors, "error", "errors");
+  return `${formatDate(point.day)}: ${plural(point.requests, "request", "requests")} counted, ${formatCount(point.replayed)} replayed, ${formatCount(troubleCount(point))} rate limited or moved, ${errors}`;
+}
+
+/** What a model's chart shows, in a sentence, for screen readers. */
+export function historySummary(model: ModelHistory, points: readonly UsagePoint[]): string {
+  const totals = historyTotals(points);
+  const busiest = points.reduce<UsagePoint | null>((top, point) => (top === null || point.requests > top.requests ? point : top), null);
+  const parts = [
+    `${model.model}, ${points.length} days: ${plural(totals.requests, "request", "requests")} counted against its limits`,
+    `${formatCount(totals.replayed)} replayed`,
+    `${formatCount(totals.trouble)} rate limited or moved to another model`,
+  ];
+  const peak = busiest !== null && busiest.requests > 0 ? ` The busiest day was ${formatDate(busiest.day)}, with ${plural(busiest.requests, "request", "requests")}.` : "";
+  return `${parts.join(", ")}.${peak} ${limitNote(model.rpd, busiest?.requests ?? 0)}`;
 }

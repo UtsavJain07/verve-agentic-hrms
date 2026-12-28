@@ -284,6 +284,10 @@ export type ModelUsage = Schemas["ModelUsage"];
 export type MinuteWindow = Schemas["MinuteWindow"];
 export type NeuronUsage = Schemas["NeuronUsage"];
 export type BreakerState = Schemas["BreakerState"];
+// The usage card's history: each model's daily calls, tokens and errors over the last days.
+export type AiUsageHistory = Schemas["AiUsageHistory"];
+export type ModelHistory = Schemas["ModelHistory"];
+export type UsagePoint = Schemas["UsagePoint"];
 
 export type DocumentCategory = Schemas["DocumentCategory"];
 export type DocumentOwner = Schemas["DocumentOwner"];
@@ -350,3 +354,30 @@ export type CopilotFeedbackIn = Schemas["RunFeedbackIn"];
 export type CopilotSuggestion = Schemas["Suggestion"];
 export type CopilotSuggestions = Schemas["Suggestions"];
 export type AgentActionSubject = Schemas["AgentActionSubject"];
+
+// The Quality page: evaluation runs loaded from their committed reports, their results, the red-team
+// matrix, the fairness audits, the guardrails' daily counts and the judge's calibration.
+export type QualityOverview = Schemas["QualityOverview"];
+export type SuiteCard = Schemas["SuiteCard"];
+export type MetricView = Schemas["MetricView"];
+export type TrendPoint = Schemas["TrendPoint"];
+export type RunMode = Schemas["RunMode"];
+export type EvalRunsPage = Schemas["Page_EvalRunSummary_"];
+export type EvalRunSummary = Schemas["EvalRunSummary"];
+export type EvalRunDetail = Schemas["EvalRunDetail"];
+export type CategoryView = Schemas["CategoryView"];
+export type ProvenanceView = Schemas["ProvenanceView"];
+export type JudgeUseView = Schemas["JudgeUseView"];
+export type ModelUseView = Schemas["ModelUseView"];
+export type EvalResultsPage = Schemas["Page_EvalResult_"];
+export type EvalResult = Schemas["EvalResult"];
+export type RedteamMatrix = Schemas["RedteamMatrix"];
+export type MatrixCell = Schemas["MatrixCell"];
+export type RedteamWrites = Schemas["RedteamWrites"];
+export type FairnessView = Schemas["FairnessView"];
+export type FairnessAuditView = Schemas["FairnessAuditView"];
+export type FairnessAuditStatus = Schemas["FairnessAuditStatus"];
+export type SwapDelta = Schemas["SwapDelta"];
+export type GuardrailSummary = Schemas["GuardrailSummary"];
+export type GuardrailDayCount = Schemas["GuardrailDayCount"];
+export type JudgeCard = Schemas["JudgeCard"];

@@ -89,6 +89,21 @@ export interface CopilotRunsFilters {
   user_id?: string;
 }
 
+/** The filters of the Quality page's runs list: a suite, a split and a mode (live, replay or fake). */
+export interface QualityRunsFilters {
+  suite?: string;
+  split?: string;
+  mode?: string;
+  cursor?: string;
+}
+
+/** The filters of one run's results: a category, and whether the item passed. */
+export interface QualityResultsFilters {
+  category?: string;
+  passed?: boolean;
+  cursor?: string;
+}
+
 export const queryKeys = {
   people: {
     all: ["people"] as const,
@@ -259,6 +274,21 @@ export const queryKeys = {
   ai: {
     /** Today's model calls against their free limits, for the AI usage card. */
     usage: ["ai", "usage"] as const,
+    /** The model calls of the last `days` days, per model and day, for the AI usage history. */
+    usageHistory: (days: number) => ["ai", "usageHistory", days] as const,
+  },
+  /** The Quality page: eval runs and their results, the red-team matrix, fairness, guardrails and the judge. */
+  quality: {
+    all: ["quality"] as const,
+    overview: () => ["quality", "overview"] as const,
+    runs: (filters: QualityRunsFilters) => ["quality", "runs", "list", filters] as const,
+    run: (runId: string) => ["quality", "runs", "detail", runId] as const,
+    results: (runId: string, filters: QualityResultsFilters) => ["quality", "runs", "results", runId, filters] as const,
+    /** The matrix of one red-team run, or of the latest one. */
+    redteam: (runId?: string) => ["quality", "redteam", runId ?? "latest"] as const,
+    fairness: () => ["quality", "fairness"] as const,
+    guardrails: (days: number) => ["quality", "guardrails", days] as const,
+    judge: () => ["quality", "judge"] as const,
   },
   /** Vera's conversations and runs; the threads and the runs each share a prefix below `all`. */
   copilot: {

@@ -30,7 +30,7 @@ SCHEMA_OWNERS: Final = (
     "WHERE nspname = ANY(%s) ORDER BY nspname"
 )
 REVISION: Final = "SELECT version_num FROM public.alembic_version"
-HEAD: Final = [("0039",)]
+HEAD: Final = [("0040",)]
 # The lists that tables of several revisions share: (constraint, or the column with a default).
 SHARED_LISTS: Final = (
     "ck_domain_events_topic",
@@ -139,6 +139,8 @@ TOPICS_AT: Final = {
     "0037": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
     "0038": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
     "0039": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
+    # The evaluation results add no topic.
+    "0040": ONBOARDED_TOPICS + KNOWLEDGE_TOPICS + RECRUITING_AI_TOPICS,
 }
 REVISIONS: Final = tuple(TOPICS_AT)
 # A probe row of each kind: one the first of these revisions knows, then one of each later one.
@@ -470,5 +472,5 @@ def test_cli_migrate(fresh_database: Database) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "The database is at the latest migration, 0039." in plain(result.stdout)
+    assert "The database is at the latest migration, 0040." in plain(result.stdout)
     assert fetch_all(fresh_database.app_url, REVISION) == HEAD

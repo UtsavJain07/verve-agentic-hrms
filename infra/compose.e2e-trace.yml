@@ -1,0 +1,36 @@
+# The browser check of the Run Inspector's Langfuse link (`make e2e` adds this file to the replay
+# stack). A fake Langfuse receiver, infra/fake-otlp/server.mjs, runs beside the API in the API's own
+# network namespace, so one address, http://localhost:4318, reaches it both from the API, which
+# exports spans there, and from the browser on this machine, which follows the link. It runs on the
+# stack's own web image (Node is already there, so no new image), keeps what it receives in memory,
+# and the port is bound to 127.0.0.1 only. The keys below are placeholders the receiver accepts;
+# nothing here reaches Langfuse.
+services:
+  api:
+    environment:
+      LANGFUSE_PUBLIC_KEY: e2e-public-key
+      LANGFUSE_SECRET_KEY: e2e-secret-key
+      LANGFUSE_BASE_URL: http://localhost:4318
+      LANGFUSE_PROJECT_ID: e2e-project
+    ports:
+      - "127.0.0.1:4318:4318"
+
+  fake-otlp:
+    image: ${COMPOSE_PROJECT_NAME:-verve}-web:local
+    network_mode: "service:api"
+    entrypoint: ["node", "/fake-otlp/server.mjs"]
+    command: []
+    volumes:
+      - ./fake-otlp:/fake-otlp:ro
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('node:net').connect(4318, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 15
