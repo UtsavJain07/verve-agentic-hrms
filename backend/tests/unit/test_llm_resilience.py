@@ -106,6 +106,22 @@ async def test_a_429_with_a_long_retry_after_fails_over_and_cools_the_model_down
     assert ticker.monotonic() == 30
 
 
+async def test_a_cooling_model_is_passed_over_at_once_even_with_a_long_deadline() -> None:
+    # A run's deadline (90 s) leaves room to wait out a 30 s cool-down: a person is answered by the
+    # next model instead, as the call that met the 429 was.
+    ticker = ManualTicker()
+    gateway = limited(
+        ticker, faults=[Fault(FaultKind.RATE_LIMITED, target=PRIMARY, count=1, retry_after=30)]
+    )
+
+    first = await gateway.complete(ask(deadline=90.0))
+    second = await gateway.complete(ask(deadline=90.0))
+
+    assert (first.model, second.model) == (FALLBACK, FALLBACK)
+    assert second.failover_from == PRIMARY
+    assert ticker.monotonic() == 0
+
+
 async def test_server_errors_back_off_with_jitter_at_most_twice_then_fail_over() -> None:
     ticker = ManualTicker()
     gateway = limited(ticker, faults=[Fault(FaultKind.SERVER_ERROR, target=PRIMARY)])

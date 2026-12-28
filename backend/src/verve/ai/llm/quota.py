@@ -14,8 +14,12 @@ Per model, from the registry (lowered for the process by what the provider's hea
 does not admit it, the wait is the time until every one would: a wait within the call's slack
 (its deadline, less the model's expected latency) is slept on the ticker and the take tried again;
 a longer one raises `QuotaWait`, and the gateway moves to the tier's next model or, when none fits,
-raises `QuotaExhausted` with the smallest wait. `Reservation.settle` replaces the estimate with the
-usage the provider reports; `release` gives back a reservation that never reached the provider.
+raises `QuotaExhausted` with the smallest wait. A model cooling down after a provider's 429 waits
+the same way, except that an `interactive` call never waits longer than the retry policy's
+`retry_after_max` for it: past that it moves on at once, as the call that met the 429 did, so a
+person is answered by the next model, or told the assistant is busy, instead of waiting out the
+cool-down. `Reservation.settle` replaces the estimate with the usage the provider reports;
+`release` gives back a reservation that never reached the provider.
 
 Stores: `MemoryQuotaStore` keeps the windows and counters in this process; `RedisQuotaStore` shares
 them between processes (keys `verve:quota:<model>:<limit>:<window>`, sorted sets for the minute
@@ -505,13 +509,17 @@ class QuotaScheduler:
             The reservation; settle or release it.
 
         Raises:
-            QuotaWait: If the model cannot admit the call within its slack.
+            QuotaWait: If the model cannot admit the call within its slack, or, for an
+                `interactive` call, if the model cools down for longer than `retry_after_max`.
         """
         checks = self.checks(model, estimate, budget_class)
+        interactive = budget_class is BudgetClass.INTERACTIVE
         while True:
             member = f"{self._process}-{next(self._members)}"
             now = self.now()
             wait = self.cooling_for(model)
+            if interactive and wait > self._registry.retries.retry_after_max:
+                raise QuotaWait(model.id, wait)
             if wait == 0.0:
                 wait = await self._store.take(
                     checks, member=member, now=now, day_left=self.day_left()
@@ -613,6 +621,19 @@ class QuotaScheduler:
             check = Check(CheckKind.WINDOW, name, _key(model.id, name, MINUTE), limit, 0.0)
             left.append(max(0, math.floor(limit - self._mirror.used_now(check, now=now))))
         return left[0], left[1]
+
+    def requests_left_today(self, model: ModelSpec) -> int | None:
+        """Return the requests this process sees left of the model's day; `None` without a limit.
+
+        The count is lowered from the provider's remaining-requests header (`observe`), so it
+        includes calls this process never made with the same credentials.
+        """
+        limit = self.limits(model).rpd
+        if limit is None:
+            return None
+        day = self._ticker.utc_day().isoformat()
+        check = Check(CheckKind.COUNTER, "rpd", _key(model.id, "rpd", day), limit, 0.0)
+        return max(0, math.floor(limit - self._mirror.used_now(check, now=self.now())))
 
     def headroom(self, model: ModelSpec) -> tuple[float, float]:
         """Return what this process sees left of the model's minute tokens and day's requests.

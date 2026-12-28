@@ -233,13 +233,33 @@ async def test_a_cool_down_is_waited_out_or_refused_like_any_wait(registry: Mode
 
     with pytest.raises(QuotaWait) as wait:
         await quota.reserve(
-            qwen, Estimate(tokens=1), budget_class=BudgetClass.INTERACTIVE, deadline=30
+            qwen, Estimate(tokens=1), budget_class=BudgetClass.BACKGROUND, deadline=30
         )
-    await quota.reserve(qwen, Estimate(tokens=1), budget_class=BudgetClass.INTERACTIVE, deadline=40)
+    await quota.reserve(qwen, Estimate(tokens=1), budget_class=BudgetClass.BACKGROUND, deadline=40)
 
     assert wait.value.wait == 30
     assert ticker.monotonic() == 30
     assert quota.cooling_for(qwen) == 0
+
+
+async def test_a_person_s_call_waits_out_only_a_short_cool_down(registry: ModelRegistry) -> None:
+    ticker = ManualTicker()
+    quota = scheduler(registry, ticker)
+    qwen = registry.models[QWEN]
+    quota.cool_down(qwen, 30)
+
+    # Longer than `retry_after_max` (10 s): refused at once, however long the deadline.
+    with pytest.raises(QuotaWait) as wait:
+        await quota.reserve(
+            qwen, Estimate(tokens=1), budget_class=BudgetClass.INTERACTIVE, deadline=90
+        )
+    assert (wait.value.wait, ticker.monotonic()) == (30, 0)
+
+    ticker.advance(21)
+    await quota.reserve(qwen, Estimate(tokens=1), budget_class=BudgetClass.INTERACTIVE, deadline=90)
+
+    # The last 9 seconds fit: waited out, like a short `retry-after` on the call itself.
+    assert ticker.monotonic() == 30
 
 
 async def test_lower_limits_in_headers_replace_the_registry_s_and_are_logged(
