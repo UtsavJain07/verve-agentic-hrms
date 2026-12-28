@@ -167,7 +167,7 @@ async def test_an_unreachable_database_does_not_stop_the_api_from_starting(
     (started,) = logs.events("api_started")
     assert started["database_configured"] is True
     assert started["redis_configured"] is True
-    assert started["migrations_head"] == "0039"
+    assert started["migrations_head"] == "0040"
     assert started["clock_frozen"] is False
     assert started["payroll_rules"] == []
 
@@ -188,7 +188,8 @@ async def test_the_lifespan_recovers_runs_before_the_copilot_claims_any_and_stop
 
     assert steps == ["recover", "start", "stop", "close"]
     assert isinstance(copilot, runs.Copilot)
-    assert copilot.deps.sessions is app.state.sessions
+    # The copilot's work takes its connections from the AI requests' own pool.
+    assert copilot.deps.sessions is app.state.ai_sessions
     assert copilot.deps.gateway is app.state.gateway
     assert copilot.deps.broker is app.state.broker
     assert copilot.deps.rules is app.state.payroll_rules
@@ -281,7 +282,7 @@ async def test_the_lifespan_queries_the_analytics_views_on_an_engine_without_a_p
             assert session.info["clock"] is app.state.clock
         assert disposed == []
 
-    assert disposed == [engine, app.state.engine]
+    assert disposed == [engine, app.state.ai_engine, app.state.engine]
 
 
 async def test_an_injected_analytics_factory_is_used_and_left_to_its_owner(

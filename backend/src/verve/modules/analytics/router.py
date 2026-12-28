@@ -2,8 +2,10 @@
 
 A question is answered from the analytics views, which show each person only the rows their
 role and reporting line allow: a manager's subtree, everyone for HR and admins, payroll cost
-for HR alone. Asking calls a model, so it is rate limited. Pins keep an answer's SQL and chart
-on the Command Center and run it again, for whoever views it, each time.
+for HR alone. Asking calls a model, so it is rate limited, holds a place of the AI bulkhead,
+and keeps its records through the AI requests' own pool (the SQL still runs on the analytics
+connections). Pins keep an answer's SQL and chart on the Command Center and run it again, for
+whoever views it, each time.
 """
 
 import uuid
@@ -16,9 +18,10 @@ from fastapi import APIRouter, Depends, Response
 from verve.ai.analytics.answer import AnalyticsDeps
 from verve.ai.analytics.catalogue import Catalogue
 from verve.ai.llm import GatewayDep
+from verve.core.bulkhead import AiKind, ai_slot
 from verve.core.clock import ClockDep
 from verve.core.context import ContextDep
-from verve.core.db import AnalyticsSessionsDep, SessionDep, SessionFactoryDep
+from verve.core.db import AiSessionsDep, AnalyticsSessionsDep, SessionDep, SessionFactoryDep
 from verve.core.pagination import DEFAULT_LIMIT, CursorQuery, LimitQuery, Page
 from verve.core.permissions import Permission, require
 from verve.core.ratelimit import Limit, RateLimiterDep
@@ -72,6 +75,21 @@ def _deps(
 Deps = Annotated[AnalyticsDeps, Depends(_deps)]
 
 
+def _ask_deps(
+    sessions: AiSessionsDep,
+    analytics_sessions: AnalyticsSessionsDep,
+    gateway: GatewayDep,
+    clock: ClockDep,
+) -> AnalyticsDeps:
+    """What answering a question needs, its records kept through the AI requests' pool."""
+    return _deps(sessions, analytics_sessions, gateway, clock)
+
+
+AskDeps = Annotated[AnalyticsDeps, Depends(_ask_deps)]
+# A place of the AI bulkhead, taken after the asker's permission and limit are checked.
+AskSlot = Annotated[None, ai_slot(AiKind.ANALYTICS)]
+
+
 @router.get("/catalogue", name="get_analytics_catalogue")
 async def get_analytics_catalogue(principal: Analyst) -> AnalyticsCatalogue:
     """Return the views you may ask about, with their columns and example questions."""
@@ -91,7 +109,11 @@ async def get_analytics_dashboards(
 
 @router.post("/questions", name="ask_analytics_question")
 async def ask_analytics_question(
-    _principal: Asker, body: AnalyticsQuestion, context: ContextDep, deps: Deps
+    _principal: Asker,
+    _slot: AskSlot,
+    body: AnalyticsQuestion,
+    context: ContextDep,
+    deps: AskDeps,
 ) -> AnalyticsAnswer:
     """Answer a question from the analytics views, with the SQL, a chart and the rows.
 

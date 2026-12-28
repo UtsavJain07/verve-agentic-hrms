@@ -22,6 +22,7 @@ from redis.exceptions import RedisError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from verve.core.clock import Clock, unix_ms
+from verve.core.infra_faults import NO_INFRA_FAULTS, InfraFaults
 
 TIMEOUT_SECONDS: Final = 1.0
 KEY_PREFIX: Final = "verve:window"
@@ -30,6 +31,9 @@ VALUE_KEY_PREFIX: Final = "verve:value"
 MEMORY_WINDOWS_SOFT_LIMIT: Final = 10_000
 # Above this many stored values the memory store drops the expired ones.
 MEMORY_VALUES_SOFT_LIMIT: Final = 10_000
+# Where a client goes while Redis is made to be down (`INFRA_FAULTS` `redis:down`): a socket
+# path that cannot exist, so every call fails at once as a connection error, with no network.
+DOWN_URL: Final = "unix:///dev/null/verve-redis-down"
 
 log = structlog.get_logger(__name__)
 
@@ -63,10 +67,20 @@ class RedisConnector:
     Args:
         url: The Redis URL, or `None` when Redis is disabled.
         timeout: Seconds to wait for a connection or a reply.
+        faults: Injected faults (dev and test only): with `redis_down`, every call to a
+            configured Redis fails as a connection error, so the memory fallbacks engage.
     """
 
-    def __init__(self, url: str | None, *, timeout: float = TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        url: str | None,
+        *,
+        timeout: float = TIMEOUT_SECONDS,
+        faults: InfraFaults = NO_INFRA_FAULTS,
+    ) -> None:
         self._timeout = timeout
+        if faults.redis_down and url is not None:
+            url = DOWN_URL
         # No retries: callers fall back to memory at once rather than wait on a dead server.
         self._client = (
             None

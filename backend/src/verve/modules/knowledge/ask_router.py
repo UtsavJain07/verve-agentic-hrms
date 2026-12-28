@@ -4,7 +4,8 @@
 `citation` per source, an `answer.delta` per shown sentence, an `answer.withheld` per withheld
 one, and always `answer.completed` last, with a `: ping` comment every 15 seconds while it is
 quiet. Its rate limit answers 429 before the stream starts; once it has started, a failure ends
-it with an `answer.completed` that says so, never with an error status.
+it with an `answer.completed` that says so, never with an error status. An answer holds a place
+of the AI bulkhead while it streams, and its reads and writes use the AI requests' own pool.
 """
 
 import uuid
@@ -29,10 +30,11 @@ from verve.ai.rag.schemas import (
     RetrievalMode,
     SearchExplain,
 )
+from verve.core.bulkhead import AiKind, ai_slot
 from verve.core.clock import Clock, ClockDep
 from verve.core.config import SettingsDep
 from verve.core.context import ContextDep, CurrentPrincipal
-from verve.core.db import SessionDep, SessionFactoryDep
+from verve.core.db import AiSessionsDep, SessionDep, SessionFactoryDep
 from verve.core.ids import IdFactory
 from verve.core.permissions import Permission, require
 from verve.core.ratelimit import Limit, RateLimiterDep
@@ -76,13 +78,13 @@ Searcher = Annotated[Principal, Depends(_searcher)]
             "description": "The answer's events, in order; the last is always `answer.completed`.",
         }
     },
-    dependencies=[Depends(_ask_allowed)],
+    dependencies=[Depends(_ask_allowed), ai_slot(AiKind.POLICY_ANSWER)],
 )
 async def ask_policies(
     body: AskRequest,
     request: Request,
     context: ContextDep,
-    sessions: SessionFactoryDep,
+    sessions: AiSessionsDep,
     gateway: GatewayDep,
     clock: ClockDep,
     settings: SettingsDep,

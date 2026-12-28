@@ -12,8 +12,13 @@ endpoints, opens one with `transaction(sessions, context)`.
 Questions asked of the analytics views run on a second factory (`AnalyticsSessionsDep`) whose
 engine keeps no pool: each query gets a new connection, closed afterwards, so nothing a query
 sets or locks for its session can outlive it.
+
+Model-backed requests (the assistant, policy answers, Ask your data) take their connections from
+a third, smaller pool (`make_ai_engine`, `AiSessionsDep`), so a burst of them cannot starve the
+rest of the API of connections.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Final, cast
@@ -32,7 +37,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from verve.core.clock import Clock
-from verve.core.config import POSTGRES_URL_SCHEMES, STATEMENT_TIMEOUT_MS, url_scheme
+from verve.core.config import (
+    POSTGRES_URL_SCHEMES,
+    STATEMENT_TIMEOUT_MS,
+    BulkheadSettings,
+    url_scheme,
+)
 from verve.core.context import ContextDep, RequestContext
 from verve.core.errors import ServiceUnavailable
 from verve.core.ids import IdFactory
@@ -43,6 +53,9 @@ POOL_SIZE: Final = 5
 MAX_OVERFLOW: Final = 5
 POOL_TIMEOUT_SECONDS: Final = 10
 CONNECT_TIMEOUT_SECONDS: Final = 5
+# The session info key of an injected wait before each transaction (`INFRA_FAULTS`).
+DB_LATENCY_KEY: Final = "db_latency_ms"
+MILLIS_PER_SECOND: Final = 1000
 
 
 def sqlalchemy_url(url: str) -> str:
@@ -102,12 +115,37 @@ def make_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
     )
 
 
+def make_ai_engine(url: str, settings: BulkheadSettings) -> AsyncEngine:
+    """Create the engine of the model-backed requests: its own small, pre-pinged pool.
+
+    A request that finds every connection taken waits `AI_QUEUE_WAIT_SECONDS`, then fails, so
+    the AI requests queue on their own pool instead of the main one.
+
+    Args:
+        url: A PostgreSQL URL in any of the accepted forms (the app role's, as the main pool's).
+        settings: The pool's size, overflow and wait (`AI_DB_POOL_SIZE`, `AI_DB_MAX_OVERFLOW`,
+            `AI_QUEUE_WAIT_SECONDS`).
+
+    Returns:
+        The engine; like the main one, it connects on first use.
+    """
+    return create_async_engine(
+        sqlalchemy_url(url),
+        pool_pre_ping=True,
+        pool_size=settings.ai_db_pool_size,
+        max_overflow=settings.ai_db_max_overflow,
+        pool_timeout=settings.ai_queue_wait_seconds,
+        connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+    )
+
+
 def make_session_factory(
     engine: AsyncEngine,
     *,
     clock: Clock,
     ids: IdFactory,
     statement_timeout_ms: int = STATEMENT_TIMEOUT_MS,
+    db_latency_ms: int = 0,
 ) -> async_sessionmaker[AsyncSession]:
     """Create the factory of `AppSession`s that carry the app's clock and id factory.
 
@@ -116,15 +154,22 @@ def make_session_factory(
         clock: The clock that stamps rows.
         ids: The id factory that keys rows.
         statement_timeout_ms: The statement timeout each transaction sets.
+        db_latency_ms: An injected wait before each transaction `transaction` opens, in
+            milliseconds (`INFRA_FAULTS` `db:latency`, dev and test only); 0 for none.
 
     Returns:
         The session factory.
     """
+    info: dict[str, object] = {
+        "clock": clock,
+        "ids": ids,
+        STATEMENT_TIMEOUT_KEY: statement_timeout_ms,
+    }
+    if db_latency_ms:
+        # Only with the fault: sessions without one carry nothing new.
+        info[DB_LATENCY_KEY] = db_latency_ms
     return async_sessionmaker(
-        engine,
-        sync_session_class=AppSession,
-        expire_on_commit=False,
-        info={"clock": clock, "ids": ids, STATEMENT_TIMEOUT_KEY: statement_timeout_ms},
+        engine, sync_session_class=AppSession, expire_on_commit=False, info=info
     )
 
 
@@ -144,6 +189,8 @@ async def transaction(
         The session.
     """
     async with sessions() as session:
+        if latency_ms := session.info.get(DB_LATENCY_KEY, 0):  # injected fault: dev and test
+            await asyncio.sleep(latency_ms / MILLIS_PER_SECOND)
         session.info[CONTEXT_KEY] = context
         async with session.begin():
             yield session
@@ -191,6 +238,18 @@ def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     return sessions
 
 
+def get_ai_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """FastAPI dependency returning the factory of the model-backed requests' sessions.
+
+    Raises:
+        ServiceUnavailable: If the database is not configured.
+    """
+    sessions = cast("async_sessionmaker[AsyncSession] | None", request.app.state.ai_sessions)
+    if sessions is None:
+        raise ServiceUnavailable("The database is not configured.")
+    return sessions
+
+
 def get_analytics_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     """FastAPI dependency returning the factory whose sessions query the analytics views.
 
@@ -222,6 +281,7 @@ SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_sess
 AnalyticsSessionsDep = Annotated[
     async_sessionmaker[AsyncSession], Depends(get_analytics_session_factory)
 ]
+AiSessionsDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_ai_session_factory)]
 # scope="function" commits before the response is sent, so a failed commit becomes an error
 # response instead of a success the client cannot trust.
 SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]

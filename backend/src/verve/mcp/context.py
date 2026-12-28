@@ -38,6 +38,7 @@ def deps_from_state(state: Any) -> McpDeps:
         rate_limiter=state.rate_limiter,
         settings=state.settings,
         state_key=state_key(state.jwt_secret.get_secret_value()),
+        bulkhead=state.bulkhead,
     )
 
 

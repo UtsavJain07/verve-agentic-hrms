@@ -238,6 +238,26 @@ class ServiceUnavailable(DomainError):
     title = "Service unavailable"
 
 
+# How long a client waits before it asks the busy AI again.
+AI_BUSY_RETRY_AFTER_SECONDS: Final = 5
+
+
+class AiBusy(DomainError):
+    """Every place for a model-backed request is taken; retry after a few seconds (503).
+
+    Args:
+        detail: An explanation of this occurrence.
+    """
+
+    status = HTTPStatus.SERVICE_UNAVAILABLE
+    slug = "ai-busy"
+    title = "AI busy"
+
+    def __init__(self, detail: str | None = None):
+        super().__init__(detail, headers={"Retry-After": str(AI_BUSY_RETRY_AFTER_SECONDS)})
+        self.retry_after = AI_BUSY_RETRY_AFTER_SECONDS
+
+
 def problem_response(request: Request, exc: Exception) -> ProblemResponse:
     """Turn any exception raised while handling `request` into a problem details response.
 

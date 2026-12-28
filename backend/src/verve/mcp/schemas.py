@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verve.ai.llm.gateway import Gateway
 from verve.ai.tools.base import ActionResult, Scope, ToolArgs
+from verve.core.bulkhead import AiBulkhead
 from verve.core.clock import Clock
 from verve.core.config import Settings
 from verve.core.ids import IdFactory
@@ -195,6 +196,7 @@ class McpDeps:
         settings: The settings.
         state_key: The key request states are signed with (`state.state_key`), derived from
             the secret this process signs its tokens with.
+        bulkhead: The places for model-backed requests, which a model-backed tool's call holds.
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -206,6 +208,7 @@ class McpDeps:
     rate_limiter: RateLimiter
     settings: Settings
     state_key: bytes = field(repr=False)
+    bulkhead: AiBulkhead
 
 
 @dataclass(frozen=True, slots=True)

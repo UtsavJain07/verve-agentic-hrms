@@ -5,7 +5,8 @@ conversation or run answers 404 (an admin reads runs, but never decides, deletes
 them). `GET /copilot/runs/{run_id}/events` is a server-sent event stream of `RunEvent`s that
 resumes from `Last-Event-ID`. Starting runs is limited to 20 and replays to 5 per person in 10
 minutes (429 with `Retry-After`, before anything is created). A route that queues a run tells
-the process's supervisor once the response is sent, after the run is committed.
+the process's supervisor once the response is sent, after the run is committed. Starting,
+resuming and replaying a run each hold a place of the AI bulkhead while they are served.
 """
 
 import uuid
@@ -40,6 +41,7 @@ from verve.ai.copilot.schemas import (
 from verve.ai.copilot.state import PAGE_PATTERN, RunOutcome
 from verve.ai.copilot.stream import stream_events
 from verve.ai.copilot.suggestions import suggestions_for
+from verve.core.bulkhead import AiKind, ai_slot
 from verve.core.context import ContextDep, CurrentPrincipal
 from verve.core.db import SessionDep, SessionFactoryDep
 from verve.core.idempotency import IdempotencyDep
@@ -117,7 +119,7 @@ async def _nudge(copilot: Copilot) -> None:
     name="start_thread",
     status_code=HTTPStatus.CREATED,
     response_model=ThreadStarted,
-    dependencies=[Depends(_runs_allowed)],
+    dependencies=[Depends(_runs_allowed), ai_slot(AiKind.COPILOT)],
 )
 async def start_thread(  # noqa: PLR0913, PLR0917 - one per dependency
     body: RunCreate,
@@ -175,7 +177,7 @@ async def delete_thread(
     name="start_run",
     status_code=HTTPStatus.ACCEPTED,
     response_model=Run,
-    dependencies=[Depends(_runs_allowed)],
+    dependencies=[Depends(_runs_allowed), ai_slot(AiKind.COPILOT)],
 )
 async def start_run(  # noqa: PLR0913, PLR0917 - one per dependency
     thread_id: OwnThread,
@@ -307,7 +309,12 @@ async def cancel_run(run_id: VisibleRun, principal: CurrentPrincipal, session: S
     return await runs.cancel_run(session, principal, run_id)
 
 
-@router.post("/runs/{run_id}/resume", name="resume_run", status_code=HTTPStatus.ACCEPTED)
+@router.post(
+    "/runs/{run_id}/resume",
+    name="resume_run",
+    status_code=HTTPStatus.ACCEPTED,
+    dependencies=[ai_slot(AiKind.COPILOT)],
+)
 async def resume_run(
     run_id: VisibleRun,
     principal: CurrentPrincipal,
@@ -327,7 +334,7 @@ async def resume_run(
     "/runs/{run_id}/replay",
     name="replay_run",
     status_code=HTTPStatus.ACCEPTED,
-    dependencies=[Depends(_replays_allowed)],
+    dependencies=[Depends(_replays_allowed), ai_slot(AiKind.COPILOT)],
 )
 async def replay_run(  # noqa: PLR0913, PLR0917 - one per dependency
     run_id: VisibleRun,

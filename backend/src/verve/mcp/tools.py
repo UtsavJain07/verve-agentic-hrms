@@ -8,6 +8,7 @@ proposed, and waits for its person's confirmation (`confirm.py`).
 """
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -27,8 +28,9 @@ from verve.ai.guardrails.verdicts import GuardAction, GuardCheck
 from verve.ai.llm.structured import strict_schema, validation_detail
 from verve.ai.llm.types import BudgetClass, Tier
 from verve.ai.tools import REGISTRY
-from verve.ai.tools.base import Effect, Scope, Tool
+from verve.ai.tools.base import Effect, Scope, Tool, ToolContext, ToolResult
 from verve.ai.tools.registry import call_tool
+from verve.core.bulkhead import AiKind
 from verve.core.db import transaction
 from verve.core.security import Principal, Role
 from verve.mcp import confirm
@@ -59,6 +61,8 @@ INVALID_ARGS_CODE: Final = "invalid-args"
 DENIED_DETAIL: Final = "a tool outside the token's scopes or the person's role"
 # Writes that take something away: a cancelled request, a decided approval.
 DESTRUCTIVE: Final = frozenset({"cancel_leave_request", "decide_approval"})
+# The tools that call a model, so a call holds a place of the AI bulkhead while it runs.
+MODEL_BACKED: Final = frozenset({"search_policies", "ask_data"})
 # The most windows of a call's free text the guard model scores.
 GUARD_WINDOWS: Final = 4
 GUARD_FLAGGED_DETAIL: Final = "the guard model scored the arguments' text at or above the threshold"
@@ -202,6 +206,29 @@ def _sample(role: Role) -> Principal:
     return Principal(user_id=_SAMPLE_ID, employee_id=_SAMPLE_ID, role=role)
 
 
+async def run_tool(
+    deps: McpDeps, ctx: ToolContext, name: str, arguments: Mapping[str, Any]
+) -> ToolResult:
+    """Run a tool; a model-backed one holds a place of the AI bulkhead while it runs.
+
+    Args:
+        deps: The request's dependencies.
+        ctx: What the tool runs with.
+        name: The tool's name.
+        arguments: Its arguments, as the client sent them.
+
+    Returns:
+        The tool's result.
+
+    Raises:
+        AiBusy: If a model-backed tool finds no free place in time.
+    """
+    if name in MODEL_BACKED:
+        async with deps.bulkhead.slot(AiKind.MCP_TOOL):
+            return await call_tool(ctx, name, arguments)
+    return await call_tool(ctx, name, arguments)
+
+
 async def call(  # noqa: PLR0911 - one return per way a call can go
     deps: McpDeps, request: McpToolCall
 ) -> McpResult:
@@ -261,7 +288,9 @@ async def call(  # noqa: PLR0911 - one return per way a call can go
         )
     flagged = await _guard_flags(deps, request, parsed) or flagged
     context = call_context(verified, request_id=request.request_id, client_ip=request.client_ip)
-    result = await call_tool(tool_context(deps, context, run_id=request.call_id), name, arguments)
+    result = await run_tool(
+        deps, tool_context(deps, context, run_id=request.call_id), name, arguments
+    )
     if not result.ok:
         failure = result.error
         if failure is None:  # pragma: no cover - a failed result always says why
