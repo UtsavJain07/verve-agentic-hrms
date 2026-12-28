@@ -103,7 +103,7 @@ from verve.ai.llm.budgets import RunBudget
 from verve.ai.llm.gateway import Gateway
 from verve.ai.tools.base import SandboxResults, Specialist, ToolContext, ToolError
 from verve.ai.tools.previews import recompute
-from verve.ai.tracing import span
+from verve.ai.tracing import root_span
 from verve.core.agent_faults import NO_AGENT_FAULTS, AgentFaults, SimulatedCrash
 from verve.core.broker import Broker
 from verve.core.clock import COMPANY_TZ, Clock, Ticker
@@ -120,6 +120,7 @@ from verve.core.ids import IdFactory
 from verve.core.pagination import decode_cursor, key_text, key_uuid, page_of
 from verve.core.rls import system_role
 from verve.core.security import Principal, Role
+from verve.metrics import metrics
 from verve.modules.approvals.errors import ApprovalDecided, PreviewChanged
 from verve.modules.audit import service as audit
 from verve.modules.identity.models import User
@@ -846,7 +847,8 @@ async def run_claimed(
         Where it stopped.
     """
     handle: TurnHandle | None = None
-    with span("copilot.run", **{"verve.run_id": str(run_id)}) as traced:
+    # The run's id is its trace's id: a resumed run's segments are one trace.
+    with root_span("copilot.run", trace_id=run_id, **{"verve.run_id": str(run_id)}) as traced:
         try:
             await deps.store.open()
             claimed = await _load(deps, run_id)
@@ -865,10 +867,13 @@ async def run_claimed(
         except Exception:
             log.exception("copilot_run_failed", run_id=str(run_id))
             traced.set(**{"verve.status": RunStatus.FAILED.value})
+            metrics().copilot_run(RunStatus.FAILED.value)
             await _fail(deps, run_id, owner_id, handle)
             raise
         await _settle(deps, handle, outcome, owner_id)
-        traced.set(**{"verve.status": _status_of(outcome).value})
+        status = _status_of(outcome).value
+        traced.set(**{"verve.status": status})
+        metrics().copilot_run(status)
     return outcome
 
 

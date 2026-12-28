@@ -91,6 +91,9 @@ SECRET_SETTINGS: Final = (
     "groq_api_key",
     "cloudflare_account_id",
     "cloudflare_api_token",
+    "langfuse_public_key",
+    "langfuse_secret_key",
+    "metrics_token",
 )
 MIN_SECRET_LENGTH: Final = 16
 SECRET_MASK: Final = "[secret]"  # noqa: S105 - what a secret value becomes, not a secret
@@ -124,8 +127,8 @@ def configured_secrets(settings: object) -> tuple[str, ...]:
     """Return the secret values set in a process's settings, those long enough to look for.
 
     The settings are read by attribute, so any settings class works: a value is the JWT key,
-    the web app's shared key or a provider's key, and only one of 16 characters or more counts
-    (a shorter one would match ordinary text).
+    the web app's shared key, a provider's key, a Langfuse key or the metrics token, and only one
+    of 16 characters or more counts (a shorter one would match ordinary text).
 
     Args:
         settings: The process's settings.

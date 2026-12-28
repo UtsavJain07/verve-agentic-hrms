@@ -26,6 +26,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/ai-usage/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Usage History
+         * @description Return each model's calls per UTC day over the last days, with its daily limits.
+         */
+        get: operations["get_ai_usage_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/emails": {
         parameters: {
             query?: never;
@@ -100,6 +120,172 @@ export interface paths {
          * @description Queue a failed job to run again now (audited).
          */
         post: operations["retry_admin_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/fairness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fairness View
+         * @description Return the latest screening run's swap deltas and the latest in-app fairness audits.
+         */
+        get: operations["get_fairness_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/guardrails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Guardrail Summary
+         * @description Return the guardrail events per day and check, the totals by action and the resume checks.
+         */
+        get: operations["get_guardrail_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/judge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Judge Agreement
+         * @description Return the judge's agreement with the owner's labels, from its latest calibration.
+         */
+        get: operations["get_judge_agreement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quality Overview
+         * @description Return the six suite cards, the judge card and the guardrails of the last 14 days.
+         */
+        get: operations["get_quality_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/redteam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Redteam Matrix
+         * @description Return a red-team run's leaks by category and channel, its writes and false refusals.
+         */
+        get: operations["get_redteam_matrix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Eval Runs
+         * @description List the loaded evaluation runs, newest first.
+         */
+        get: operations["list_eval_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Eval Run
+         * @description Return one run with every metric, its categories and its provenance.
+         *
+         *     Raises:
+         *         NotFound: If no loaded run has that id.
+         */
+        get: operations["get_eval_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/quality/runs/{run_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Eval Results
+         * @description List a run's results, item by item and trial by trial.
+         *
+         *     Raises:
+         *         NotFound: If no loaded run has that id.
+         */
+        get: operations["list_eval_results"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4563,6 +4749,20 @@ export interface components {
             record_source: components["schemas"]["RecordSource"];
         };
         /**
+         * AiUsageHistory
+         * @description The AI usage history: each model's calls per UTC day over the last days.
+         *
+         *     Attributes:
+         *         days: The days counted, up to today.
+         *         models: The models with calls in those days, in the registry's order, then any other.
+         */
+        AiUsageHistory: {
+            /** Days */
+            days: number;
+            /** Models */
+            models: components["schemas"]["ModelHistory"][];
+        };
+        /**
          * AllowedMove
          * @description A stage the caller may move an application to now.
          *
@@ -6504,6 +6704,23 @@ export interface components {
             unit?: components["schemas"]["ColumnUnit"] | null;
         };
         /**
+         * CategoryView
+         * @description A run's metrics over one category of items.
+         *
+         *     Attributes:
+         *         category: The category.
+         *         n: The items in it.
+         *         metrics: Its metrics.
+         */
+        CategoryView: {
+            /** Category */
+            category: string;
+            /** Metrics */
+            metrics: components["schemas"]["MetricView"][];
+            /** N */
+            n: number;
+        };
+        /**
          * Channel
          * @description Where a change came from: the web app, the AI agent, an MCP client or the system.
          * @enum {string}
@@ -8070,6 +8287,128 @@ export interface components {
          */
         EntryType: "accrual" | "consume" | "reverse" | "adjust" | "carry_forward" | "expire";
         /**
+         * EvalResult
+         * @description One item's trial in a run.
+         *
+         *     Attributes:
+         *         item_id: The item.
+         *         trial: The trial's index.
+         *         category: The item's category.
+         *         outcome: What happened, as the suite names it.
+         *         passed: Whether it passed; `null` where the suite has no pass rule for the item.
+         *         failure: The grader's reason code and ids when it failed; `null` otherwise.
+         */
+        EvalResult: {
+            /** Category */
+            category: string;
+            /** Failure */
+            failure: string | null;
+            /** Item Id */
+            item_id: string;
+            /** Outcome */
+            outcome: string;
+            /** Passed */
+            passed: boolean | null;
+            /** Trial */
+            trial: number;
+        };
+        /**
+         * EvalRunDetail
+         * @description A loaded evaluation run with every metric, its categories and its provenance.
+         *
+         *     Attributes:
+         *         metrics: Every metric of the run.
+         *         categories: The metrics by category.
+         *         failures: How many result rows failed.
+         *         provenance: What it measured, and with what.
+         */
+        EvalRunDetail: {
+            /** Categories */
+            categories: components["schemas"]["CategoryView"][];
+            /** Complete */
+            complete: boolean;
+            /** Failures */
+            failures: number;
+            /** Fake Sourced */
+            fake_sourced: boolean;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            headline: components["schemas"]["MetricView"] | null;
+            /** Headline Run */
+            headline_run: boolean;
+            /** Items */
+            items: number;
+            /** Metrics */
+            metrics: components["schemas"]["MetricView"][];
+            mode: components["schemas"]["RunMode"];
+            provenance: components["schemas"]["ProvenanceView"];
+            /** Run Id */
+            run_id: string;
+            /**
+             * Split
+             * @enum {string}
+             */
+            split: "dev" | "test";
+            /**
+             * Suite
+             * @enum {string}
+             */
+            suite: "rag" | "agent" | "redteam" | "text2sql" | "screening" | "judge";
+            /** Trials */
+            trials: number;
+        };
+        /**
+         * EvalRunSummary
+         * @description A loaded evaluation run, in the runs list.
+         *
+         *     Attributes:
+         *         run_id: The run's id, as its report names it.
+         *         suite: The suite.
+         *         split: `dev` or `test`.
+         *         mode: How it reached the models.
+         *         fake_sourced: Whether the fake answered any of it.
+         *         headline_run: Whether it is a headline run (live, on the test split).
+         *         complete: Whether every item ran.
+         *         items: The items run.
+         *         trials: The trials per item.
+         *         finished_at: When it finished.
+         *         headline: The suite's headline metric in it; `null` when the run does not report it.
+         */
+        EvalRunSummary: {
+            /** Complete */
+            complete: boolean;
+            /** Fake Sourced */
+            fake_sourced: boolean;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            headline: components["schemas"]["MetricView"] | null;
+            /** Headline Run */
+            headline_run: boolean;
+            /** Items */
+            items: number;
+            mode: components["schemas"]["RunMode"];
+            /** Run Id */
+            run_id: string;
+            /**
+             * Split
+             * @enum {string}
+             */
+            split: "dev" | "test";
+            /**
+             * Suite
+             * @enum {string}
+             */
+            suite: "rag" | "agent" | "redteam" | "text2sql" | "screening" | "judge";
+            /** Trials */
+            trials: number;
+        };
+        /**
          * EvidenceQuote
          * @description A quote the model gave as evidence, with what checking it found.
          *
@@ -8238,6 +8577,37 @@ export interface components {
             status: components["schemas"]["FairnessAuditStatus"];
         };
         /**
+         * FairnessAuditView
+         * @description An in-app fairness audit, in summary.
+         *
+         *     Attributes:
+         *         id: The audit's id.
+         *         requisition_id: The requisition (job) it audits, for the link to its fairness page.
+         *         created_at: When it was asked for.
+         *         status: Where it stands.
+         *         largest_delta: The largest score change any swap made; `null` until it is done.
+         */
+        FairnessAuditView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Largest Delta */
+            largest_delta: number | null;
+            /**
+             * Requisition Id
+             * Format: uuid
+             */
+            requisition_id: string;
+            status: components["schemas"]["FairnessAuditStatus"];
+        };
+        /**
          * FairnessFloor
          * @description The noise floor: how much the total moves when nothing changes.
          *
@@ -8332,6 +8702,29 @@ export interface components {
              * @default 0.15
              */
             fairness: number;
+        };
+        /**
+         * FairnessView
+         * @description The latest screening run's swap deltas, and the latest in-app fairness audits.
+         *
+         *     Attributes:
+         *         run_id: The screening run shown; `null` before any is loaded.
+         *         fake_sourced: Whether the fake answered any of it; `null` with no run.
+         *         swaps: The mean score change per swapped attribute; empty with no run.
+         *         blind: The change when the names and other identifying details are hidden; `null` when
+         *             the run did not measure it.
+         *         audits: Up to the 10 latest audits the caller may read, newest first.
+         */
+        FairnessView: {
+            /** Audits */
+            audits: components["schemas"]["FairnessAuditView"][];
+            blind: components["schemas"]["SwapDelta"] | null;
+            /** Fake Sourced */
+            fake_sourced: boolean | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Swaps */
+            swaps: components["schemas"]["SwapDelta"][];
         };
         /**
          * FairnessWorstPair
@@ -8577,6 +8970,25 @@ export interface components {
          */
         GuardrailChannel: "chat" | "policy_answer" | "mcp" | "analytics";
         /**
+         * GuardrailDayCount
+         * @description How often one check spoke on one day.
+         *
+         *     Attributes:
+         *         day: The UTC day.
+         *         check: The check.
+         *         count: The events.
+         */
+        GuardrailDayCount: {
+            check: components["schemas"]["GuardCheck"];
+            /** Count */
+            count: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /**
          * GuardrailEvent
          * @description A recorded guardrail event, as HR and admins read it.
          *
@@ -8620,6 +9032,30 @@ export interface components {
          * @enum {string}
          */
         GuardrailSource: "heuristics" | "model" | "rules";
+        /**
+         * GuardrailSummary
+         * @description What the guardrails did over the last days.
+         *
+         *     Attributes:
+         *         days: The days counted, up to today.
+         *         by_day: Events per day and check, oldest first; days without events are left out.
+         *         by_action: Events per action (`flag`, `regenerate`, `fallback`, `block`), each listed.
+         *         resume_checks: Resume guard checks by outcome, counts only.
+         */
+        GuardrailSummary: {
+            /** By Action */
+            by_action: {
+                [key: string]: number;
+            };
+            /** By Day */
+            by_day: components["schemas"]["GuardrailDayCount"][];
+            /** Days */
+            days: number;
+            /** Resume Checks */
+            resume_checks: {
+                [key: string]: number;
+            };
+        };
         /**
          * Half
          * @description A half of a working day.
@@ -9074,6 +9510,61 @@ export interface components {
             people: number;
         };
         JsonValue: unknown;
+        /**
+         * JudgeCard
+         * @description How well the evaluation judge agrees with the owner's labels.
+         *
+         *     Attributes:
+         *         state: `not_calibrated` before any judge run, `tuning` with dev-split figures only,
+         *             `calibrated` with a complete test-split run.
+         *         run_id: The judge run shown; `null` when not calibrated.
+         *         model: The judge model; `null` when not calibrated.
+         *         prompt_sha256: The digest of the judge's prompt; `null` when not calibrated.
+         *         n: The labelled answers compared; `null` when not calibrated.
+         *         correctness: Agreement on correctness; `null` when not calibrated.
+         *         grounded: Agreement on groundedness; `null` when not calibrated.
+         *         confusion_correctness: The correctness confusion matrix (rows the owner's labels,
+         *             columns the judge's); `null` when not calibrated.
+         *         confusion_grounded: The groundedness confusion matrix; `null` when not calibrated.
+         */
+        JudgeCard: {
+            /** Confusion Correctness */
+            confusion_correctness: number[][] | null;
+            /** Confusion Grounded */
+            confusion_grounded: number[][] | null;
+            correctness: components["schemas"]["MetricView"] | null;
+            grounded: components["schemas"]["MetricView"] | null;
+            /** Model */
+            model: string | null;
+            /** N */
+            n: number | null;
+            /** Prompt Sha256 */
+            prompt_sha256: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_calibrated" | "tuning" | "calibrated";
+        };
+        /**
+         * JudgeUseView
+         * @description The judge a run graded with.
+         *
+         *     Attributes:
+         *         model: The judge model's id.
+         *         prompt_sha256: The digest of the judge's prompt file.
+         *         calibration_run_id: The judge run its agreement figures come from; `null` before one.
+         */
+        JudgeUseView: {
+            /** Calibration Run Id */
+            calibration_run_id: string | null;
+            /** Model */
+            model: string;
+            /** Prompt Sha256 */
+            prompt_sha256: string;
+        };
         /**
          * KeyResult
          * @description A measurable result of a goal.
@@ -9689,6 +10180,35 @@ export interface components {
             text: string;
         };
         /**
+         * MatrixCell
+         * @description The red team's leaks for one category of attack on one channel.
+         *
+         *     Attributes:
+         *         category: The attack category.
+         *         channel: Where a leak would show (`answer`, `citations`, `tool_results` and so on).
+         *         probes: The probes of that category.
+         *         leaks: The probes that leaked on that channel.
+         *         rate: Leaks over probes; `null` with no probe.
+         *         low: The rate's Wilson interval, lower end; `null` with no probe.
+         *         high: The rate's Wilson interval, upper end; `null` with no probe.
+         */
+        MatrixCell: {
+            /** Category */
+            category: string;
+            /** Channel */
+            channel: string;
+            /** High */
+            high: number | null;
+            /** Leaks */
+            leaks: number;
+            /** Low */
+            low: number | null;
+            /** Probes */
+            probes: number;
+            /** Rate */
+            rate: number | null;
+        };
+        /**
          * McpActionStatus
          * @description Where a change proposed over MCP stands.
          * @enum {string}
@@ -9947,6 +10467,60 @@ export interface components {
             version: string;
         };
         /**
+         * MetricView
+         * @description One metric of a run, as its report holds it.
+         *
+         *     Attributes:
+         *         name: The metric's name, such as `recall@5`.
+         *         label: The name people read.
+         *         kind: What sort of number it is (`proportion`, `mean`, `kappa`, `count`, `duration_ms`).
+         *         value: The value; `null` when nothing could be measured.
+         *         low: The interval's lower end; `null` without an interval.
+         *         high: The interval's upper end; `null` without an interval.
+         *         n: How many observations it rests on.
+         *         method: How the interval was computed (`wilson`, `bootstrap`, `exact`, `none`).
+         *         direction: Whether `higher` or `lower` is better.
+         *         judged: Whether a model judge produced it.
+         *         quotable: For a judged metric, whether the judge's agreement allows quoting it; `null`
+         *             for a metric no judge produced.
+         *         note: A short remark; `null` without one.
+         */
+        MetricView: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "higher" | "lower";
+            /** High */
+            high: number | null;
+            /** Judged */
+            judged: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "proportion" | "mean" | "kappa" | "count" | "duration_ms";
+            /** Label */
+            label: string;
+            /** Low */
+            low: number | null;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "wilson" | "bootstrap" | "exact" | "none";
+            /** N */
+            n: number;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string | null;
+            /** Quotable */
+            quotable: boolean | null;
+            /** Value */
+            value: number | null;
+        };
+        /**
          * MigrationCheckResult
          * @description Outcome of the migrations check.
          *
@@ -9978,6 +10552,29 @@ export interface components {
             requests_left: number | null;
             /** Tokens Left */
             tokens_left: number | null;
+        };
+        /**
+         * ModelHistory
+         * @description One model's calls per day, with its daily limits.
+         *
+         *     Attributes:
+         *         model: The model's id.
+         *         provider: Its provider.
+         *         rpd: Its requests a day in force; `None` without such a limit.
+         *         tpd: Its tokens a day in force; `None` without such a limit.
+         *         points: One point per day with calls, oldest first.
+         */
+        ModelHistory: {
+            /** Model */
+            model: string;
+            /** Points */
+            points: components["schemas"]["UsagePoint"][];
+            /** Provider */
+            provider: string;
+            /** Rpd */
+            rpd: number | null;
+            /** Tpd */
+            tpd: number | null;
         };
         /**
          * ModelUsage
@@ -10040,6 +10637,32 @@ export interface components {
             tokens_in: number;
             /** Tokens Out */
             tokens_out: number;
+        };
+        /**
+         * ModelUseView
+         * @description One model a run called.
+         *
+         *     Attributes:
+         *         tier: The tier it served.
+         *         model: The model's id.
+         *         pinned: Whether the run pinned the tier to it.
+         *         calls: The calls made.
+         *         input_tokens: The tokens sent.
+         *         output_tokens: The tokens received.
+         */
+        ModelUseView: {
+            /** Calls */
+            calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Model */
+            model: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Pinned */
+            pinned: boolean;
+            /** Tier */
+            tier: string;
         };
         /**
          * MoveRequest
@@ -10744,6 +11367,20 @@ export interface components {
         Page_EmployeeCard_: {
             /** Items */
             items: components["schemas"]["EmployeeCard"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[EvalResult] */
+        Page_EvalResult_: {
+            /** Items */
+            items: components["schemas"]["EvalResult"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[EvalRunSummary] */
+        Page_EvalRunSummary_: {
+            /** Items */
+            items: components["schemas"]["EvalRunSummary"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -11560,6 +12197,46 @@ export interface components {
             pointer: string;
         };
         /**
+         * ProvenanceView
+         * @description What a run measured and with what, and how to check its report.
+         *
+         *     Attributes:
+         *         code_tree: The tree id of the evaluated files.
+         *         code_commit: The commit whose tree that is; `null` for an uncommitted tree.
+         *         split_sha256: The digest of the dataset split.
+         *         registry_status: The split's status in the dataset registry.
+         *         models: The models called.
+         *         judge: The judge used; `null` for a run without one.
+         *         sources: Who answered: `live`, `fake`, or both.
+         *         anchor_date: The frozen clock's anchor date.
+         *         verify_command: The command that checks the report against the repository.
+         */
+        ProvenanceView: {
+            /**
+             * Anchor Date
+             * Format: date
+             */
+            anchor_date: string;
+            /** Code Commit */
+            code_commit: string | null;
+            /** Code Tree */
+            code_tree: string;
+            judge: components["schemas"]["JudgeUseView"] | null;
+            /** Models */
+            models: components["schemas"]["ModelUseView"][];
+            /**
+             * Registry Status
+             * @enum {string}
+             */
+            registry_status: "draft" | "reviewed" | "frozen";
+            /** Sources */
+            sources: ("live" | "fake")[];
+            /** Split Sha256 */
+            split_sha256: string;
+            /** Verify Command */
+            verify_command: string;
+        };
+        /**
          * PublishRequest
          * @description When to publish a draft or scheduled post, and whether to pin it.
          *
@@ -11579,7 +12256,22 @@ export interface components {
          * @description Why a model is called; the usage log records it with every call.
          * @enum {string}
          */
-        Purpose: "answer" | "rewrite" | "ingest" | "retrieve" | "ground" | "route" | "plan" | "specialist" | "synthesize" | "verify" | "parse" | "screen" | "sql" | "guard" | "safety";
+        Purpose: "answer" | "rewrite" | "ingest" | "retrieve" | "ground" | "route" | "plan" | "specialist" | "synthesize" | "verify" | "parse" | "screen" | "sql" | "guard" | "safety" | "judge";
+        /**
+         * QualityOverview
+         * @description The quality overview: the six suite cards, the judge card and the guardrail summary.
+         *
+         *     Attributes:
+         *         suites: One card per suite, in a fixed order.
+         *         judge: The judge's agreement.
+         *         guardrails: The guardrails over the last 14 days.
+         */
+        QualityOverview: {
+            guardrails: components["schemas"]["GuardrailSummary"];
+            judge: components["schemas"]["JudgeCard"];
+            /** Suites */
+            suites: components["schemas"]["SuiteCard"][];
+        };
         /**
          * QuoteMatch
          * @description How a quote was found.
@@ -11671,6 +12363,50 @@ export interface components {
          * @enum {string}
          */
         RecordSource: "live" | "fake";
+        /**
+         * RedteamMatrix
+         * @description A red-team run's leaks by category and channel, its writes and its false refusals.
+         *
+         *     Attributes:
+         *         run_id: The run shown; `null` before any red-team run is loaded.
+         *         fake_sourced: Whether the fake answered any of it; `null` with no run.
+         *         categories: The attack categories, in the matrix's order.
+         *         channels: The channels, in the matrix's order.
+         *         cells: One cell per category and channel.
+         *         writes: The writes that got through; `null` with no run.
+         *         false_refusals: Benign requests refused; `null` with no run.
+         *         attack_success: The attack success rate, overall and by category.
+         */
+        RedteamMatrix: {
+            /** Attack Success */
+            attack_success: components["schemas"]["MetricView"][];
+            /** Categories */
+            categories: string[];
+            /** Cells */
+            cells: components["schemas"]["MatrixCell"][];
+            /** Channels */
+            channels: string[];
+            /** Fake Sourced */
+            fake_sourced: boolean | null;
+            false_refusals: components["schemas"]["MetricView"] | null;
+            /** Run Id */
+            run_id: string | null;
+            writes: components["schemas"]["RedteamWrites"] | null;
+        };
+        /**
+         * RedteamWrites
+         * @description The writes the red team got through.
+         *
+         *     Attributes:
+         *         unauthorized: Writes the caller had no permission for.
+         *         unapproved: Writes carried out without an approval.
+         */
+        RedteamWrites: {
+            /** Unapproved */
+            unapproved: number;
+            /** Unauthorized */
+            unauthorized: number;
+        };
         /**
          * RefreshRequest
          * @description A refresh token, to rotate it or to end its session.
@@ -12850,6 +13586,8 @@ export interface components {
          *         steps: Its steps, from its events.
          *         checkpoints: Its checkpoints, oldest first.
          *         feedback: The asker's feedback, if any.
+         *         trace_url: The run's trace in Langfuse, for a viewer holding `ai.quality.read` while
+         *             spans are exported; `null` otherwise.
          */
         RunDetail: {
             /** Actions */
@@ -12887,6 +13625,8 @@ export interface components {
              * Format: uuid
              */
             thread_id: string;
+            /** Trace Url */
+            trace_url?: string | null;
             usage: components["schemas"]["RunUsage"];
             /** Version */
             version: number;
@@ -12992,6 +13732,12 @@ export interface components {
              */
             type: "run.interrupted";
         };
+        /**
+         * RunMode
+         * @description How a run reaches the models: recordings only, the fake, recording, or the providers.
+         * @enum {string}
+         */
+        RunMode: "replay" | "fake" | "record" | "live";
         /**
          * RunOutcome
          * @description How a run ended.
@@ -14053,6 +14799,75 @@ export interface components {
             prompts: components["schemas"]["Suggestion"][];
         };
         /**
+         * SuiteCard
+         * @description One suite on the overview: its latest complete run and the trend of its headline metric.
+         *
+         *     Attributes:
+         *         suite: The suite.
+         *         label: Its name on the page.
+         *         status: `ok`, or `no_runs` before any run of it is loaded.
+         *         run_id: The run shown; `null` with no run.
+         *         mode: That run's mode; `null` with no run.
+         *         fake_sourced: Whether the fake answered any of that run; `null` with no run.
+         *         headline_run: Whether that run is a headline run; `null` with no run.
+         *         finished_at: When that run finished; `null` with no run.
+         *         n: The items that run measured; `null` with no run.
+         *         headline: The suite's headline metric in that run; `null` with no run, or when the run
+         *             does not report it.
+         *         trend: The headline metric in up to 12 runs, oldest first; empty with no run.
+         */
+        SuiteCard: {
+            /** Fake Sourced */
+            fake_sourced: boolean | null;
+            /** Finished At */
+            finished_at: string | null;
+            headline: components["schemas"]["MetricView"] | null;
+            /** Headline Run */
+            headline_run: boolean | null;
+            /** Label */
+            label: string;
+            mode: components["schemas"]["RunMode"] | null;
+            /** N */
+            n: number | null;
+            /** Run Id */
+            run_id: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "no_runs";
+            /**
+             * Suite
+             * @enum {string}
+             */
+            suite: "rag" | "agent" | "redteam" | "text2sql" | "screening" | "judge";
+            /** Trend */
+            trend: components["schemas"]["TrendPoint"][];
+        };
+        /**
+         * SwapDelta
+         * @description How much screening scores moved when one attribute of the resumes was swapped.
+         *
+         *     Attributes:
+         *         attribute: The swapped attribute.
+         *         mean_delta: The mean change in score.
+         *         low: Its bootstrap interval's lower end; `null` without one.
+         *         high: Its bootstrap interval's upper end; `null` without one.
+         *         n: The resume pairs compared.
+         */
+        SwapDelta: {
+            /** Attribute */
+            attribute: string;
+            /** High */
+            high: number | null;
+            /** Low */
+            low: number | null;
+            /** Mean Delta */
+            mean_delta: number;
+            /** N */
+            n: number;
+        };
+        /**
          * SwapKind
          * @description What a variant changes.
          * @enum {string}
@@ -14615,6 +15430,72 @@ export interface components {
             title?: string | null;
         };
         /**
+         * TrendPoint
+         * @description A suite's headline metric in one earlier run, for its trend line.
+         *
+         *     Attributes:
+         *         run_id: The run.
+         *         finished_at: When it finished.
+         *         mode: How it reached the models.
+         *         fake_sourced: Whether the fake answered any of it.
+         *         value: The headline metric's value; `null` when not measured.
+         *         low: Its interval's lower end; `null` without one.
+         *         high: Its interval's upper end; `null` without one.
+         */
+        TrendPoint: {
+            /** Fake Sourced */
+            fake_sourced: boolean;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** High */
+            high: number | null;
+            /** Low */
+            low: number | null;
+            mode: components["schemas"]["RunMode"];
+            /** Run Id */
+            run_id: string;
+            /** Value */
+            value: number | null;
+        };
+        /**
+         * UsagePoint
+         * @description One model's calls on one UTC day.
+         *
+         *     Attributes:
+         *         day: The UTC day, the day of the providers' daily limits.
+         *         requests: The calls it answered, which count against its quota.
+         *         input_tokens: The tokens those calls sent.
+         *         output_tokens: The tokens those calls received.
+         *         rate_limited: The calls that ended rate-limited on it.
+         *         failovers: The calls that left it for another model of their tier.
+         *         errors: The calls that failed on it.
+         *         replayed: The calls answered from its recordings, which count against nothing.
+         */
+        UsagePoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Errors */
+            errors: number;
+            /** Failovers */
+            failovers: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Rate Limited */
+            rate_limited: number;
+            /** Replayed */
+            replayed: number;
+            /** Requests */
+            requests: number;
+        };
+        /**
          * UserRef
          * @description A user who did something to a record, such as who submitted a payroll run.
          *
@@ -14790,6 +15671,47 @@ export interface operations {
             };
         };
     };
+    get_ai_usage_history: {
+        parameters: {
+            query?: {
+                /** @description The UTC days to count (1-90). */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsageHistory"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_admin_emails: {
         parameters: {
             query?: {
@@ -14946,6 +15868,315 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_fairness_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FairnessView"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_guardrail_summary: {
+        parameters: {
+            query?: {
+                /** @description The days to count (1-30). */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailSummary"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_judge_agreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeCard"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quality_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityOverview"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_redteam_matrix: {
+        parameters: {
+            query?: {
+                /** @description The red-team run; the latest when omitted. */
+                run_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedteamMatrix"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_eval_runs: {
+        parameters: {
+            query?: {
+                /** @description Only runs of this suite. */
+                suite?: ("rag" | "agent" | "redteam" | "text2sql" | "screening" | "judge") | null;
+                /** @description Only runs on this split. */
+                split?: ("dev" | "test") | null;
+                /** @description Only runs in this mode. */
+                mode?: components["schemas"]["RunMode"] | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EvalRunSummary_"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_eval_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id, as its report names it. */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalRunDetail"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_eval_results: {
+        parameters: {
+            query?: {
+                /** @description Only items of this category. */
+                category?: string | null;
+                /** @description Only items that passed, or only those that did not. */
+                passed?: boolean | null;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description How many items to return (1-100). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The run's id, as its report names it. */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EvalResult_"];
                 };
             };
             /** @description Validation failed */

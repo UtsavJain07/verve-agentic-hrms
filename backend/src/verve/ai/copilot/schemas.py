@@ -424,12 +424,15 @@ class RunDetail(Run):
         steps: Its steps, from its events.
         checkpoints: Its checkpoints, oldest first.
         feedback: The asker's feedback, if any.
+        trace_url: The run's trace in Langfuse, for a viewer holding `ai.quality.read` while
+            spans are exported; `null` otherwise.
     """
 
     message: str
     steps: list[Step] = Field(default_factory=list)
     checkpoints: list[CheckpointView] = Field(default_factory=list)
     feedback: RunFeedback | None = None
+    trace_url: str | None = None
 
 
 class Suggestion(_Body):

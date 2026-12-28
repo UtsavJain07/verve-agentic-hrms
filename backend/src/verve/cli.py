@@ -2,10 +2,11 @@
 
 It serves the API, runs the worker, migrates and seeds the database, manages users, checks the
 payroll rules, writes the client's schema, keeps the policy library's index, recovers the
-assistant's abandoned runs, runs the memory probe and checks the analytics catalogue against the
-views. Commands that change data (`seed`, `users
-set-password`, `knowledge reindex`) connect with `DATABASE_URL_DIRECT` and run in an explicit
-`system` context, and what they change is recorded in the audit log; `copilot recover` connects as
+assistant's abandoned runs, runs the memory probe, checks the analytics catalogue against the
+views, loads the evaluation reports, mints load-test tokens (dev and test only) and says which
+telemetry exports are on. Commands that change data (`seed`, `users set-password`, `knowledge
+reindex`, `evals load`) connect with `DATABASE_URL_DIRECT` and run in an explicit `system`
+context, and what they change is recorded in the audit log; `copilot recover` connects as
 the API does, with `DATABASE_URL`. The seed and the reindex reach the AI models through a gateway
 built from the same settings. Passwords are read from standard input, never from the command line,
 where other users and the shell history would see them.
@@ -14,6 +15,8 @@ where other users and the shell history would see them.
 import asyncio
 import getpass
 import json
+import os
+import stat
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -31,16 +34,25 @@ from verve.ai.copilot.runs import recover_expired
 from verve.ai.llm import gateway_from_settings
 from verve.core.clock import SystemClock, clock_from_settings
 from verve.core.config import (
+    LLM_DEV_PROFILES,
     AdminSettings,
     AppProfile,
     MaintenanceSettings,
     OwnerSettings,
     PayrollRulesSettings,
     Settings,
+    TracingSettings,
     WorkerSettings,
     read_secret,
 )
-from verve.core.db import CONNECT_TIMEOUT_SECONDS, libpq_url, make_engine, make_session_factory
+from verve.core.context import system_context
+from verve.core.db import (
+    CONNECT_TIMEOUT_SECONDS,
+    libpq_url,
+    make_engine,
+    make_session_factory,
+    transaction,
+)
 from verve.core.ids import ids_from_settings
 from verve.core.logging import configure_logging
 from verve.core.payroll_rules import rules_dir
@@ -49,7 +61,9 @@ from verve.main import client_openapi, create_app
 from verve.modules.identity.schemas import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from verve.modules.payroll.rules import check_rules_dir, load_rules_dir
 from verve.ops.bootstrap import bootstrap
+from verve.ops.evals import LoadResult, ReportRefused, load_reports
 from verve.ops.knowledge import reindex_knowledge
+from verve.ops.load_tokens import LoadTokensError, Minted, mint_load_tokens, revoke_load_tokens
 from verve.ops.memory_probe import ProbeError, run_probe
 from verve.ops.migrations import head_revision, run_migrations
 from verve.ops.preflight import run_preflight
@@ -71,6 +85,18 @@ RESET_REFUSED_IN_PROD: Final = (
     "--reset deletes every person, user, session and audit event, so it is refused when "
     "APP_PROFILE is prod."
 )
+# The tokens file's mode: its owner reads and writes it, nobody else.
+OWNER_ONLY: Final = 0o600
+LOAD_TOKENS_REFUSED: Final = (
+    "verve load tokens mints sign-in tokens for load tests, so it is refused unless APP_PROFILE "
+    "is dev or test."
+)
+LOAD_TOKENS_UNCONFIGURED: Final = (
+    "verve load tokens needs JWT_SECRET, the key the API signs with, or the API refuses the "
+    "tokens; it also needs DATABASE_URL."
+)
+DEFAULT_LOAD_EMPLOYEES: Final = 150
+DEFAULT_LOAD_PATS: Final = 10
 
 # The analytics views' columns, as the schema owner sees them.
 ANALYTICS_COLUMNS_SQL: Final = (
@@ -128,6 +154,24 @@ analytics_app = typer.Typer(
     pretty_exceptions_show_locals=False,
 )
 app.add_typer(analytics_app, name="analytics")
+evals_app = typer.Typer(
+    help="Load evaluation reports into the quality pages.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(evals_app, name="evals")
+load_app = typer.Typer(
+    help="Prepare load tests (dev and test only).",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(load_app, name="load")
+telemetry_app = typer.Typer(
+    help="Say which telemetry exports are on.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+app.add_typer(telemetry_app, name="telemetry")
 
 
 @app.command()
@@ -482,6 +526,164 @@ def analytics_columns(url: str) -> dict[str, dict[str, str]]:
         ):
             views.setdefault(view, {})[column] = data_type
     return views
+
+
+@evals_app.command("load")
+def evals_load(
+    folder: Annotated[
+        Path,
+        typer.Argument(
+            exists=True, file_okay=False, help="A folder of run folders, each with a report."
+        ),
+    ],
+    if_changed: Annotated[
+        bool,
+        typer.Option("--if-changed", help="Skip the runs whose report is already loaded."),
+    ] = False,
+) -> None:
+    """Load the evaluation reports under a folder into the quality pages (DATABASE_URL_DIRECT).
+
+    Each run is checked against the report schema and written with its results in one
+    transaction; a folder that fails the check is refused, and nothing of the load is written:
+    the command names the path and the reason on stderr and exits 1.
+    """
+    settings = _load(MaintenanceSettings)
+    configure_logging(settings.app_profile)
+    try:
+        result = asyncio.run(_load_reports(settings, folder, if_changed=if_changed))
+    except ReportRefused as refused:
+        typer.echo(f"Refused {refused.path}: {refused.reason}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Loaded {result.loaded} runs; {result.skipped} were unchanged.")
+
+
+async def _load_reports(
+    settings: MaintenanceSettings, folder: Path, *, if_changed: bool
+) -> LoadResult:
+    """Load the reports in one `system` transaction, on an engine of its own."""
+    engine = make_engine(settings.database_url_direct.get_secret_value())
+    clock = clock_from_settings(settings)
+    try:
+        sessions = make_session_factory(
+            engine, clock=clock, ids=ids_from_settings(settings, clock, "cli")
+        )
+        async with transaction(sessions, system_context("evals_load")) as session:
+            return await load_reports(folder, session, if_changed=if_changed)
+    finally:
+        await engine.dispose()
+
+
+@load_app.command("tokens")
+def load_tokens(
+    personas: Annotated[
+        bool, typer.Option("--personas", help="Mint a token for each demo persona.")
+    ] = False,
+    employees: Annotated[
+        int, typer.Option(min=0, help="Mint a token for this many seeded employees.")
+    ] = DEFAULT_LOAD_EMPLOYEES,
+    pats: Annotated[
+        int, typer.Option(min=0, help="Create this many personal access tokens for MCP.")
+    ] = DEFAULT_LOAD_PATS,
+    out: Annotated[Path | None, typer.Option(help="Where to write the tokens, as JSON.")] = None,
+    revoke: Annotated[
+        bool, typer.Option("--revoke", help="Revoke the load-test tokens instead.")
+    ] = False,
+) -> None:
+    """Mint short-lived sign-in tokens and personal access tokens for a load test (dev and test).
+
+    Earlier `load-<n>` tokens are revoked first; `--revoke` only revokes them. The names
+    `load-<n>` are this command's: any active personal access token so named, whoever made it,
+    is revoked. The tokens go to `--out` (a file left readable by its owner only, even one that
+    existed) or standard output, as JSON; messages go to standard error, so `--out /dev/stdout`
+    gives the JSON alone.
+    """
+    settings = _load(Settings)
+    configure_logging(settings.app_profile, stream=sys.stderr)
+    if settings.app_profile not in LLM_DEV_PROFILES:
+        typer.echo(LOAD_TOKENS_REFUSED, err=True)
+        raise typer.Exit(code=2)
+    if settings.jwt_secret is None or settings.database_url is None:
+        typer.echo(LOAD_TOKENS_UNCONFIGURED, err=True)
+        raise typer.Exit(code=2)
+    request = None if revoke else (personas, employees, pats)
+    url, secret = settings.database_url.get_secret_value(), settings.jwt_secret.get_secret_value()
+    try:
+        revoked, minted = asyncio.run(_load_tokens(settings, url, secret, request))
+    except LoadTokensError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Revoked {revoked} earlier load-test tokens.", err=True)
+    if minted is None:
+        return
+    document = minted.document
+    if minted.employees_found < employees:
+        typer.echo(
+            f"Only {minted.employees_found} people count in today's headcount and can sign in; "
+            "each of them has a token.",
+            err=True,
+        )
+    typer.echo(
+        f"Minted sign-in tokens for {len(document['personas'])} personas and "
+        f"{len(document['employees'])} employees (valid until {document['expires_at']}), and "
+        f"{len(document['pats'])} personal access tokens named load-<n>.",
+        err=True,
+    )
+    _write_private(out, json.dumps(document, indent=2) + "\n")
+
+
+async def _load_tokens(
+    settings: Settings, url: str, secret: str, request: tuple[bool, int, int] | None
+) -> tuple[int, Minted | None]:
+    """Revoke earlier load-test tokens, then mint new ones unless `request` is `None`."""
+    engine = make_engine(url)
+    clock = clock_from_settings(settings)
+    ids = ids_from_settings(settings, clock, "cli")
+    try:
+        sessions = make_session_factory(engine, clock=clock, ids=ids)
+        revoked = await revoke_load_tokens(sessions)
+        if request is None:
+            return revoked, None
+        personas, employees, pats = request
+        minted = await mint_load_tokens(
+            sessions,
+            clock=clock,
+            ids=ids,
+            secret=secret,
+            ttl=settings.access_token_ttl,
+            personas=personas,
+            employees=employees,
+            pats=pats,
+        )
+        return revoked, minted
+    finally:
+        await engine.dispose()
+
+
+def _write_private(out: Path | None, text: str) -> None:
+    """Write `text` to standard output, or to `out` readable by its owner only."""
+    if out is None or str(out) == "-":
+        sys.stdout.write(text)
+        sys.stdout.flush()
+        return
+    descriptor = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, OWNER_ONLY)
+    if stat.S_ISREG(os.fstat(descriptor).st_mode):
+        # A file that existed keeps its mode through `os.open`: narrow it before writing.
+        os.fchmod(descriptor, OWNER_ONLY)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+@telemetry_app.command("status")
+def telemetry_status() -> None:
+    """Say whether spans go to Langfuse and whether metrics are served; never a value."""
+    settings = _load(TracingSettings)
+    configure_logging(settings.app_profile)
+    typer.echo(f"langfuse: {_on_off(settings.langfuse_enabled)}")
+    typer.echo(f"metrics: {_on_off(settings.metrics_enabled)}")
+
+
+def _on_off(enabled: bool) -> str:
+    return "on" if enabled else "off"
 
 
 @app.command()

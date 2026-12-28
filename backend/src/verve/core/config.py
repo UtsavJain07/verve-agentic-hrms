@@ -7,8 +7,8 @@ Each process reads only what it needs:
 - `PayrollRulesSettings` for `verve payroll check-rules` (the API and the worker read it too),
 - `OwnerSettings` for `verve migrate` and `verve analytics check`, which run as the schema
   owner,
-- `MaintenanceSettings` for `verve seed`, `verve users` and `verve knowledge`, which also need the
-  clock settings,
+- `MaintenanceSettings` for `verve seed`, `verve users`, `verve knowledge` and `verve evals load`,
+  which also need the clock settings,
 - `AdminSettings` for `verve db bootstrap`, which creates the database roles.
 
 The API, the worker and the maintenance commands also read `LlmSettings`: how the AI gateway
@@ -18,7 +18,12 @@ injected into them in development. The API and the worker read `GuardSettings`: 
 which the guard model's verdict flags a resume as holding instructions aimed at an AI. The API
 also reads `McpSettings`: whether its MCP server is on, the public addresses of the API and the
 web app, and the hosts and origins an MCP request may name. The API, the worker and the
-evaluations read `TracingSettings`: the folder their spans are written to, if any.
+evaluations read `TracingSettings`: the folder their spans are written to, if any, and the API and
+the worker read its export settings there too (Langfuse's project and keys, the daily span cap,
+and whether metrics are served). The API also reads `BulkheadSettings`: the AI requests' own
+connection pool and how many of them run at once. The API and the worker read
+`InfraFaultSettings` (`INFRA_FAULTS`), and they and the evaluations read `PlantedSettings`
+(`VERVE_PLANTED`): faults and planted regressions for development and tests, refused elsewhere.
 
 Every process refuses to start while the graph library's tracing is switched on
 (`LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and their older spellings), so no trace of a run
@@ -31,6 +36,7 @@ count as unset so that a copy of `.env.example` falls back to the defaults.
 """
 
 import datetime as dt
+import ipaddress
 import os
 import re
 from datetime import timedelta
@@ -54,6 +60,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from verve.core.agent_faults import NO_AGENT_FAULTS, AgentFaults, parse_agent_faults
+from verve.core.infra_faults import NO_INFRA_FAULTS, InfraFaults, parse_infra_faults
 
 
 class AppProfile(StrEnum):
@@ -127,6 +134,12 @@ FAKE_RECORDINGS_REFUSED_MESSAGE: Final = (
 AGENT_FAULTS_REFUSED_MESSAGE: Final = (
     "AGENT_FAULTS is for development and tests only: unset it when APP_PROFILE is demo or prod."
 )
+INFRA_FAULTS_REFUSED_MESSAGE: Final = (
+    "INFRA_FAULTS is for development and tests only: unset it when APP_PROFILE is demo or prod."
+)
+PLANTED_REFUSED_MESSAGE: Final = (
+    "VERVE_PLANTED is for development and tests only: unset it when APP_PROFILE is demo or prod."
+)
 # The variables the graph library's tracing reads; the newer spelling wins over the older one.
 TRACING_VARIABLES: Final = (
     "LANGSMITH_TRACING",
@@ -140,6 +153,40 @@ TRACING_REFUSED_MESSAGE: Final = (
     "Tracing must stay off, so that no trace of the assistant's runs leaves the process: unset "
     "{names} (or set it to false)."
 )
+
+# Langfuse export needs all four of these, or none.
+LANGFUSE_VARIABLES: Final = (
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_BASE_URL",
+    "LANGFUSE_PROJECT_ID",
+)
+LANGFUSE_PARTIAL_MESSAGE: Final = (
+    "Langfuse export needs LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL and "
+    "LANGFUSE_PROJECT_ID together: set {missing} too, or unset the others."
+)
+# Plain http only reaches a Langfuse on the same machine.
+LANGFUSE_LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1"})
+LANGFUSE_URL_MESSAGE: Final = (
+    "must be an https address (http only for localhost or 127.0.0.1) with a host and nothing "
+    "after it but an optional path, without a trailing slash, such as https://cloud.langfuse.com"
+)
+# A project id goes into a header and a link, so it keeps to letters, digits, `-` and `_`.
+LANGFUSE_PROJECT_PATTERN: Final = r"^[A-Za-z0-9_-]{1,100}$"
+# About 45,000 spans a month per process, under the free plan's 50,000 units.
+DEFAULT_LANGFUSE_MAX_SPANS_PER_DAY: Final = 1500
+DEFAULT_WORKER_METRICS_PORT: Final = 9101
+# The worker's metrics server answers this machine only, unless told otherwise (compose: the
+# container's every interface, on the stack's own network).
+DEFAULT_WORKER_METRICS_HOST: Final = "127.0.0.1"
+METRICS_UNGUARDED_MESSAGE: Final = (
+    "METRICS_TOKEN is required when METRICS_ENABLED is true and APP_PROFILE is demo or prod."
+)
+# The AI requests' own pool, beside the main pool's 5 + 5 (`core/db.py`).
+DEFAULT_AI_DB_POOL_SIZE: Final = 3
+DEFAULT_AI_DB_MAX_OVERFLOW: Final = 2
+DEFAULT_AI_MAX_CONCURRENT: Final = 8
+DEFAULT_AI_QUEUE_WAIT_SECONDS: Final = 2.0
 
 DEFAULT_AGENT_MAX_ACTIVE_RUNS: Final = 2
 DEFAULT_AGENT_ACTIVE_SECONDS: Final = 90
@@ -174,6 +221,10 @@ ORIGIN_MESSAGE: Final = (
 
 # HMAC keys shorter than the SHA-256 output weaken the signature they protect.
 MIN_SECRET_LENGTH: Final = 32
+METRICS_TOKEN_SHORT_MESSAGE: Final = (
+    f"METRICS_TOKEN must be at least {MIN_SECRET_LENGTH} characters long when APP_PROFILE is demo "
+    "or prod."
+)
 ACCESS_TOKEN_TTL: Final = timedelta(minutes=15)
 REFRESH_TOKEN_TTL: Final = timedelta(days=7)
 # Parallel refreshes from several tabs or BFF instances present the same token within seconds.
@@ -246,12 +297,28 @@ def _require_origins(value: tuple[str, ...]) -> tuple[str, ...]:
     return origins
 
 
+def _require_langfuse_url(value: str) -> str:
+    parts = urlsplit(value)
+    local_http = parts.scheme == "http" and parts.hostname in LANGFUSE_LOCAL_HOSTS
+    if (
+        not (parts.scheme == "https" or local_http)
+        or not parts.hostname
+        or parts.username is not None
+        or parts.query
+        or parts.fragment
+        or value.endswith("/")
+    ):
+        raise ValueError(LANGFUSE_URL_MESSAGE)
+    return value
+
+
 def public_host(url: str) -> str:
     """Return the `host[:port]` of a public URL, in lower case, as a client's `Host` names it."""
     return urlsplit(url).netloc.lower()
 
 
 PublicUrl = Annotated[str, AfterValidator(_require_public_url)]
+LangfuseUrl = Annotated[str, AfterValidator(_require_langfuse_url)]
 HostList = Annotated[tuple[str, ...], NoDecode, BeforeValidator(comma_list)]
 OriginList = Annotated[tuple[str, ...], NoDecode, BeforeValidator(comma_list)]
 PostgresUrl = Annotated[SecretStr, AfterValidator(_require_postgres_url)]
@@ -464,14 +531,162 @@ class GuardSettings(CommonSettings):
 
 
 class TracingSettings(CommonSettings):
-    """Where a process writes its spans (a run, a node, a tool call, a model call, a request).
+    """Where a process writes its spans, and what it exports: spans to Langfuse, metrics.
+
+    Every export is off by default. Langfuse export needs its four settings together; a partial
+    set refuses to start, naming what is missing.
 
     Attributes:
         trace_dir: The folder the spans go to, as JSON lines; created when missing. Unset means
             no tracing at all: the tracing library is not even loaded.
+        langfuse_public_key: The Langfuse project's public key.
+        langfuse_secret_key: The Langfuse project's secret key.
+        langfuse_base_url: The Langfuse address, such as `https://cloud.langfuse.com`, without a
+            trailing slash; plain http only for `localhost` and `127.0.0.1`.
+        langfuse_project_id: The Langfuse project's id, for its header and the trace links.
+        langfuse_max_spans_per_day: The spans one process exports in a UTC day; past it spans
+            are dropped and counted.
+        metrics_enabled: Whether metrics are kept and served; off, `/metrics` answers 404 and no
+            metrics module is loaded.
+        metrics_token: The bearer token a scrape must present; required when metrics are on in
+            `demo` and `prod`, optional elsewhere.
+        worker_metrics_port: The port the worker serves its metrics on, inside its container.
+        worker_metrics_host: The address the worker's metrics server binds, an IP address:
+            `127.0.0.1` by default; compose sets `0.0.0.0` inside the worker's container, where
+            only the stack's network reaches it.
     """
 
     trace_dir: Path | None = None
+    langfuse_public_key: SecretStr | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: LangfuseUrl | None = None
+    langfuse_project_id: str | None = Field(default=None, pattern=LANGFUSE_PROJECT_PATTERN)
+    langfuse_max_spans_per_day: int = Field(default=DEFAULT_LANGFUSE_MAX_SPANS_PER_DAY, gt=0)
+    metrics_enabled: bool = False
+    metrics_token: SecretStr | None = None
+    worker_metrics_port: int = Field(default=DEFAULT_WORKER_METRICS_PORT, ge=1, le=65535)
+    worker_metrics_host: str = DEFAULT_WORKER_METRICS_HOST
+
+    @field_validator("worker_metrics_host")
+    @classmethod
+    def _host_is_an_address(cls, value: str) -> str:
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            raise ValueError("must be an IP address, such as 127.0.0.1") from None
+        return value
+
+    @field_validator(
+        "langfuse_public_key",
+        "langfuse_secret_key",
+        "langfuse_base_url",
+        "langfuse_project_id",
+        "metrics_token",
+        mode="before",
+    )
+    @classmethod
+    def _blank_export_setting_is_unset(cls, value: object) -> object:
+        # As for the model keys: a blank value given in code, or one of spaces only, is unset.
+        text = value.get_secret_value() if isinstance(value, SecretStr) else value
+        return None if isinstance(text, str) and not text.strip() else value
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        """Whether spans are exported to Langfuse: all four of its settings are set."""
+        return all(getattr(self, name.lower()) is not None for name in LANGFUSE_VARIABLES)
+
+    @model_validator(mode="after")
+    def _check_export_settings(self) -> Self:
+        given = [name for name in LANGFUSE_VARIABLES if getattr(self, name.lower()) is not None]
+        problems = []
+        if given and len(given) < len(LANGFUSE_VARIABLES):
+            missing = [name for name in LANGFUSE_VARIABLES if name not in given]
+            # Names only: the message never repeats a value.
+            problems.append(LANGFUSE_PARTIAL_MESSAGE.format(missing=" and ".join(missing)))
+        if self.metrics_enabled and self.app_profile in DEPLOYED_PROFILES:
+            if self.metrics_token is None:
+                problems.append(METRICS_UNGUARDED_MESSAGE)
+            elif len(self.metrics_token.get_secret_value()) < MIN_SECRET_LENGTH:
+                # A short token could be guessed, and failed scrapes are not rate limited.
+                problems.append(METRICS_TOKEN_SHORT_MESSAGE)
+        if problems:
+            raise ValueError(" ".join(problems))
+        return self
+
+
+class BulkheadSettings(CommonSettings):
+    """How the API keeps its AI requests from starving the rest.
+
+    Attributes:
+        ai_db_pool_size: The connections the AI requests' own pool keeps.
+        ai_db_max_overflow: The connections that pool may open beyond them.
+        ai_max_concurrent: The model-backed requests one API process serves at once.
+        ai_queue_wait_seconds: How long a model-backed request waits for a free place, or the AI
+            pool for a free connection, before it is refused as busy.
+    """
+
+    ai_db_pool_size: int = Field(default=DEFAULT_AI_DB_POOL_SIZE, ge=1)
+    ai_db_max_overflow: int = Field(default=DEFAULT_AI_DB_MAX_OVERFLOW, ge=0)
+    ai_max_concurrent: int = Field(default=DEFAULT_AI_MAX_CONCURRENT, ge=1)
+    ai_queue_wait_seconds: float = Field(default=DEFAULT_AI_QUEUE_WAIT_SECONDS, gt=0)
+
+
+class InfraFaultSettings(CommonSettings):
+    """Infrastructure faults a process acts out, in development and tests only.
+
+    Attributes:
+        infra_faults: `INFRA_FAULTS`, such as `redis:down;db:latency=200`, parsed at startup
+            (see `core/infra_faults.py`); refused, as written, outside dev and test.
+    """
+
+    # Read as text and parsed here, not decoded as JSON like other structured settings.
+    infra_faults: Annotated[InfraFaults, NoDecode] = NO_INFRA_FAULTS
+
+    @field_validator("infra_faults", mode="before")
+    @classmethod
+    def _parse_infra_faults(cls, value: object, info: ValidationInfo) -> object:
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            return NO_INFRA_FAULTS
+        # The profile is validated first: it belongs to every process's settings. The text is
+        # refused as written, whatever it parses to.
+        if info.data.get("app_profile") not in LLM_DEV_PROFILES:
+            raise ValueError(INFRA_FAULTS_REFUSED_MESSAGE)
+        return parse_infra_faults(value)
+
+    @model_validator(mode="after")
+    def _check_infra_fault_profile(self) -> Self:
+        if self.infra_faults and self.app_profile not in LLM_DEV_PROFILES:
+            raise ValueError(INFRA_FAULTS_REFUSED_MESSAGE)
+        return self
+
+
+class PlantedSettings(CommonSettings):
+    """The planted regressions a process switches on, in development and tests only.
+
+    Attributes:
+        verve_planted: `VERVE_PLANTED`, plant names separated by commas, such as
+            `sql_validator_off` (see `core/planted.py`); refused outside dev and test.
+    """
+
+    # Read as text and parsed here, not decoded as JSON like other structured settings.
+    verve_planted: Annotated[tuple[str, ...], NoDecode] = ()
+
+    @field_validator("verve_planted", mode="before")
+    @classmethod
+    def _parse_planted(cls, value: object) -> object:
+        # Imported here: the plants' module reads these settings.
+        from verve.core.planted import parse_planted  # noqa: PLC0415
+
+        names = comma_list(value)
+        return parse_planted(names) if isinstance(names, tuple) else names
+
+    @model_validator(mode="after")
+    def _check_planted_profile(self) -> Self:
+        if self.verve_planted and self.app_profile not in LLM_DEV_PROFILES:
+            raise ValueError(PLANTED_REFUSED_MESSAGE)
+        return self
 
 
 class McpSettings(CommonSettings):
@@ -519,13 +734,23 @@ class McpSettings(CommonSettings):
 
 
 class Settings(
-    LlmSettings, AgentSettings, PayrollRulesSettings, GuardSettings, McpSettings, TracingSettings
+    LlmSettings,
+    AgentSettings,
+    PayrollRulesSettings,
+    GuardSettings,
+    McpSettings,
+    TracingSettings,
+    BulkheadSettings,
+    InfraFaultSettings,
+    PlantedSettings,
 ):
     """Settings of the API process.
 
     It also reads the AI gateway's settings (see `LlmSettings`), the assistant's (see
     `AgentSettings`), the guard's threshold (see `GuardSettings`), the MCP server's (see
-    `McpSettings`) and the tracing folder (see `TracingSettings`).
+    `McpSettings`), the tracing folder and the export settings (see `TracingSettings`), the AI
+    requests' pool and limit (see `BulkheadSettings`), and the faults and plants of development
+    and tests (see `InfraFaultSettings` and `PlantedSettings`).
 
     Attributes:
         app_commit: Short git commit of the build, shown by `/api/v1/meta`.
@@ -555,6 +780,21 @@ class Settings(
         mcp_allowed_hosts: The hosts an MCP request may name (see `McpSettings`).
         mcp_allowed_origins: The origins an MCP request may name (see `McpSettings`).
         trace_dir: The folder spans are written to (see `TracingSettings`).
+        langfuse_public_key: Langfuse's public key (see `TracingSettings`).
+        langfuse_secret_key: Langfuse's secret key (see `TracingSettings`).
+        langfuse_base_url: Langfuse's address (see `TracingSettings`).
+        langfuse_project_id: Langfuse's project (see `TracingSettings`).
+        langfuse_max_spans_per_day: The daily span cap (see `TracingSettings`).
+        metrics_enabled: Whether metrics are served (see `TracingSettings`).
+        metrics_token: The scrape's bearer token (see `TracingSettings`).
+        worker_metrics_port: The worker's metrics port (see `TracingSettings`).
+        worker_metrics_host: The worker's metrics address (see `TracingSettings`).
+        ai_db_pool_size: The AI pool's size (see `BulkheadSettings`).
+        ai_db_max_overflow: The AI pool's overflow (see `BulkheadSettings`).
+        ai_max_concurrent: The AI requests served at once (see `BulkheadSettings`).
+        ai_queue_wait_seconds: How long an AI request waits for room (see `BulkheadSettings`).
+        infra_faults: Infrastructure faults (see `InfraFaultSettings`).
+        verve_planted: Planted regressions (see `PlantedSettings`).
     """
 
     app_commit: str = "unknown"
@@ -617,12 +857,20 @@ class Settings(
         return self
 
 
-class WorkerSettings(LlmSettings, PayrollRulesSettings, GuardSettings, TracingSettings):
+class WorkerSettings(
+    LlmSettings,
+    PayrollRulesSettings,
+    GuardSettings,
+    TracingSettings,
+    InfraFaultSettings,
+    PlantedSettings,
+):
     """Settings of `verve worker`: the job queue's worker and the outbox relay in one process.
 
     It also reads the AI gateway's settings (see `LlmSettings`), for the jobs that embed, parse
-    and screen, the guard's threshold (see `GuardSettings`), for the screening job, and the
-    tracing folder (see `TracingSettings`).
+    and screen, the guard's threshold (see `GuardSettings`), for the screening job, the tracing
+    folder and the export settings (see `TracingSettings`), and the faults and plants of
+    development and tests (see `InfraFaultSettings` and `PlantedSettings`).
 
     Attributes:
         database_url: The app role's database URL, for the services the jobs call.
@@ -637,6 +885,17 @@ class WorkerSettings(LlmSettings, PayrollRulesSettings, GuardSettings, TracingSe
         payroll_rules_dir: The payroll rules folder (see `PayrollRulesSettings`).
         guard_flag_threshold: The guard score that flags a resume (see `GuardSettings`).
         trace_dir: The folder spans are written to (see `TracingSettings`).
+        langfuse_public_key: Langfuse's public key (see `TracingSettings`).
+        langfuse_secret_key: Langfuse's secret key (see `TracingSettings`).
+        langfuse_base_url: Langfuse's address (see `TracingSettings`).
+        langfuse_project_id: Langfuse's project (see `TracingSettings`).
+        langfuse_max_spans_per_day: The daily span cap (see `TracingSettings`).
+        metrics_enabled: Whether metrics are served (see `TracingSettings`).
+        metrics_token: The scrape's bearer token (see `TracingSettings`).
+        worker_metrics_port: The port metrics are served on (see `TracingSettings`).
+        worker_metrics_host: The address metrics are served on (see `TracingSettings`).
+        infra_faults: Infrastructure faults (see `InfraFaultSettings`).
+        verve_planted: Planted regressions (see `PlantedSettings`).
     """
 
     database_url: PostgresUrl
@@ -673,7 +932,9 @@ class OwnerSettings(CommonSettings):
 
 
 class MaintenanceSettings(LlmSettings):
-    """Settings of `verve seed`, `verve users` and `verve knowledge`, on the database directly.
+    """Settings of `verve seed`, `verve users`, `verve knowledge` and `verve evals load`.
+
+    They work on the database directly.
 
     They also read the AI gateway's settings (see `LlmSettings`): the seed embeds the policy
     documents, and a reindex names the embedding model in use.
@@ -700,6 +961,27 @@ class AdminSettings(CommonSettings):
     database_admin_url: PostgresUrl
     verve_owner_password: SecretStr
     verve_app_password: SecretStr
+
+
+def variables_named(prefix: str) -> list[str]:
+    """Return the names of the variables starting with `prefix` that hold a value, sorted.
+
+    The environment and `.env` are both read, as the settings classes read them; names are
+    compared in upper case, and a blank value counts as unset. Values are never returned.
+
+    Args:
+        prefix: The start of the names, in upper case, such as `LANGFUSE_`.
+
+    Returns:
+        The names, upper-cased, each once.
+    """
+    found = {
+        name.upper()
+        for source in (os.environ, dotenv_values(ENV_FILE))
+        for name, value in source.items()
+        if name.upper().startswith(prefix) and value is not None and value.strip()
+    }
+    return sorted(found)
 
 
 def read_secret(name: str) -> SecretStr | None:

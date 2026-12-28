@@ -43,7 +43,9 @@ from verve.ai.copilot.state import NodeName, PageContext
 from verve.ai.copilot.threads import new_thread
 from verve.ai.guardrails.verdicts import Verdict
 from verve.ai.tools.base import Specialist
+from verve.ai.tracing import trace_link
 from verve.core.errors import NotFound, ValidationFailed
+from verve.core.permissions import Permission, has_permission
 from verve.core.security import Principal, Role
 from verve.modules.audit import service as audit
 
@@ -99,6 +101,10 @@ async def run_detail(
         run_id: The run.
         deps: The runtime and its store, for the checkpoints; without them none are listed.
 
+    Returns:
+        The run, with its trace's address for a viewer holding `ai.quality.read` while spans
+        are exported to Langfuse.
+
     Raises:
         NotFound: If the viewer may not read the run.
     """
@@ -120,6 +126,8 @@ async def run_detail(
     if deps is not None:
         await deps.store.open()
         checkpoints = await deps.runtime.history(run_id)
+    # Built from the run id alone (it is the trace's id): nothing is stored.
+    quality = has_permission(viewer, Permission.AI_QUALITY_READ)
     return RunDetail(
         **body.model_dump(exclude={"actions"}),
         actions=actions,
@@ -127,6 +135,7 @@ async def run_detail(
         steps=steps_of(events),
         checkpoints=checkpoints,
         feedback=await _feedback(session, row),
+        trace_url=trace_link(run_id) if quality else None,
     )
 
 

@@ -23,6 +23,19 @@ x-model-settings: &model-settings
   # The prompt guard's score from which a resume's window is flagged (the API and the worker).
   GUARD_FLAG_THRESHOLD: ${GUARD_FLAG_THRESHOLD:-}
 
+# Telemetry and fault settings of the API and the worker (see .env.example). All export is off
+# unless .env or the shell sets it: Langfuse needs all four LANGFUSE_* values, metrics need
+# METRICS_ENABLED=true (`make obs` sets it). INFRA_FAULTS works only with APP_PROFILE dev or test.
+x-telemetry-settings: &telemetry-settings
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+  LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
+  LANGFUSE_MAX_SPANS_PER_DAY: ${LANGFUSE_MAX_SPANS_PER_DAY:-}
+  METRICS_ENABLED: ${METRICS_ENABLED:-}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+  INFRA_FAULTS: ${INFRA_FAULTS:-}
+
 services:
   db:
     # pgvector 0.8 on PostgreSQL 18, the line the hosted database runs, pinned so that every stack,
@@ -61,8 +74,14 @@ services:
     build: *api-build
     image: ${COMPOSE_PROJECT_NAME:-verve}-api:local
     entrypoint: ["sh", "-c"]
-    # Roles, then migrations, then the demo company if the database has no people yet.
-    command: ["verve db bootstrap && verve migrate && verve seed --if-empty"]
+    # Roles, then migrations, then the demo company if the database has no people yet, then the
+    # evaluation reports the image carries (and older runs, when an overlay mounts them), into the
+    # Quality pages; a report already loaded is skipped.
+    command:
+      - >-
+        verve db bootstrap && verve migrate && verve seed --if-empty
+        && verve evals load /app/evals/reports --if-changed
+        && { [ ! -d /app/evals/history ] || verve evals load /app/evals/history --if-changed; }
     environment:
       <<: *model-settings
       DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/verve
@@ -81,7 +100,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-verve}-api:local
     command: ["serve"]
     environment:
-      <<: *model-settings
+      <<: [*model-settings, *telemetry-settings]
       APP_PROFILE: dev
       DATABASE_URL: postgresql://verve_app:${VERVE_APP_PASSWORD}@db:5432/verve
       REDIS_URL: redis://redis:6379/0
@@ -95,6 +114,11 @@ services:
       AI_DAILY_BUDGET_GLOBAL_TOKENS: ${AI_DAILY_BUDGET_GLOBAL_TOKENS:-}
       AGENT_MAX_ACTIVE_RUNS: ${AGENT_MAX_ACTIVE_RUNS:-}
       AGENT_ACTIVE_SECONDS: ${AGENT_ACTIVE_SECONDS:-}
+      # The model-backed requests' own database pool and concurrency limit (see .env.example).
+      AI_DB_POOL_SIZE: ${AI_DB_POOL_SIZE:-}
+      AI_DB_MAX_OVERFLOW: ${AI_DB_MAX_OVERFLOW:-}
+      AI_MAX_CONCURRENT: ${AI_MAX_CONCURRENT:-}
+      AI_QUEUE_WAIT_SECONDS: ${AI_QUEUE_WAIT_SECONDS:-}
       # The MCP server (see .env.example); its public addresses follow the host ports, so an
       # editor on this machine reaches http://localhost:<VERVE_API_PORT>/mcp.
       MCP_ENABLED: ${MCP_ENABLED:-}
@@ -130,7 +154,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-verve}-api:local
     command: ["worker"]
     environment:
-      <<: *model-settings
+      <<: [*model-settings, *telemetry-settings]
       APP_PROFILE: dev
       DATABASE_URL: postgresql://verve_app:${VERVE_APP_PASSWORD}@db:5432/verve
       REDIS_URL: redis://redis:6379/0
@@ -138,6 +162,10 @@ services:
       COMPANY_NAME: ${COMPANY_NAME:-}
       # The nightly prune deletes the assistant's conversations untouched this long.
       AGENT_THREAD_RETENTION_DAYS: ${AGENT_THREAD_RETENTION_DAYS:-}
+      # The port of the worker's metrics endpoint inside the stack's network, never published,
+      # on the container's every interface so Prometheus reaches it there (default: 127.0.0.1).
+      WORKER_METRICS_PORT: ${WORKER_METRICS_PORT:-}
+      WORKER_METRICS_HOST: 0.0.0.0
       # Spans, as JSON lines in a folder inside the container.
       TRACE_DIR: ${TRACE_DIR:-/tmp/verve-traces}
     depends_on:
@@ -195,5 +223,57 @@ services:
       retries: 30
       start_period: 10s
 
+  # The `observability` profile (`make obs`): Prometheus scrapes the API's and the worker's
+  # metrics every 15 seconds and keeps two days (at most 512 MB); Grafana shows the dashboards in
+  # infra/grafana. Both run only on this machine, from their publishers' pinned images, bound to
+  # 127.0.0.1; they are never part of Verve's images.
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    configs:
+      # METRICS_TOKEN, as the scrape's bearer token; empty when unset (no header is sent).
+      - source: metrics-token
+        target: /etc/prometheus/metrics-token
+    ports:
+      - "127.0.0.1:${VERVE_PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:13.4.1-slim@sha256:71d6021847b5a4699e9cc1559a90325e978189fff475cd5008d8e7be248dfe91
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      # `make env` generates it; `make obs` refuses to start without it.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${VERVE_GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      - prometheus
+
+configs:
+  metrics-token:
+    content: ${METRICS_TOKEN:-}
+
 volumes:
   pgdata:
+  promdata:

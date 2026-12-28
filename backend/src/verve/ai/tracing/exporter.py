@@ -1,9 +1,10 @@
 """Where spans are written: JSON-lines files, each span through a redaction pass first.
 
 `JsonlSpanExporter` appends one JSON object per span to `spans-<YYYYMMDD>-<n>.jsonl`, starting a
-new file past 20 MB or on a new day and keeping the 7 newest; `RedactingExporter` wraps it and
-checks every span again against the allow-list before it reaches a file. The OpenTelemetry SDK's
-types are named for the type checker only: nothing here imports the SDK when the module loads.
+new file past 20 MB or on a new day and keeping the 7 newest; `RedactingExporter` wraps it, or the
+Langfuse exporter, and checks every span again against the allow-list before the inner exporter
+sees it. The exporters keep the SDK's exporter interface (`SpanSink`) without subclassing it, and
+its types are named for the type checker only: nothing here imports the SDK when the module loads.
 
 A line holds the span's ids, name, times (nanoseconds since the epoch), status, attributes and
 the service that recorded it, and nothing else: no events, links or status message, since an
@@ -16,7 +17,7 @@ import threading
 from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Final
+from typing import IO, TYPE_CHECKING, Final, Protocol
 
 from verve.ai.tracing.redact import REDACTED_KEYS, SPAN_NAMES, TEXT_MAX, redact_attributes
 
@@ -32,6 +33,7 @@ __all__ = [
     "TEXT_MAX",
     "JsonlSpanExporter",
     "RedactingExporter",
+    "SpanSink",
 ]
 
 FILE_MAX_BYTES: Final = 20 * 1024 * 1024
@@ -41,6 +43,19 @@ FILE_PATTERN: Final = re.compile(r"spans-(?P<day>\d{8})-(?P<number>\d+)\.jsonl")
 FLUSH_TIMEOUT_MILLIS: Final = 30_000
 # The resource attributes a line keeps: which service, at which version.
 RESOURCE_KEYS: Final = ("service.name", "service.version")
+
+
+class SpanSink(Protocol):
+    """What a span exporter does, as the SDK's batch processor calls it."""
+
+    def export(self, spans: "Sequence[ReadableSpan]") -> "SpanExportResult":
+        """Take a batch of finished spans; never raises."""
+
+    def shutdown(self) -> None:
+        """Stop; later batches are refused."""
+
+    def force_flush(self, timeout_millis: int = ...) -> bool:
+        """Finish what is buffered; true when it finished in time."""
 
 
 def _result(*, ok: bool) -> "SpanExportResult":
@@ -211,11 +226,12 @@ class RedactingExporter:
     never pass.
 
     Args:
-        inner: The exporter that writes what passes.
+        inner: The exporter that writes or sends what passes: the JSON-lines files, the
+            Langfuse exporter, or any exporter of the SDK's.
         secrets: The configured secret values, masked wherever they appear.
     """
 
-    def __init__(self, inner: "SpanExporter | JsonlSpanExporter", secrets: Collection[str] = ()):
+    def __init__(self, inner: "SpanSink | SpanExporter", secrets: Collection[str] = ()):
         self.inner = inner
         self.secrets = tuple(secrets)
 

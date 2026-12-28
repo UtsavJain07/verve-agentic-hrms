@@ -3,10 +3,13 @@
 Tracing writes to a temporary folder through Verve's own provider. A collector added to that
 provider also sees every span before the redacting exporter does, so the tests can tell that no
 library added spans of its own and that the allow-list at the call already kept every attribute
-clean (the exporter had nothing to drop).
+clean (the exporter had nothing to drop). A run's trace id is its run id, and an MCP request's
+its call id, refused requests included.
 """
 
 import json
+import secrets
+import uuid
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
@@ -24,7 +27,7 @@ from testkit.analytics import analytics_deps_on
 from testkit.copilot import J7_MESSAGE
 from testkit.copilot_runs import ask, copilot_on, events_of, status_of
 from testkit.databases import Database
-from testkit.mcp import READ_WRITE, approve, client, complete, create_token
+from testkit.mcp import READ_WRITE, approve, client, complete, create_token, post
 from testkit.rls import persona_principals
 from verve.ai.analytics.answer import answer_question
 from verve.ai.analytics.models import AnalyticsQueryChannel
@@ -82,6 +85,7 @@ def traced(tmp_path: Path) -> Iterator[tuple[Tracing, Collector]]:
 
 def written(tracing: Tracing) -> list[dict[str, Any]]:
     tracing.shutdown()
+    assert tracing.directory is not None
     return [
         json.loads(line)
         for path in span_files(tracing.directory)
@@ -131,6 +135,7 @@ async def test_a_vera_run_traces_its_nodes_and_model_calls_under_the_run(
         by_name.setdefault(span["name"], []).append(span)
     [run] = by_name["copilot.run"]
     assert run["parent_span_id"] is None
+    assert run["trace_id"] == run_id.hex
     assert run["attributes"]["verve.run_id"] == str(run_id)
     assert run["attributes"]["verve.status"] == status_of(company, run_id).value
     assert "verve.thread_id" in run["attributes"]
@@ -179,7 +184,9 @@ async def test_an_mcp_write_traces_each_request_and_the_tool_under_the_proposal(
     assert proposal["trace_id"] != answer["trace_id"]
     for request in (proposal, answer):
         assert request["attributes"]["verve.mcp.method"] == "tools/call"
-        assert "verve.mcp_call_id" in request["attributes"]
+        # The request's trace is its call id, which also keys its activity row.
+        call_id = uuid.UUID(request["attributes"]["verve.mcp_call_id"])
+        assert request["trace_id"] == call_id.hex
         assert isinstance(request["attributes"]["verve.latency_ms"], int)
     assert proposal["attributes"]["verve.status"] == "input_required"
     # The tool ran once, to propose the change, under the request that asked for it.
@@ -193,6 +200,25 @@ async def test_an_mcp_write_traces_each_request_and_the_tool_under_the_proposal(
     }
     assert {span["name"] for span in spans} == {"mcp.request", "tool.call"}
     assert_clean(spans, collector, {token, MCP_LEAVE["reason"]})
+
+
+async def test_a_refused_mcp_request_still_opens_a_trace_of_its_own(
+    api: httpx.AsyncClient, traced: tuple[Tracing, Collector]
+) -> None:
+    tracing, collector = traced
+
+    # A token of the right shape that was never issued.
+    refused = await post(api, "vrv" + "_pat_" + secrets.token_urlsafe(32), "tools/list")
+
+    assert refused.status_code == 401
+    [request] = written(tracing)
+    assert request["name"] == "mcp.request"
+    assert request["parent_span_id"] is None
+    assert request["attributes"]["verve.status"] == "unauthenticated"
+    # No activity row, so no call id is recorded; the trace still has a minted UUIDv7 id.
+    assert "verve.mcp_call_id" not in request["attributes"]
+    assert uuid.UUID(hex=request["trace_id"]).version == 7
+    assert_clean([request], collector, set())
 
 
 async def test_a_policy_search_traces_its_retrieval_and_the_models_it_asked(

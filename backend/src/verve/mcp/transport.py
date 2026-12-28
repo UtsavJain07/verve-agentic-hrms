@@ -25,10 +25,10 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from verve.ai.tracing import span
+from verve.ai.tracing import forget_root, root_span
 from verve.core import context as request_context
 from verve.core.config import McpSettings
-from verve.core.errors import RateLimited
+from verve.core.errors import AI_BUSY_RETRY_AFTER_SECONDS, AiBusy, RateLimited
 from verve.core.ratelimit import UNKNOWN_IP, Limit
 from verve.mcp import resources
 from verve.mcp.activity import McpCallRecord, record_call, safe_target
@@ -88,6 +88,7 @@ META_MESSAGE: Final = (
 VERSION_MESSAGE: Final = "Unsupported protocol version"
 HEADER_MESSAGE: Final = "The {header} header does not match the request body."
 RATE_MESSAGE: Final = "Rate limited: retry after {seconds} seconds"
+AI_BUSY_MESSAGE: Final = "The assistant is busy: retry after {seconds} seconds"
 INTERNAL_MESSAGE: Final = "Internal error"
 # The rate limits: per token, per token and day, per person, and per address that fails.
 TOKEN_LIMIT: Final = 60
@@ -157,15 +158,27 @@ async def handle(request: Request) -> Response:
         started=time.perf_counter(),
         at=request.app.state.clock.now(),
     )
-    with span("mcp.request", **{"verve.request_id": request_id}) as handle_span:
-        response = await _answer(request, settings, exchange)
+    # Minted before the span, so every request, refused ones included, has its own trace; the
+    # id becomes the activity row's once the token is verified.
+    call_id: uuid.UUID = request.app.state.ids.new()
+    with root_span(
+        "mcp.request", trace_id=call_id, **{"verve.request_id": request_id}
+    ) as handle_span:
+        response = await _answer(request, settings, exchange, call_id)
+        if exchange.call_id is None:
+            # Refused before its token held: the trace stays in the files, out of Langfuse.
+            forget_root(call_id)
         if exchange.verified is not None and not exchange.notification:
             await _record(request, exchange)
         _log(exchange, response.status_code)
         handle_span.set(
             **{
                 "verve.mcp.method": exchange.method.value,
-                "verve.mcp.protocol": exchange.protocol,
+                "verve.mcp.protocol": (
+                    exchange.protocol
+                    if exchange.protocol in SUPPORTED_VERSIONS
+                    else UNKNOWN_PROTOCOL
+                ),
                 "verve.status": str(exchange.status),
                 "verve.latency_ms": exchange.latency_ms,
             }
@@ -190,10 +203,12 @@ def request_id_of(body: bytes) -> RequestId | None:
     return _id_of(message)
 
 
-async def _answer(request: Request, settings: McpSettings, exchange: _Exchange) -> Response:
+async def _answer(  # noqa: PLR0911 - one return per way a request can end
+    request: Request, settings: McpSettings, exchange: _Exchange, call_id: uuid.UUID
+) -> Response:
     """Run the checks in order, then the method; every refusal is a JSON-RPC error."""
     try:
-        deps, admitted, message = await _admit(request, settings, exchange)
+        deps, admitted, message = await _admit(request, settings, exchange, call_id)
     except McpError as refused:
         return error_response(refused, None)
     except Exception:
@@ -208,6 +223,11 @@ async def _answer(request: Request, settings: McpSettings, exchange: _Exchange) 
         request_id = rpc.id
         call = _verified_request(request, rpc, exchange, admitted)
         return await _dispatch(deps, rpc, call, exchange)
+    except AiBusy:
+        # Every place for a model-backed request is taken: the client retries, as after a limit.
+        exchange.status = McpCallStatus.RATE_LIMITED
+        exchange.error_code = str(RATE_LIMITED)
+        return error_response(_ai_busy(), request_id)
     except McpError as error:
         denied = isinstance(error, UnknownTool)
         exchange.status = McpCallStatus.DENIED if denied else McpCallStatus.ERROR
@@ -227,9 +247,11 @@ def _internal_error(exchange: _Exchange, request_id: RequestId | None) -> JSONRe
 
 
 async def _admit(
-    request: Request, settings: McpSettings, exchange: _Exchange
+    request: Request, settings: McpSettings, exchange: _Exchange, call_id: uuid.UUID
 ) -> tuple[McpDeps, _Admitted, Any]:
     """Check the address, the body's size, the token and the limits; return the body as JSON.
+
+    `call_id`, the request's trace id, becomes its activity row's id once the token is verified.
 
     Raises:
         McpError: 421 or 403 for the address, 413 for the body, 401 for the token, 429 past a
@@ -259,7 +281,7 @@ async def _admit(
         exchange.status = UNAUTHENTICATED
         raise await _unauthenticated(state, settings, exchange)
     deps = deps_from_state(state)
-    admitted = _Admitted(verified=verified, call_id=deps.ids.new())
+    admitted = _Admitted(verified=verified, call_id=call_id)
     exchange.verified = verified
     exchange.call_id = admitted.call_id
     try:
@@ -308,6 +330,17 @@ async def _count(deps: McpDeps, verified: VerifiedToken) -> None:
         Limit("mcp:token", str(verified.token_id), TOKEN_LIMIT, MINUTE),
         Limit("mcp:token:day", str(verified.token_id), TOKEN_DAY_LIMIT, DAY),
         Limit("mcp:user", str(verified.user_id), USER_LIMIT, MINUTE),
+    )
+
+
+def _ai_busy() -> McpError:
+    """The answer while the AI bulkhead is full: 503, retry after a few seconds."""
+    return McpError(
+        RATE_LIMITED,
+        AI_BUSY_MESSAGE.format(seconds=AI_BUSY_RETRY_AFTER_SECONDS),
+        status=HTTPStatus.SERVICE_UNAVAILABLE,
+        data=RateLimitedData(retry_after=AI_BUSY_RETRY_AFTER_SECONDS).wire(),
+        headers={"Retry-After": str(AI_BUSY_RETRY_AFTER_SECONDS)},
     )
 
 

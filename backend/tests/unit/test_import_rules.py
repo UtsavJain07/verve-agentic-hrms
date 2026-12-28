@@ -6,10 +6,17 @@ test never thought of. LangGraph is used for its graph, its types and its checkp
 its prebuilt agents, and LangChain only for its base types, never a chat model or a tracer.
 
 Inside the application, the model gateway (`verve.ai.llm`) sits below everything that calls a
-model: it imports the core, the text helpers, the tracing API and three leaf modules its fake
-provider reads, and loading a leaf never loads the gateway back. Tracing (`verve.ai.tracing`)
-imports only the core and OpenTelemetry, whose SDK no module imports when it is loaded. The MCP
-server (`verve.mcp`) is imported only by the application, the memory probe and the jobs.
+model: it imports the core, the text helpers, the tracing API, the metrics package and three leaf
+modules its fake provider reads, and loading a leaf never loads the gateway back. Tracing
+(`verve.ai.tracing`) imports only the core and OpenTelemetry, whose SDK no module imports when it
+is loaded, and `httpx` only from its exporter and only when export is on. The MCP server
+(`verve.mcp`) is imported only by the application, the memory probe and the jobs.
+
+The metrics package (`verve.metrics`) imports only the core, and its submodules load only while
+metrics are on: no file outside the package imports one when it is loaded. The quality pages
+(`verve.ai.quality`) import the core, the recruiting module and the guardrails, and only the
+application and the report loader import them. The planted regressions (`verve.core.planted`)
+import the settings alone.
 """
 
 import ast
@@ -37,7 +44,6 @@ ALLOWED_PACKAGES: Final = frozenset(
         "langgraph",
         # The tracing API, and its SDK, which `verve.ai.tracing` imports only when tracing is on.
         "opentelemetry",
-        "orjson",
         "pgvector",
         "procrastinate",
         "psycopg",
@@ -72,13 +78,27 @@ LEAVES: Final = (
 )
 TEXT_HELPERS: Final = "verve.ai.text"
 TRACING: Final = "verve.ai.tracing"
-GATEWAY_MAY_IMPORT: Final = ("verve.core", TEXT_HELPERS, GATEWAY, TRACING, *LEAVES)
+METRICS: Final = "verve.metrics"
+GATEWAY_MAY_IMPORT: Final = ("verve.core", TEXT_HELPERS, GATEWAY, TRACING, METRICS, *LEAVES)
 MCP: Final = "verve.mcp"
 # The files outside the MCP server that may import it: the application mounts it, the memory
 # probe drives a session through it, and the jobs expire its actions and prune its log.
 MCP_IMPORTERS: Final = frozenset({"main.py", "ops/memory_probe.py", "jobs/schedules.py"})
 # What loading a module must never import: the tracing SDK, loaded only when tracing is on.
 LAZY_ONLY: Final = ("opentelemetry.sdk",)
+# The one tracing file that may import `httpx`, and only when export is on.
+TRACING_HTTP_FILE: Final = "ai/tracing/otlp.py"
+QUALITY: Final = "verve.ai.quality"
+QUALITY_MAY_IMPORT: Final = (
+    "verve.core",
+    "verve.modules.recruiting",
+    "verve.ai.guardrails",
+    QUALITY,
+)
+# The files outside the quality pages that may import them: the application mounts their routes
+# and the report loader validates reports against their schema.
+QUALITY_IMPORTERS: Final = frozenset({"main.py", "ops/evals.py"})
+PLANTED: Final = "verve.core.planted"
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,8 +146,12 @@ def type_checking(test: ast.expr) -> bool:
     )
 
 
-def eager_imports(path: Path) -> Iterator[Imported]:
-    """The modules `path` imports when it is loaded: not inside a function, nor for type checks."""
+def eager_imports(path: Path, *, names: bool = False) -> Iterator[Imported]:
+    """The modules `path` imports when it is loaded: not inside a function, nor for type checks.
+
+    With `names`, `from package import name` also reads as `package.name`, so a submodule taken
+    from its package is found.
+    """
 
     def visit(nodes: Iterator[ast.AST]) -> Iterator[Imported]:
         for node in nodes:
@@ -140,6 +164,9 @@ def eager_imports(path: Path) -> Iterator[Imported]:
                 yield from (Imported(path, node.lineno, alias.name) for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 yield Imported(path, node.lineno, node.module)
+                if names:
+                    for alias in node.names:
+                        yield Imported(path, node.lineno, f"{node.module}.{alias.name}")
             yield from visit(ast.iter_child_nodes(node))
 
     tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
@@ -294,7 +321,9 @@ def test_tracing_imports_only_the_core_and_opentelemetry() -> None:
     tracing_files = sorted((SOURCE / "ai" / "tracing").rglob("*.py"))
     assert tracing_files
     imported = {module for path in tracing_files for module in verve_modules(path)}
-    outside = [m for m in imported if m != "verve" and not within(m, ("verve.core", TRACING))]
+    # The metrics package itself (not its modules): the exporter counts its spans through it.
+    allowed = {"verve", METRICS}
+    outside = [m for m in imported if m not in allowed and not within(m, ("verve.core", TRACING))]
     packages = {
         found.module.split(".")[0]
         for path in tracing_files
@@ -303,14 +332,102 @@ def test_tracing_imports_only_the_core_and_opentelemetry() -> None:
     }
 
     assert sorted(outside) == []
-    assert packages <= {"opentelemetry"}
+    assert packages <= {"opentelemetry", "httpx", "structlog"}
     assert sorted(m for m in loaded_by(TRACING) if within(m, (GATEWAY, "verve.modules", MCP))) == []
 
 
-def test_no_module_imports_the_tracing_sdk_when_it_is_loaded() -> None:
+def test_tracing_imports_httpx_only_from_its_exporter_and_only_when_export_is_on() -> None:
+    tracing_files = sorted((SOURCE / "ai" / "tracing").rglob("*.py"))
+    anywhere = [
+        str(found)
+        for path in tracing_files
+        if path.relative_to(SOURCE).as_posix() != TRACING_HTTP_FILE
+        for found in imports_of(path)
+        if within(found.module, ("httpx",))
+    ]
+    eager = [
+        str(found)
+        for path in tracing_files
+        for found in eager_imports(path)
+        if within(found.module, ("httpx",))
+    ]
+
+    assert anywhere == []
+    assert eager == []
+
+
+def test_metrics_imports_only_the_core_and_opentelemetry() -> None:
+    metrics_files = sorted((SOURCE / "metrics").rglob("*.py"))
+    assert SOURCE / "metrics" / "__init__.py" in metrics_files
+    imported = {module for path in metrics_files for module in verve_modules(path)}
+    outside = [m for m in imported if m != "verve" and not within(m, ("verve.core", METRICS))]
+    packages = {
+        found.module.split(".")[0]
+        for path in metrics_files
+        for found in imports_of(path)
+        if third_party(found)
+    }
+
+    assert sorted(outside) == []
+    assert packages <= {"opentelemetry", "fastapi", "starlette", "structlog"}
+
+
+def test_no_file_outside_the_metrics_package_loads_one_of_its_modules_when_it_is_loaded() -> None:
+    # `from verve.metrics import worker` names a submodule through its package.
     eager = [
         str(found)
         for path in sorted(SOURCE.rglob("*.py"))
+        if not path.is_relative_to(SOURCE / "metrics")
+        for found in eager_imports(path, names=True)
+        if within(found.module, (METRICS,))
+        and found.module != METRICS
+        and module_file(found.module) is not None
+    ]
+
+    assert eager == []
+
+
+def test_the_metrics_package_loads_no_module_of_its_own() -> None:
+    package = SOURCE / "metrics" / "__init__.py"
+    eager = {found.module for found in eager_imports(package, names=True)}
+
+    assert sorted(m for m in eager if within(m, (METRICS,)) and module_file(m)) == []
+
+
+def test_the_quality_pages_import_only_the_core_recruiting_and_the_guardrails() -> None:
+    quality_files = sorted((SOURCE / "ai" / "quality").rglob("*.py"))
+    assert quality_files
+    imported = {module for path in quality_files for module in verve_modules(path)}
+
+    assert sorted(m for m in imported if m != "verve" and not within(m, QUALITY_MAY_IMPORT)) == []
+
+
+def test_only_the_application_and_the_report_loader_import_the_quality_pages() -> None:
+    importers = {
+        path.relative_to(SOURCE).as_posix()
+        for path in sorted(SOURCE.rglob("*.py"))
+        if not path.is_relative_to(SOURCE / "ai" / "quality")
+        and any(within(module, (QUALITY,)) for module in verve_modules(path))
+    }
+
+    assert "main.py" in importers
+    assert sorted(importers - QUALITY_IMPORTERS) == []
+
+
+def test_the_planted_regressions_import_the_settings_alone() -> None:
+    path = module_file(PLANTED)
+    assert path is not None
+
+    assert verve_modules(path) == {"verve.core.config"}
+
+
+def test_no_module_imports_the_tracing_sdk_when_it_is_loaded() -> None:
+    # The metrics package's own modules build on the SDK's reader and provider; they load only
+    # while metrics are on, which the metrics tests below prove.
+    eager = [
+        str(found)
+        for path in sorted(SOURCE.rglob("*.py"))
+        if not (path.is_relative_to(SOURCE / "metrics") and path.name != "__init__.py")
         for found in eager_imports(path)
         if within(found.module, LAZY_ONLY)
     ]
@@ -337,3 +454,4 @@ def test_the_eager_import_check_skips_functions_and_type_checks(tmp_path: Path) 
         "opentelemetry.sdk.trace.export",
         "typing",
     ]
+    assert "typing.TYPE_CHECKING" in {found.module for found in eager_imports(sample, names=True)}

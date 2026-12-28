@@ -2,25 +2,36 @@
 
 Code marks a piece of work with `with span("tool.call", **{"verve.tool": name}) as handle:` and
 adds what it learns on the way with `handle.set(...)` or `handle.error(...)`. Spans go to JSON-lines
-files under `TRACE_DIR`, through Verve's own tracer provider, which is never installed as
-OpenTelemetry's global one, so no library adds spans of its own. Attributes come only from an
-allow-list (`redact.ALLOWED_ATTRIBUTES`) and pass a redaction pass before they are written.
-Without `TRACE_DIR` tracing is off: `span` does nothing and the OpenTelemetry SDK is never
-imported.
+files under `TRACE_DIR`, to Langfuse when its four settings are set, or to both, through Verve's
+own tracer provider, which is never installed as OpenTelemetry's global one, so no library adds
+spans of its own. Attributes come only from an allow-list (`redact.ALLOWED_ATTRIBUTES`) and pass
+a redaction pass before they leave. Without either destination tracing is off: `span` does
+nothing and the OpenTelemetry SDK is never imported.
 
 `span` makes its span the current one, so spans opened inside the block are its children.
 `leaf_span` opens a span that is never current, for work that may pause inside the block: its
 parent is whatever span was current when it opened, and the context of whoever resumes the work
 is left alone. `record_span` records work that has already finished (a model call, from its
-ledger row), ending now. None of them changes what the work does: a span only reads values.
+ledger row), ending now. `root_span` opens the span that starts a trace of its own (a run, an MCP
+request), whose trace id the caller gives: the run's or the call's id, so the Inspector can link
+a run to its trace from the run alone (`trace_link`). None of them changes what the work does: a
+span only reads values.
 """
 
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final, Literal
 
-from verve.ai.tracing.provider import Tracing, TracingService, active_tracer, configure_tracing
+from verve.ai.tracing.ids import ROOT_TRACES, opening_root
+from verve.ai.tracing.provider import (
+    Tracing,
+    TracingService,
+    active_tracer,
+    configure_tracing,
+    trace_link,
+)
 from verve.ai.tracing.redact import SpanValue, allowed_attributes
 
 if TYPE_CHECKING:
@@ -148,6 +159,63 @@ def leaf_span(name: SpanName, **attributes: SpanValue) -> Iterator[SpanHandle]:
         live.end()
 
 
+@contextmanager
+def root_span(
+    name: SpanName, *, trace_id: uuid.UUID, **attributes: SpanValue
+) -> Iterator[SpanHandle]:
+    """Open the span that starts a trace of its own, around the work of a `with` block.
+
+    The span has no parent, whatever span is current, and its trace id is `trace_id`'s 128-bit
+    integer; spans opened inside the block are its children, as with `span`. A run resumed later
+    opens another root span with the same id, so all its segments are one trace.
+
+    Args:
+        name: What kind of work the block does.
+        trace_id: The trace's id: the run's or the MCP call's id.
+        attributes: The span's first attributes.
+
+    Yields:
+        The span's handle.
+    """
+    tracer = active_tracer()
+    if tracer is None:
+        yield _NO_SPAN
+        return
+    from opentelemetry import context, trace  # noqa: PLC0415 - loaded with tracing
+
+    with opening_root(trace_id):
+        # An empty context: no parent, so the provider's id generator names the trace.
+        live = tracer.start_span(
+            name,
+            context=context.Context(),
+            attributes=allowed_attributes(attributes),
+            record_exception=False,
+            set_status_on_exception=False,
+        )
+    # The status is set by the handle, from the error's class: never from its message.
+    with trace.use_span(
+        live, end_on_exit=True, record_exception=False, set_status_on_exception=False
+    ):
+        handle = _LiveSpan(live)
+        try:
+            yield handle
+        except Exception as error:
+            handle.error(type(error).__name__)
+            raise
+
+
+def forget_root(trace_id: uuid.UUID) -> None:
+    """Keep a trace out of the Langfuse export, its root span included; its files keep it.
+
+    An MCP request refused before its token held opens a root span like any other; forgotten,
+    it costs nothing of the daily cap and pushes no live run out of the remembered roots.
+
+    Args:
+        trace_id: The id the root span was opened with.
+    """
+    ROOT_TRACES.discard(trace_id.int)
+
+
 def record_span(
     name: SpanName, *, duration_ms: int, error_class: str | None = None, **attributes: SpanValue
 ) -> None:
@@ -185,7 +253,10 @@ __all__ = [
     "Tracing",
     "TracingService",
     "configure_tracing",
+    "forget_root",
     "leaf_span",
     "record_span",
+    "root_span",
     "span",
+    "trace_link",
 ]
