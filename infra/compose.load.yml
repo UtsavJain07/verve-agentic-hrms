@@ -1,0 +1,28 @@
+# The load tests' overlay (`make load`): the API and the worker with telemetry off, as in
+# production (no Langfuse export, no metrics, no JSON-lines traces), and k6 on the stack's own
+# network. k6 runs only from this pinned image, locally; `make load` starts it with `run --rm`.
+x-telemetry-off: &telemetry-off
+  LANGFUSE_PUBLIC_KEY: ""
+  LANGFUSE_SECRET_KEY: ""
+  LANGFUSE_BASE_URL: ""
+  LANGFUSE_PROJECT_ID: ""
+  METRICS_ENABLED: "false"
+  TRACE_DIR: ""
+
+services:
+  api:
+    environment:
+      <<: *telemetry-off
+      # The MCP scenario calls /mcp from k6's container, so the API answers for `api:8000` too.
+      MCP_ENABLED: "true"
+      MCP_ALLOWED_HOSTS: localhost:8000,127.0.0.1:8000,api:8000
+  worker:
+    environment: *telemetry-off
+  k6:
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    profiles: ["load"]
+    environment:
+      BASE_URL: http://api:8000
+    volumes:
+      - ../load/k6:/scripts:ro
+      - ../load/results:/out
