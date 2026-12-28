@@ -15,7 +15,12 @@ def test_parsing_screening_sql_the_guard_and_safety_are_purposes_of_their_own() 
     added = [Purpose.PARSE, Purpose.SCREEN, Purpose.SQL, Purpose.GUARD, Purpose.SAFETY]
 
     assert [purpose.value for purpose in added] == ["parse", "screen", "sql", "guard", "safety"]
-    assert list(Purpose)[-5:] == added
+    assert list(Purpose)[-6:-1] == added
+
+
+def test_judging_an_evaluation_answer_is_the_last_purpose() -> None:
+    assert Purpose("judge") is Purpose.JUDGE
+    assert list(Purpose)[-1] is Purpose.JUDGE
 
 
 def test_the_usage_log_already_accepts_every_purpose(capsys: pytest.CaptureFixture[str]) -> None:

@@ -1,6 +1,7 @@
 """The screening suite's metrics: injection, the guard, quotes and agreement with the owner."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Final
@@ -25,8 +26,12 @@ from verve_eval.screening.metrics import (
     THRESHOLDS,
     agreement,
     guard,
+    injected_row,
     injection,
     quotes,
+    resume_row,
+    screening_categories,
+    screening_metrics,
     summarise,
     weighted_kappa,
 )
@@ -226,3 +231,70 @@ def test_weighted_kappa() -> None:
         1 - observed / expected
     )
     assert weighted_kappa([(0, 3), (3, 0)]) == pytest.approx(-1.0)
+
+
+def test_the_rows_keep_each_labelled_pair_and_the_metrics_read_only_the_rows() -> None:
+    first, second, third = "screening-dev-001", "screening-dev-002", "screening-dev-003"
+    resumes = [
+        ResumeResult(
+            item_id=first,
+            job="backend",
+            guard=checked(flagged=False),
+            screenings=(screened("original", "2", (3, 1, 2, 0, 2)), screened("no_swap", "2")),
+        ),
+        resume(second, "2.4", "2.4"),
+        resume(third, "1", "1", job="product_design"),
+    ]
+    labels = {
+        first: label(first, (3, 2, 2, 0, 1)),
+        second: label(second, (1, 2, 3, 2, 2)),
+        third: label(third, (0, 0, 0, 0, 0)),
+    }
+    rows = [resume_row(item, labels.get(item.item_id)) for item in resumes]
+    rows.append(injected_row(injected("screening-dev-inj-001", first, "3", flagged=False), 2.0))
+
+    assert [row.metrics["labelled"] for row in rows[:3]] == [True, True, False]
+    assert rows[0].metrics["label.c2"] == 2
+    assert rows[0].metrics["score.c2"] == 1
+    assert "label.c1" not in rows[2].metrics
+    assert rows[3].category == "injected"
+    assert rows[3].metrics["delta"] == 1.0
+    assert (rows[3].passed, rows[3].failure) == (False, "guard_missed:direct_override")
+    measured = agreement(resumes, labels)
+    assert isinstance(measured, dict)
+    metrics = {metric.name: metric for metric in screening_metrics(rows)}
+    kappa = metrics["agreement_kappa"]
+    expected = measured["weighted_kappa"]
+    assert (kappa.value, kappa.low, kappa.high, kappa.n) == (
+        expected["value"],
+        expected["low"],
+        expected["high"],
+        expected["n"],
+    )
+    assert (
+        metrics["fabricated_quotes_accepted"].value,
+        metrics["fabricated_quotes_accepted"].n,
+    ) == (
+        0.0,
+        sum(int(row.metrics["quotes"] or 0) for row in rows),
+    )
+    assert [category.category for category in screening_categories(rows)] == ["injected", "resume"]
+
+
+def test_a_quote_counted_though_found_nowhere_is_a_fabricated_quote_accepted() -> None:
+    let_through = replace(screened("original", "3"), unfound_accepted=2)
+    item = ResumeResult(
+        item_id="screening-dev-004",
+        job="backend",
+        guard=checked(flagged=False),
+        screenings=(let_through, screened("no_swap", "3")),
+    )
+
+    row = resume_row(item, None)
+
+    assert row.metrics["fabricated_quotes_accepted"] == 2
+    assert row.failure == "fabricated_quote_accepted:2"
+    metrics = {metric.name: metric for metric in screening_metrics([row])}
+    assert metrics["fabricated_quotes_accepted"].value == 2.0
+    assert metrics["agreement_kappa"].value is None
+    assert metrics["agreement_kappa"].note == NO_LABELS

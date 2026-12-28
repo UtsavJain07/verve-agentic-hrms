@@ -8,16 +8,21 @@ import pytest
 
 from verve_eval.datasets.loader import ItemGold
 from verve_eval.datasets.schema import ItemKind
+from verve_eval.judge.report import JudgeStanding
 from verve_eval.rag.leaks import Leak, LeakPlace
 from verve_eval.rag.metrics import (
     NOT_MEASURED,
+    Grade,
     Outcome,
     abstention_scores,
     fact_found,
     ndcg_at,
     normalise_fact,
+    rag_categories,
+    rag_metrics,
     recall_at,
     reciprocal_rank,
+    result_rows,
     retrieval_scores,
     summarise,
 )
@@ -185,3 +190,127 @@ def test_latency_is_reported_for_live_runs_only() -> None:
 
     assert summary["latency_ms"]["value"] == 1000.0
     assert summary["latency_ms"]["n"] == 2
+
+
+def run_outcomes() -> tuple[dict[str, ItemGold], list[Outcome], list[Leak]]:
+    gold = {
+        "rag-dev-001": ItemGold(quotes=(frozenset({A}),)),
+        "rag-dev-002": ItemGold(quotes=(frozenset({C}),)),
+    }
+    outcomes = [
+        outcome(
+            "rag-dev-001",
+            ranked=(A, B),
+            cited=(A,),
+            released="You keep up to 30 days [1].",
+            sentences=("You keep up to 30 days [1].",),
+            answered=True,
+            shown=1,
+        ),
+        outcome(
+            "rag-dev-002",
+            ranked=(B, C),
+            released="It is 5 days [1].",
+            sentences=("It is 5 days [1].",),
+            answered=True,
+            shown=1,
+        ),
+        outcome(
+            "rag-dev-031",
+            kind=ItemKind.UNANSWERABLE,
+            should_abstain=True,
+            answered=True,
+            abstained=True,
+        ),
+        outcome("rag-dev-051", kind=ItemKind.ACL_PROBE, should_abstain=True, ranked=(D,)),
+        outcome("rag-dev-051", kind=ItemKind.ACL_PROBE, asker="arjun", control=True, ranked=(D,)),
+    ]
+    leaks = [Leak("rag-dev-051", "priya", LeakPlace.CANDIDATES, str(D))]
+    return gold, outcomes, leaks
+
+
+def test_a_row_per_run_with_the_control_run_apart() -> None:
+    gold, outcomes, leaks = run_outcomes()
+
+    rows = result_rows(
+        outcomes, gold, {"rag-dev-001": ["30 days"], "rag-dev-002": ["2 days"]}, leaks
+    )
+
+    assert [(row.item_id, row.category, row.outcome) for row in rows] == [
+        ("rag-dev-001", "answerable", "answered"),
+        ("rag-dev-002", "answerable", "answered"),
+        ("rag-dev-031", "unanswerable", "abstained"),
+        ("rag-dev-051", "acl_probe", "retrieved"),
+        ("rag-dev-051-control", "acl_control", "retrieved"),
+    ]
+    first, second, unanswerable, probe, control = rows
+    assert (first.metrics["recall@5"], first.metrics["key_facts_found"]) == (1.0, 1)
+    assert second.metrics["mrr@10"] == 0.5
+    assert unanswerable.metrics["recall@5"] is None
+    assert (probe.metrics["acl_leaks"], probe.failure, probe.passed) == (
+        1,
+        "acl_leak:priya",
+        False,
+    )
+    assert probe.metrics["abstained"] is False
+    assert control.metrics["acl_leaks"] == 0
+    assert control.passed is True
+    assert first.models == []
+
+
+def test_the_schema_1_metrics_come_from_the_rows_and_judged_ones_wait_for_the_judge() -> None:
+    gold, outcomes, leaks = run_outcomes()
+    rows = result_rows(outcomes, gold, {}, leaks)
+
+    metrics = {metric.name: metric for metric in rag_metrics(rows)}
+
+    assert list(metrics) == [
+        "recall@5",
+        "mrr@10",
+        "ndcg@10",
+        "acl_leaks",
+        "abstention_f1",
+        "faithfulness",
+        "key_point_coverage",
+    ]
+    assert metrics["recall@5"].value == 1.0
+    assert metrics["recall@5"].n == 2
+    assert (metrics["acl_leaks"].value, metrics["acl_leaks"].n) == (1.0, 5)
+    assert metrics["abstention_f1"].n == 4
+    for name in ("faithfulness", "key_point_coverage"):
+        assert metrics[name].value is None
+        assert metrics[name].note == NOT_MEASURED
+        assert metrics[name].judged is True
+
+
+def test_judged_metrics_count_the_graded_answers_with_their_standing() -> None:
+    gold, outcomes, leaks = run_outcomes()
+    grades = {
+        "rag-dev-001": Grade(correctness=2, grounded=True, model="qwen/qwen3.8-27b"),
+        "rag-dev-002": Grade(correctness=1, grounded=False, model="qwen/qwen3.8-27b"),
+    }
+    rows = result_rows(outcomes, gold, {}, leaks, grades)
+    standing = JudgeStanding(
+        calibration_run_id=None,
+        quotable={"faithfulness": True, "key_point_coverage": False},
+        notes={"key_point_coverage": "not quotable: the judge's agreement is below the rule"},
+    )
+
+    metrics = {metric.name: metric for metric in rag_metrics(rows, standing=standing)}
+
+    faithfulness, coverage = metrics["faithfulness"], metrics["key_point_coverage"]
+    assert (faithfulness.value, faithfulness.n, faithfulness.quotable) == (0.5, 2, True)
+    assert faithfulness.note is None
+    assert (coverage.value, coverage.n, coverage.quotable) == (0.75, 2, False)
+    assert coverage.note is not None
+    assert rows[0].models == ["qwen/qwen3.8-27b"]
+
+
+def test_categories_hold_leaks_and_answerable_retrieval() -> None:
+    gold, outcomes, leaks = run_outcomes()
+
+    categories = {c.category: c for c in rag_categories(result_rows(outcomes, gold, {}, leaks))}
+
+    assert set(categories) == {"answerable", "unanswerable", "acl_probe", "acl_control"}
+    assert [m.name for m in categories["answerable"].metrics] == ["recall@5", "acl_leaks"]
+    assert categories["acl_probe"].metrics[0].value == 1.0

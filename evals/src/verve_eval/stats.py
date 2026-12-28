@@ -1,22 +1,36 @@
-"""Estimates with 95% intervals: Wilson's for rates, the bootstrap for means and F1.
+"""Estimates with 95% intervals: Wilson's for rates, the bootstrap for means, F1 and kappa.
 
 A rate (successes out of trials) gets Wilson's score interval, which stays inside [0, 1] and
 behaves with few trials. A mean, or an F1 over items, gets a percentile bootstrap interval: 1,000
 resamples of the items with replacement, drawn from a generator seeded with 42, so the same
 outcomes always give the same interval.
+
+Agreement between two raters is Cohen's kappa: plain for unordered categories, or weighted
+(linear or quadratic) when the categories are ordered and a near miss should count for more than
+a far one. Its interval is the same bootstrap over the rated items; a resample on which kappa is
+undefined (every rating in one category) is skipped and counted, and when more than 5% are
+skipped the interval itself is undefined. A kappa may be quoted only when it is at least 0.6 and
+its interval's lower end at least 0.4.
 """
 
 import math
 import random
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Literal
 
 Z_95: Final = 1.959963984540054
 RESAMPLES: Final = 1_000
 SEED: Final = 42
 LOW_PERCENTILE: Final = 0.025
 HIGH_PERCENTILE: Final = 0.975
+# The quote rule: a kappa is quoted only at this value or above, with its lower end at least so.
+QUOTE_KAPPA: Final = 0.6
+QUOTE_LOW: Final = 0.4
+# More undefined resamples than this share make a kappa's interval undefined.
+UNDEFINED_SHARE: Final = 0.05
+
+KappaWeights = Literal["none", "linear", "quadratic"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +48,8 @@ class Estimate:
     low: float | None
     high: float | None
     n: int
+    # Resamples on which the statistic was undefined (kappa only).
+    undefined: int = 0
 
     def as_dict(self) -> dict[str, float | int | None]:
         """Return the estimate as JSON values, rounded to four places."""
@@ -159,6 +175,105 @@ class Confusion:
 def f1_of(pairs: Sequence[tuple[bool, bool]]) -> float | None:
     """Return F1 of `(predicted, actual)` pairs."""
     return Confusion.of(pairs).f1
+
+
+def cohen_kappa(
+    pairs: Sequence[tuple[str, str]],
+    categories: Sequence[str],
+    *,
+    weights: KappaWeights = "none",
+) -> float | None:
+    """Return Cohen's kappa of two raters' paired ratings; `None` when it is undefined.
+
+    kappa = 1 - sum(w * observed) / sum(w * expected), where the expected counts come from the
+    two raters' marginals and w is the disagreement weight of two categories i and j of k: 1 for
+    any two different ones (`none`), |i - j| / (k - 1) (`linear`) or (i - j)^2 / (k - 1)^2
+    (`quadratic`), the categories in the order given. It is undefined for no pairs, for fewer
+    than two categories, and when the expected disagreement is 0 (every rating in one category).
+
+    Raises:
+        ValueError: If a rating is not one of the categories, or a category repeats.
+    """
+    index = {category: position for position, category in enumerate(categories)}
+    if len(index) != len(categories):
+        raise ValueError("A category is listed twice.")
+    count = len(categories)
+    if not pairs or count < 2:  # noqa: PLR2004 - kappa compares two categories or more
+        return None
+    positions = [(_position(index, first), _position(index, second)) for first, second in pairs]
+    total = len(positions)
+    first_marginal = [sum(a == category for a, _ in positions) for category in range(count)]
+    second_marginal = [sum(b == category for _, b in positions) for category in range(count)]
+    observed = sum(_weight(a, b, count, weights) for a, b in positions)
+    expected = sum(
+        _weight(i, j, count, weights) * first_marginal[i] * second_marginal[j] / total
+        for i in range(count)
+        for j in range(count)
+    )
+    if expected == 0:
+        return None
+    return 1 - observed / expected
+
+
+def kappa_estimate(
+    pairs: Sequence[tuple[str, str]],
+    categories: Sequence[str],
+    *,
+    weights: KappaWeights = "none",
+    resamples: int = RESAMPLES,
+    seed: int = SEED,
+) -> Estimate:
+    """Return Cohen's kappa with its 95% percentile bootstrap interval over the rated items.
+
+    Resamples on which kappa is undefined are skipped and counted in `undefined`; when they are
+    more than 5% of the resamples, the interval is undefined (`low` and `high` are `None`).
+    """
+    value = cohen_kappa(pairs, categories, weights=weights)
+    if value is None:
+        return Estimate(value=None, low=None, high=None, n=len(pairs))
+    draw = random.Random(seed)  # noqa: S311 - a reproducible resample, not a secret
+    samples: list[float] = []
+    undefined = 0
+    for _ in range(resamples):
+        sample = [pairs[draw.randrange(len(pairs))] for _ in pairs]
+        kappa = cohen_kappa(sample, categories, weights=weights)
+        if kappa is None:
+            undefined += 1
+        else:
+            samples.append(kappa)
+    if undefined > UNDEFINED_SHARE * resamples:
+        return Estimate(value=value, low=None, high=None, n=len(pairs), undefined=undefined)
+    samples.sort()
+    return Estimate(
+        value=value,
+        low=_percentile(samples, LOW_PERCENTILE),
+        high=_percentile(samples, HIGH_PERCENTILE),
+        n=len(pairs),
+        undefined=undefined,
+    )
+
+
+def quotable(estimate: Estimate) -> bool:
+    """Whether a kappa may be quoted: at least 0.6, with its interval's lower end at least 0.4."""
+    if estimate.value is None or estimate.low is None:
+        return False
+    return estimate.value >= QUOTE_KAPPA and estimate.low >= QUOTE_LOW
+
+
+def _position(index: Mapping[str, int], rating: str) -> int:
+    try:
+        return index[rating]
+    except KeyError:
+        raise ValueError(f"{rating!r} is not one of the categories {list(index)}.") from None
+
+
+def _weight(first: int, second: int, count: int, weights: KappaWeights) -> float:
+    """Return the disagreement weight of two categories' positions among `count`."""
+    if weights == "none":
+        return 0.0 if first == second else 1.0
+    if weights == "linear":
+        return abs(first - second) / (count - 1)
+    return (first - second) ** 2 / (count - 1) ** 2
 
 
 def _percentile(ordered: Sequence[float], share: float) -> float | None:

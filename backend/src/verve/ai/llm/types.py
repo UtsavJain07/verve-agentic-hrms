@@ -44,6 +44,8 @@ class Purpose(StrEnum):
     GUARD = "guard"
     # The safety classifier's verdict on what a flagged message asks to disclose.
     SAFETY = "safety"
+    # An evaluation's judge grading a recorded answer against its rubric.
+    JUDGE = "judge"
 
 
 class Tier(StrEnum):
@@ -362,6 +364,9 @@ class ModelStatus(_Value):
             limit or while quotas do not apply.
         tokens_left: The tokens its minute window still admits; `None` likewise.
         breaker: The state of its endpoint's circuit breaker.
+        requests_left_today: The requests its day window still admits, lowered to what the
+            provider reports remaining for the day (so it counts other use of the same
+            credentials too); `None` without a day limit or while quotas do not apply.
     """
 
     model: str
@@ -373,6 +378,7 @@ class ModelStatus(_Value):
     requests_left: int | None = None
     tokens_left: int | None = None
     breaker: BreakerState = BreakerState.CLOSED
+    requests_left_today: int | None = None
 
 
 class GatewayStatus(_Value):

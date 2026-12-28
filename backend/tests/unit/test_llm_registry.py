@@ -52,7 +52,8 @@ def test_the_shipped_registry_lists_the_chat_models_with_their_free_plan_limits(
     qwen = registry.model("qwen/qwen3.8-27b")
     assert qwen is not None
     assert qwen.capabilities.json_schema is JsonSchemaSupport.OBJECT
-    assert registry.tiers_of("qwen/qwen3.8-27b") == [Tier.FAST, Tier.STRONG]
+    assert registry.tiers_of("qwen/qwen3.8-27b") == [Tier.FAST, Tier.STRONG, Tier.JUDGE]
+    assert [model.id for model in registry.tier_models(Tier.JUDGE)] == ["qwen/qwen3.8-27b"]
 
 
 def test_the_shipped_registry_embeds_and_reranks_on_workers_ai() -> None:
@@ -86,7 +87,6 @@ def test_disabled_models_are_listed_but_no_tier_calls_them() -> None:
     assert guard.limits_source.startswith("Groq rate-limits page 2026-12-24")
     assert registry.tier_models(Tier.GUARD) == []
     assert registry.tier_models(Tier.SAFETY) == []
-    assert registry.tier_models(Tier.JUDGE) == []
 
 
 def test_the_gateway_settings_come_from_the_file() -> None:
